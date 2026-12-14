@@ -1,0 +1,48 @@
+# 製品の概要・対象のスポーツと契約の種別
+
+同じ主題の文書:
+
+- guccyon/rally の README.md
+- guccyon/rally の apps/student-app/README.md
+
+ここには、上の文書に書かれていない点だけを書く。
+
+## 事業の形と課金
+
+- Rally は生徒とコーチをつなぐ C2C のオンラインレッスン。月額（ゴルフ以外）は動画とチャットが送り放題でビデオ通話だけ暦月の上限（standard 2 回・plus 4 回）。ワンショット（動画添削 1 回ごとの都度課金）はゴルフだけで、ゴルフは別アプリ・別ブランドにする想定（2026-10-29 オーナー）
+  - 出どころ: guccyon/rally@e989ed1:specs/product-context.md#L5-L18, guccyon/rally@e989ed1:specs/product-context.md#L28-L34
+
+## 対象のスポーツとアプリの分担
+
+- スポーツは tennis・golf・baseball・soccer・basketball・swimming の 6 種類。student-app はゴルフを扱わず（golf-app の範囲）、ゴルフを指定すると 422、コーチの提供スポーツからもゴルフを除いて返す。admin-web は 6 種類すべてを扱う
+  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/contract.rs#L31-L86
+
+## 対象スポーツとブランド
+
+- rally の対象はテニス・野球・サッカー・バスケットボール・水泳の生徒。ゴルフは別ブランドの golf-app で、このデザイン正本の対象外
+  - 出どころ: guccyon/rally@e989ed1:specs/design/principles.yaml#L12-L14, guccyon/rally@e989ed1:specs/stories/student-resumes-next-action.yaml#L10-L10
+
+## 契約種別とスポーツ
+
+- 月額契約はゴルフ以外のスポーツ、ワンショット契約はゴルフだけで結べる。月額は動画とチャットが送り放題、ワンショットは残りの動画添削回数を持つ（Gen1 では型だけ）
+  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/entitlement/entitlement.rs#L8-L66
+
+## 契約の種別
+
+- 月額契約はゴルフ以外のスポーツ（standard/plus）、ワンショットはゴルフだけで、ゴルフの添削はワンショット決済が確定した動画だけ返せる
+  - 出どころ: guccyon/rally@e989ed1:docs/adr/0004-schema-expand-contract.md#L77-L94
+
+## 月額契約
+
+- Gen1 の月額契約の開始は決済（billing）を扱わず、決済手段もプランの料金も受け取らない。プランの指定を省くと standard。開始と同時に今の暦月の未使用の通話枠ができる
+  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/entitlement/start_subscription.rs#L19-L30
+
+## 非同期レッスン（動画添削）
+
+- 事業主は動画添削をコアで競合との優位性と位置づける。動画はチャットのメッセージでなく添削依頼の形で上げさせ、添削の回数を管理する。結果はチャットにインラインで出し、やり取りの履歴を大事にする
+  - 出どころ: guccyon/rally@e989ed1:docs/adr/0009-subdomain-types.md#L20-L30
+
+## 生徒アプリの出し方
+
+- 生徒アプリは P0〜P1 では iOS と、スマートフォンのブラウザで開く Web 版（staging の student-web。URL か QR から）で出す。Android アプリは対象外
+  - 出どころ: guccyon/rally@e989ed1:apps/student-app/README.md#L3-L3, guccyon/rally@e989ed1:apps/student-app/README.md#L16-L18

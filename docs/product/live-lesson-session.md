@@ -1,0 +1,16 @@
+# ビデオ通話の入室と端末の権限
+
+## コーチの入室前チェック
+
+- コーチは予約の開始 5 分前から入室前チェック（カメラ・マイク・スピーカーの確認）を開け、入室は開始時刻になってから（前だと 409 slot_not_started）
+  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/screenshots/fixtures.ts#L115-L116, guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L94-L110, guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L188-L201
+
+## 同期レッスンの入室
+
+- 通話セッションは予約したスロットの開始時刻ちょうどから開始でき（環境ごとの例外なし）、入室前チェックは開始 5 分前から開ける。本部が終わったことにした通話は品質の指標を持たず、完了したレッスンとして数えない
+  - 出どころ: guccyon/rally@e989ed1:specs/glossary.yaml#L227-L251
+
+## 端末の権限とプライバシー
+
+- 生徒アプリは入室前チェックのためだけにカメラ・マイクを使い、映像・音は端末の中で映す・大きさを計るだけで録画・録音・送信しないと iOS の利用目的に書いている。入室前チェックで録る・送る機能を足すと利用目的の文と食い違う
+  - 出どころ: guccyon/rally@e989ed1:apps/student-app/ios/Runner/Info.plist#L29-L32

@@ -1,0 +1,58 @@
+# 用語集
+
+- cancelled_by は BookingCancelled のキャンセルした人（student / headquarters。coach は契約に先置きで今は発行しない）
+  - word: cancelled_by
+  - meaning: student=予約した生徒（cancelBooking）、headquarters=コーチのお休みで本部（startCoachLeave）、coach=未使用
+  - code_name: BookingCancelledPayload.cancelled_by
+  - 出どころ: guccyon/rally@e989ed1:specs/contracts/events/asyncapi.yaml#L171-L176
+- hours_before_start は booking.cancelled の属性で、キャンセル時刻から開始時刻までの時間（時間単位で切り捨て、開始後は負）
+  - word: hours_before_start
+  - meaning: キャンセルから開始までの時間（切り捨て整数・負あり）
+  - code_name: booking.cancelled.hours_before_start
+  - 出どころ: guccyon/rally@e989ed1:specs/analytics/events.yaml#L52-L58
+- notification は context-map のコンテキスト id と glossary の用語 id（お知らせ）の両方に使われ、別物
+  - code: Notification, notification.notifications
+  - word: notification
+  - meaning: コンテキスト＝プッシュ・メール配信、用語＝受け取った人があとで一覧で見るお知らせの記録
+  - 出どころ: guccyon/rally@e989ed1:specs/glossary.yaml#L115-L123, guccyon/rally@e989ed1:specs/context-map.yaml#L20-L20
+- sendback（差し戻し）・review_fix（続きのジョブ）・body_fix（本文だけの直し）は旧工場の後続の種類
+  - word: 差し戻し / 続きのジョブ / 本文の直し
+  - meaning: 採用された欠陥を直すための後続。マージ後は sendback、マージ前は review_fix、PR 本文だけの指摘は body_fix
+  - code_name: sendback / review_fix / body_fix
+  - 出どころ: guccyon/rally@e989ed1:tools/sendback-check/README.md#L20-L56
+- 「低い評価」は直近 30 日の★2 以下の評価で、対応済み・未対応を分けて数える
+  - term: 低い評価
+  - definition: 直近 30 日の★2 以下。未対応の件数を別に持つ
+  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/StudentActivity.tsx#L94-L96
+- 「次にやること」の種類は 5 つ（確定待ち・ビデオ通話で受ける・添削中・完了の記録・月額契約へ）で、サーバーが返した順のまま出す
+  - name: 次にやること
+  - kinds: confirmBooking, joinLiveLesson, videoReviewInProgress, recordLessonCompletion, startSubscription
+  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/home_screen.dart#L98-L152
+- 「返事のないメッセージ」は返事を待って 24 時間以上たったスレッド
+  - term: 返事を待っているメッセージ
+  - definition: 返信のないまま 24 時間以上たったやり取り（スレッド）の数
+  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/StudentActivity.tsx#L85-L88
+- キャンセルした人（cancelled_by）には、コーチのお休みで本部がまとめてキャンセルした予約が含まれる
+  - term: 本部のキャンセル
+  - definition: コーチのお休み開始時に本部がまとめて取り消した予約。キャンセルされた予約の一覧で cancelled_by で絞れる
+  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/CancelledBookingsHome.tsx#L59-L63
+- ストーリーの利用者の種類は student・coach・headquarters・cs の 4 つで、CS は Gen1 では専用ロールがなく本部のロールで本部の画面を使う
+  - word: actors
+  - 意味: 生徒・コーチ・本部（運営）・CS
+  - コードの名前: specs/stories/actors.yaml の id（student, coach, headquarters, cs）
+  - 出どころ: guccyon/rally@e989ed1:specs/stories/actors.yaml#L5-L30
+- 受講権（entitlement）は契約種別（月額 / ワンショット）と利用権の総称で、コードでは Entitlement
+  - word: 受講権
+  - meaning: 契約種別と利用権の総称。月額は元の契約と通話の暦月の枠、ワンショットは残りの添削回数を持つ
+  - code_name: domain::entitlement::Entitlement
+  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/entitlement/entitlement.rs#L7-L26
+- 契約の Error・Notification は Dart / Flutter の型と衝突するので、アプリでは ApiError・ApiNotification と呼ぶ
+  - word: Error / Notification（契約のスキーマ）
+  - meaning: API のエラー応答・生徒へのお知らせ
+  - code_name: ApiError / ApiNotification（lib/api/models.dart）
+  - 出どころ: guccyon/rally@e989ed1:apps/student-app/README.md#L75-L75
+- 用語 entitlement（受講権）は契約種別と利用権の総称で、月額では予約ごとに消費されず、消費されるのはビデオ通話の暦月の枠だけ
+  - code: entitlement
+  - word: 受講権
+  - meaning: 契約種別（月額 / ワンショット）と利用権（残回数・送り放題）の総称
+  - 出どころ: guccyon/rally@e989ed1:specs/glossary.yaml#L50-L53, guccyon/rally@e989ed1:specs/product-context.md#L38-L38
