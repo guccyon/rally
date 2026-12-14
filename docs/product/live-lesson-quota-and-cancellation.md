@@ -1,0 +1,27 @@
+# ビデオ通話の月の回数とキャンセル規定
+
+同じ主題の文書:
+
+- guccyon/rally の docs/adr/0005-live-lesson-quota-consumption.md
+
+ここには、上の文書に書かれていない点だけを書く。
+
+## ビデオ通話の暦月の上限
+
+- 月額契約の生徒のビデオ通話は暦月ごとに standard 2 回・plus 4 回まで（既定は standard）。月をまたぐと 0 から数え、同じ予約で 2 回は数えない。ワンショット（ゴルフ）には暦月の回数の制約がない
+  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/entitlement/subscription_plan.rs#L1-L25, guccyon/rally@e989ed1:apps/backend/crates/domain/src/entitlement/live_lesson_quota.rs#L6-L77, guccyon/rally@e989ed1:apps/backend/crates/domain/src/entitlement/entitlement.rs#L74-L82
+
+## キャンセル規定
+
+- 生徒によるキャンセルは開始 24 時間前ちょうど以降（開始後を含む）なら月の回数を消費する。月額の枠を持たない生徒・体験予約・本部によるキャンセル（コーチのお休み）は、いつでも消費しない
+  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/scheduling/cancellation_policy.rs#L5-L58
+
+## ビデオ通話の月の回数
+
+- 月額の生徒のビデオ通話の上限は契約プランで決まる（standard 月 2 回・plus 月 4 回）。開始 24 時間前以降のキャンセルは回数を消費し、それより前のキャンセルは確定で使った回数が戻る。月をまたいだ戻しは行わない。受講権の無い間に取った無料の体験予約のキャンセルはいつでも回数を消費しない
+  - 出どころ: guccyon/rally@e989ed1:docs/adr/0005-live-lesson-quota-consumption.md#L9-L32, guccyon/rally@e989ed1:apps/backend/crates/application/src/entitlement/live_lesson_quota_subscriber.rs#L11-L20
+
+## ビデオ通話の回数
+
+- 月額の生徒のビデオ通話は暦月の回数に上限がある（standard 2 回・plus 4 回）。上限を超える予約は確定の時点で 409 live_lesson_quota_exceeded。開始 24 時間前以降のキャンセルは回数を消費し、それより前なら戻る。月額契約の前の無料の体験予約のキャンセルはいつでも消費しない
+  - 出どころ: guccyon/rally@e989ed1:docs/adr/0005-live-lesson-quota-consumption.md#L14-L25
