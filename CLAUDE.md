@@ -6,7 +6,7 @@
 
 - 文書・コメント・PR の説明・コミットメッセージは日本語。識別子・コマンド・ツールの出力は原文のまま
 - PR の説明は 概要 / 背景 / 問題 / 対応内容 / 影響範囲・互換性 / 動作確認 / 補足 / 仮決め / 知見 の見出しで。該当しない見出しは省く（必須は 概要 と 対応内容。この順と必須は `tools/pr-body-check/template.json` が 1 つの定義）
-- コード・テスト・文書は同じ PR に入れる。利用者や API の利用者に見える変更は `changelog.d/<Issue 番号>.md` に `[Unreleased]` に入れる行を書く（書き方は `changelog.d/README.md`）。`CHANGELOG.md` は直接書き換えない（工場が断片を取りまとめる。ADR 0027）
+- コード・テスト・文書は同じ PR に入れる。利用者や API の利用者に見える変更は `CHANGELOG.md` の `[Unreleased]` に行を足す
 
 ## バックエンド（apps/backend）
 
@@ -29,4 +29,4 @@
 ## やってはいけないこと
 
 - 秘密情報・権限設定・決済ロジック・破壊的スキーマ変更に触れること（必要なら作業を止めて理由を書く）
-- 特権のラインのチケット（ラベル `factory:privileged`）でない作業での `.github/workflows/` の変更（ふつうのワーカーのトークンには権限がない。Engine ADR 0041）。Engine の版上げはワークフローを触らず `.factory-config/engine.lock` の 1 行で行う
+- 特権のラインのチケット（ラベル `factory:privileged`）でない作業での `.github/workflows/` の変更（ふつうのワーカーのトークンには権限がない）
