@@ -547,8 +547,8 @@ curl -s 'http://127.0.0.1:9090/rally-analytics?list-type=2'   # 書かれたオ�
 cargo run -p seed -- --seed 42
 ```
 
-- 本部のアカウント `本部 01`（`headquarters.seed<種>@example.com`）を、コーチと同じ時刻に登録する。触れる環境のログインの手がかりは、staging の shipper が backend のコンテナの `access-token --hints`（`seed::LoginHint`）が、本部・コーチとも DB に登録したアカウントのトークンをサーバーと同じ実装で出す（鍵で署名付き。ローカルで `ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1` なら `mock.<役割>.<アカウント ID>`。上の「staging でトークンを作る」）
-- テスト（Postgres。`cargo test -p seed -- --include-ignored`）: `tests/it/slot_supply.rs`（需給の足りていないスポーツ）、`tests/it/touch_accounts.rs`（staging の shipper が手がかりを backend のコンテナの `access-token --hints` で作ること、その手がかりを種 42 の DB で作り、すべて実在のアカウントをその役割で指すこと、署名付きの手がかりが署名付きの検証に通り、同じアカウントの `mock.` のトークンは通らないこと、本部の手がかりで確定した予約を持つコーチをお休みにでき、予約の詳細にお休みの経緯が出ること。Issue #1480）
+- 本部のアカウント `本部 01`（`headquarters.seed<種>@example.com`）を、コーチと同じ時刻に登録する。触れる環境のログインの手がかりは、staging の shipper が backend のコンテナで実行する `access-token --hints`（`seed::LoginHint`）が出す。本部・コーチとも DB に登録したアカウントのトークンをサーバーと同じ実装で出す（鍵で署名付き。ローカルで `ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1` なら `mock.<役割>.<アカウント ID>`。上の「staging でトークンを作る」）
+- テスト（Postgres。`cargo test -p seed -- --include-ignored`）: `tests/it/slot_supply.rs`（需給の足りていないスポーツ）、`tests/it/touch_accounts.rs`（staging の shipper が手がかりを backend のコンテナ上の `access-token --hints` で作ること、その手がかりを種 42 の DB で作り、すべて実在のアカウントをその役割で指すこと、署名付きの手がかりが署名付きの検証に通り、同じアカウントの `mock.` のトークンは通らないこと、本部の手がかりで確定した予約を持つコーチをお休みにでき、予約の詳細にお休みの経緯が出ること。Issue #1480）
 
 ## 一周シナリオの E2E（API レベル）
 
