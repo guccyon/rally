@@ -1,13 +1,13 @@
 use std::error::Error;
 
-use domain::{
-    notification::{Notification, PushNotification},
-    scheduling::BookingCanceller,
-};
 use super::{NotificationRepository, NotificationSettingsRepository, PushSender};
 use crate::{
     clock::Clock,
     domain_event::{DomainEvent, DomainEventSubscriber},
+};
+use domain::{
+    notification::{Notification, PushNotification},
+    scheduling::BookingCanceller,
 };
 
 /// notification による境界間イベントの購読。予約の確定（`BookingConfirmed`）で生徒とコーチに 1 件ずつ、本部による予約の
