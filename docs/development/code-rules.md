@@ -112,6 +112,12 @@
   - file: apps/backend/crates/interface/src/error.rs
   - type: ApiError
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/error.rs#L1-L201
+- バックエンドの層の依存方向は crates/architecture/tests/dependency_direction.rs が cargo metadata から検査し、表にないクレートを足しても落ちる。domain は I/O 系の外部クレートを禁止の一覧で検査する
+  - adr: docs/adr/0003-backend-layers.md
+  - test: apps/backend/crates/architecture/tests/dependency_direction.rs
+  - layers: domain / application / infra / interface / server
+  - rejected: cargo deny
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0003-backend-layers.md#L8-L24
 - マイグレーションのファイル名は <14 桁の版>_<expand|migrate|contract>_<英小文字スネークの説明>.sql で前進のみ。破壊的な文（DROP 列・表、RENAME、TRUNCATE、DELETE、型の変更、SET NOT NULL）は contract の段にだけ書け、tests/it/migration_conventions.rs が Postgres なしで検査する
   - rule: migration naming and phase
   - checked_by: apps/backend/crates/infra/tests/it/migration_conventions.rs
@@ -149,10 +155,6 @@
 - 保存先のポート（SlotRepository::add_to_calendar / update、BookingRepository::reserve）は判定をクロージャで受け取り、不変条件の判定は domain だけが行い、保存先は同じコーチ・同じスロットへの読み取りから保存までを直列にする
   - rule: 判定は domain のクロージャ、直列化は保存先
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/repository.rs#L15-L45
-- 列挙は Postgres の enum 型でなく text と CHECK で持つ（値の削除・改名を expand/contract に分けやすくするため）
-  - adr: 0004
-  - 規則: enum 型を使わない
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0004-schema-expand-contract.md#L67-L67
 - 境界間イベントの購読側は同じイベントが 2 回届いても結果が変わらないように作り（event_id で重複排除）、失敗は Err で返して発行元に伝えない。複数の購読はタプル (A, B) でまとめ、片方が失敗してももう片方に渡す
   - file: apps/backend/crates/application/src/domain_event.rs
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/domain_event.rs#L124-L152
@@ -195,11 +197,11 @@
   - helper: apps/backend/crates/infra/src/pg_support.rs: lock / timestamp / month_start / year_month / is_unique_violation
   - keys_seen: scheduling.slots:<coach>, scheduling.bookings:<student>, scheduling.coach_acceptances:<coach>, notification_settings:<account>, lesson_completions:<student>
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/pg_support.rs#L25-L40, guccyon/rally@e989ed1:apps/backend/crates/infra/src/pg_notification_settings_repository.rs#L48-L48
-- ADR は 見出し「ADR NNNN: 題」・状態（提案／提案（工場）と日付と Issue）・関係・文脈（背景）・決定・結果・とらなかった案（選ばなかった案）の形で書く
-  - 節: 状態, 関係, 文脈/背景, 決定, 結果, とらなかった案/選ばなかった案
-  - 改訂: 後の ADR が前の決定を改めたときは前の ADR の状態の行に「ADR 00XX で改めた」と書き足す
-  - 状態の書き方: 提案（工場）（YYYY-MM-DD、Issue #N）
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0013-signed-access-tokens.md#L1-L4, guccyon/rally@e989ed1:docs/adr/0016-require-access-token-signing-key.md#L1-L4, guccyon/rally@e989ed1:docs/adr/0005-live-lesson-quota-consumption.md#L1-L4
+- ADR は docs/adr/NNNN-<英小文字のケバブ>.md に置き、本文は『状態（提案/提案（工場）/承認/見送り、日付、Issue）』『関係（関連 ADR と specs のパス）』の 2 行の後に 文脈 / 決定 / 結果 / 選ばなかった案 の見出しで書く。工場が起こした ADR は状態を『提案（工場）』とし、承認は建設者・オーナーが付ける
+  - path: docs/adr
+  - sections: 文脈, 決定, 結果, 選ばなかった案
+  - status_values: 提案, 提案（工場）, 承認, 見送り
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0016-require-access-token-signing-key.md#L1-L22, guccyon/rally@0005c3a:docs/adr/0009-subdomain-types.md#L1-L4, guccyon/rally@0005c3a:docs/adr/0008-backoffice-separation.md#L3-L3
 - DB から読んだ文字列を domain の値に戻せない（未知の status・plan など）ときや、行の形が崩れているときは、既定値に倒さず application::Unavailable で失敗にする
   - pattern: *_from_value(..).ok_or_else(|| Unavailable::new(..))
   - examples: pg_entitlement_repository.rs, pg_booking_repository.rs

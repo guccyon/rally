@@ -1,4 +1,4 @@
-# 通知とレッスンのリマインド
+# お知らせとレッスンのリマインド
 
 同じ主題の文書:
 
@@ -14,6 +14,8 @@
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0013-lesson-reminder-once-per-booking-timing-recipient.md#L16-L40
 - 確定したビデオ通話の予約に、開始 24 時間前〜1 時間前の手前（前日）と開始 1 時間前〜開始（1 時間前）にリマインドを生徒と担当コーチへ送る。生徒は lesson_reminder 設定で止められ、コーチは常に受け取る。過ぎた窓や止めていた間のものは後から作らない
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0013-lesson-reminder-once-per-booking-timing-recipient.md#L8-L21
+- 確定したビデオ通話の予約について、開始の前日（24 時間前〜1 時間前の手前）と 1 時間前（1 時間前〜開始の手前）に生徒と担当コーチへリマインドを届ける。窓を過ぎたものは作らない（1 時間前に確定した予約に前日のリマインドは無い）。生徒は受け取り設定 lesson_reminder を切ればお知らせ自体も作られず、後で戻しても作り直さない。コーチには設定がなく常に届く
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0013-lesson-reminder-once-per-booking-timing-recipient.md#L7-L22
 
 ## 通知とリマインド
 

@@ -1,10 +1,5 @@
 # データの説明（DB スキーマ）
 
-- entitlement.live_lesson_quotas は受講権 × 暦月の初日で 1 行の残回数の表で、予約の集合は持てない
-  - name: entitlement.live_lesson_quotas
-  - 主な列: entitlement_id, month, remaining_live_lessons(>=0)
-  - 持ち主: entitlement
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0004-schema-expand-contract.md#L51-L51, guccyon/rally@e989ed1:docs/adr/0005-live-lesson-quota-consumption.md#L31-L31
 - identity.accounts: 生徒・コーチ・本部を role で区別する表。(account_id, role) の複合一意で、他表が役割つきの複合外部キーで参照する
   - name: identity.accounts
   - columns: account_id uuid PK, role(student/coach/headquarters), email(lower一意), display_name, sport(生徒だけ), created_at
@@ -29,12 +24,6 @@
   - columns: booking_id, slot_id, student_id, is_trial, status, created_at, confirmed_at, cancelled_at, lesson_menu_id, lesson_menu_name, lesson_menu_duration_minutes, cancelled_by, cancel_reason, consumes_quota
   - constraints: bookings_one_active_per_slot_student, bookings_lesson_menu_shape, bookings_status_timestamps
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/pg_booking_repository.rs#L41-L114
-- scheduling.bookings は予約の表で、予約時点のレッスンメニューの写しとキャンセルの経緯（cancelled_by・cancel_reason・consumes_quota）を持つ
-  - name: scheduling.bookings
-  - 注意: cancelled_by の NULL は生徒として読む。お休みのキャンセルは coach_leave_bookings で判別
-  - 主な列: status(pending/confirmed/cancelled), is_trial, lesson_menu_id/name/duration_minutes（写し）, cancelled_by, cancel_reason, consumes_quota
-  - 持ち主: scheduling
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0004-schema-expand-contract.md#L45-L47
 - scheduling.bookings: 予約。status は pending/confirmed/cancelled、有効な予約は枠ごとに 1 件まで（部分一意索引）
   - name: scheduling.bookings
   - columns: booking_id, slot_id, student_id(+student_role), is_trial, status, cancel_reason, confirmed_at, cancelled_at, consumes_quota(後から追加)
