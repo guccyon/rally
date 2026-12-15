@@ -70,7 +70,7 @@ curl -i http://127.0.0.1:8080/version   # 200 {"app_version":"0.1.0"}
 | 環境変数 | 意味 |
 |---|---|
 | `DATABASE_URL` | あれば保存先をすべて Postgres にし（`server::app_with_postgres_and_access_tokens`）、待ち受ける前に `infra::run_migrations` で `infra::MIGRATOR` を当てる。DB に当たっていて自分の知らないマイグレーション（新しい版が当てたもの）は飛ばして起動する（前の版のイメージに戻す Rollback のため。[ADR 0004](../../docs/adr/0004-schema-expand-contract.md) の 1）。DB につなげない・マイグレーションを当てられない（当て済みのものが書き換えられていたなど）ときは、原因を標準エラー出力に書いて 0 以外で終わる。なければ保存先は `application::in_memory` のインメモリ実装で、登録したアカウントや公開した枠はプロセスを止めると消える |
-| `CLOCK_OFFSET_SECONDS` | サーバーの時計を実際より進める秒数（0 以上の整数。ないか空なら 0）。ユースケースが読む時刻（`application::clock::Clock`。レッスンのリマインドの定期の処理の窓も）だけが進み、DB の `now()` の既定値は進まない。触れる環境（staging）で QA が「翌日」「暦月の境」をまたぐ流れを確かめるためのもので、工場の shipper が `.factory-config/ship.yaml` の `touch.clock_env` で渡す（factory-engine の ADR 0028 の scenario_time）。本番には渡さない。整数でない値では起動しない |
+| `CLOCK_OFFSET_SECONDS` | サーバーの時計を実際より進める秒数（0 以上の整数。ないか空なら 0）。ユースケースが読む時刻（`application::clock::Clock`。レッスンのリマインドの定期の処理の窓も）だけが進み、DB の `now()` の既定値は進まない。触れる環境（staging）で QA が「翌日」「暦月の境」をまたぐ流れを確かめるためのもので、工場の shipper が環境変数で渡す（factory-engine の ADR 0028 の scenario_time）。本番には渡さない。整数でない値では起動しない |
 | `ACCESS_TOKEN_SIGNING_KEY` | アクセストークンの署名の鍵（秘密情報。32 バイト以上）。**必須**。本部・コーチ・生徒のトークンを署名付き（`infra::SignedTokenService`）で発行・検証し、手で作った `mock.` のトークンや改ざんしたトークンは 401。ないか空で、下の `ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1` もなければ、原因を標準エラー出力に書いて 0 以外で終わる（起動しない。Issue #1785・[ADR 0016](../../docs/adr/0016-require-access-token-signing-key.md)）。32 バイトより短いと起動しない（鍵の値はどこにも書き出さない）。下の「認証と認可」 |
 | `ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK` | `1` のときだけ、鍵がなければ署名なしのモック（`infra::MockTokenService`）で動く（ローカルの起動とテストだけ。起動時に `access tokens are unsigned mock tokens` と標準エラー出力に書く）。鍵があれば読まず、鍵で署名する。`1` 以外の値では起動しない。`deploy/compose.yaml` は渡さない |
 | `APP_VERSION` | `GET /version`（認証なし）が `{"app_version": "..."}` で返す版。ないか空なら `"unknown"`。出荷した版を確かめる運用の口で、`/healthz` と同じく生徒・本部の API の契約（`specs/contracts`）には載せない |
@@ -541,14 +541,14 @@ curl -s 'http://127.0.0.1:9090/rally-analytics?list-type=2'   # 書かれたオ�
 
 ## 合成シード
 
-`crates/seed/`（T18）。application のユースケースを通して、空の DB に合成データ（本部 1・コーチ 30・生徒 1000・12 ヶ月の履歴）を書く。計画は乱数の種だけで決まる（`seed::SeedPlan`）。触れる環境（staging）には shipper が 1 回だけ書く（`.factory-config/ship.yaml` の `seed`）。
+`crates/seed/`（T18）。application のユースケースを通して、空の DB に合成データ（本部 1・コーチ 30・生徒 1000・12 ヶ月の履歴）を書く。計画は乱数の種だけで決まる（`seed::SeedPlan`）。触れる環境（staging）には shipper が 1 回だけ書く。
 
 ```sh
 cargo run -p seed -- --seed 42
 ```
 
-- 本部のアカウント `本部 01`（`headquarters.seed<種>@example.com`）を、コーチと同じ時刻に登録する。触れる環境のログインの手がかり（`ship.yaml` の `touch.accounts`）は、backend のコンテナの `access-token --hints`（`seed::LoginHint`）が、本部・コーチとも DB に登録したアカウントのトークンをサーバーと同じ実装で出す（鍵で署名付き。ローカルで `ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1` なら `mock.<役割>.<アカウント ID>`。上の「staging でトークンを作る」）
-- テスト（Postgres。`cargo test -p seed -- --include-ignored`）: `tests/it/slot_supply.rs`（需給の足りていないスポーツ）、`tests/it/touch_accounts.rs`（`ship.yaml` の手がかりが backend のコンテナの `access-token --hints` であること、その手がかりを種 42 の DB で作り、すべて実在のアカウントをその役割で指すこと、署名付きの手がかりが署名付きの検証に通り、同じアカウントの `mock.` のトークンは通らないこと、本部の手がかりで確定した予約を持つコーチをお休みにでき、予約の詳細にお休みの経緯が出ること。Issue #1480）
+- 本部のアカウント `本部 01`（`headquarters.seed<種>@example.com`）を、コーチと同じ時刻に登録する。触れる環境のログインの手がかりは、staging の shipper が backend のコンテナの `access-token --hints`（`seed::LoginHint`）が、本部・コーチとも DB に登録したアカウントのトークンをサーバーと同じ実装で出す（鍵で署名付き。ローカルで `ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1` なら `mock.<役割>.<アカウント ID>`。上の「staging でトークンを作る」）
+- テスト（Postgres。`cargo test -p seed -- --include-ignored`）: `tests/it/slot_supply.rs`（需給の足りていないスポーツ）、`tests/it/touch_accounts.rs`（staging の shipper が手がかりを backend のコンテナの `access-token --hints` で作ること、その手がかりを種 42 の DB で作り、すべて実在のアカウントをその役割で指すこと、署名付きの手がかりが署名付きの検証に通り、同じアカウントの `mock.` のトークンは通らないこと、本部の手がかりで確定した予約を持つコーチをお休みにでき、予約の詳細にお休みの経緯が出ること。Issue #1480）
 
 ## 一周シナリオの E2E（API レベル）
 
