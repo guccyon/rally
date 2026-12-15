@@ -54,6 +54,8 @@
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0013-lesson-reminder-once-per-booking-timing-recipient.md#L16-L40
 - 確定したビデオ通話の予約に、開始 24 時間前〜1 時間前の手前（前日）と開始 1 時間前〜開始（1 時間前）にリマインドを生徒と担当コーチへ送る。生徒は lesson_reminder 設定で止められ、コーチは常に受け取る。過ぎた窓や止めていた間のものは後から作らない
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0013-lesson-reminder-once-per-booking-timing-recipient.md#L8-L21
+- 確定したビデオ通話の予約について、開始の前日（24 時間前〜1 時間前の手前）と 1 時間前（1 時間前〜開始の手前）に生徒と担当コーチへリマインドを届ける。窓を過ぎたものは作らない（1 時間前に確定した予約に前日のリマインドは無い）。生徒は受け取り設定 lesson_reminder を切ればお知らせ自体も作られず、後で戻しても作り直さない。コーチには設定がなく常に届く
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0013-lesson-reminder-once-per-booking-timing-recipient.md#L7-L22
 
 ## チャット
 
@@ -233,3 +235,23 @@
 
 - 本部の一覧の絞り込み（コーチ・メニュー・スポーツ・キャンセルした人・生徒）は URL のクエリに残して再読み込み・共有で再現する。履歴は積まず replace し、手で書き換えた不正な値は「すべて」で開く（一部の ID は API の 422 理由をそのまま出す）
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/CancelledBookingsHome.tsx#L29-L83, guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/OverdueLiveSessionsHome.tsx#L43-L80
+
+## ビデオ通話の暦月の回数
+
+- 月額の生徒のビデオ通話は暦月に standard 2 回・plus 4 回まで。暦月は日本時間（UTC+9）で区切り、どの月の枠かはレッスンの開始日ではなく確定・キャンセルの出来事の時刻で決まる。上限を超える予約は作成（pending）では止めず確定で 409 live_lesson_quota_exceeded。開始 24 時間前以降のキャンセルは回数を消費し、無料の体験予約のキャンセルはいつでも消費しない
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0005-live-lesson-quota-consumption.md#L14-L25
+
+## 製品の位置づけ
+
+- rally（オンラインスポーツレッスン Rally）は工場建設のためのデモアプリ（架空）で、運営会社の管理システム（backoffice）の分離は Gen1 では見送り、作るなら別の工場でフルスクラッチの v2 になる見込み（建設者 2026-10-27）。ADR 0008 は将来の参考として残っている
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0008-backoffice-separation.md#L3-L3, guccyon/rally@0005c3a:docs/architecture/product.md#L3-L3
+
+## 体験（無料の 1 回）
+
+- 体験は月額契約の前に無料で受けられる、ビデオ通話か動画の添削のどちらか 1 回。月額契約・キャンセルされていない予約・完了したレッスン・送った動画のどれかがあれば体験予約はできない。添削は月額なら常に、未契約なら完了したレッスンも送った動画もないときだけ 1 本。未受講の体験予約を持つ生徒が動画を送ると、その予約は生徒のキャンセルとして解放される
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0014-trial-usage-single-rule.md#L8-L22
+
+## ログイン
+
+- 生徒とコーチはパスワードを持たず、メールに送る 6 桁のワンタイムコードでログインする。コードの有効期限 10 分、送り直しは 60 秒あける、1 つのコードで 5 回間違えると 429、送り直すと前のコードは無効。登録のないメールでも同じ 202 を返し登録の有無を明かさない。トークンに期限・失効は無く、署名鍵を替えると全トークンが無効になる
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0012-student-login-one-time-code.md#L14-L18, guccyon/rally@0005c3a:docs/adr/0013-signed-access-tokens.md#L14-L20
