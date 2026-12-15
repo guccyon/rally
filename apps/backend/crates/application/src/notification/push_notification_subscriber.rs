@@ -1,11 +1,9 @@
-use std::{collections::HashSet, error::Error, sync::Mutex};
+use std::error::Error;
 
 use domain::{
     notification::{Notification, PushNotification},
     scheduling::BookingCanceller,
 };
-use uuid::Uuid;
-
 use super::{NotificationRepository, NotificationSettingsRepository, PushSender};
 use crate::{
     clock::Clock,
@@ -18,21 +16,22 @@ use crate::{
 /// 送る（[`PushNotification`]。受け取る人は [`PushNotification::recipient`]）。発行元のコンテキストは notification を直接
 /// 呼ばない（context-map の向き）。
 ///
-/// 送る前に、その通知をお知らせ（[`Notification`]。作った時刻は今の時刻）として保存先（[`NotificationRepository`]）に
-/// 残す。お知らせを残せなければ送らない。次に受け取る人の受け取り設定（[`NotificationSettingsRepository`]）を読み、その
-/// 通知の種類（[`PushNotification::kind`]）がオフなら送らない（オフが止めるのはプッシュ通知だけで、お知らせは残す）。
+/// 送る前に、次に受け取る人の受け取り設定（[`NotificationSettingsRepository`]）を読む。読めなければお知らせも残さず
+/// 送らず、障害を返す。続けて、その通知をお知らせ（[`Notification`]。作った時刻は今の時刻）として保存先
+/// （[`NotificationRepository`]）に残す。お知らせを残せなければ送らない。プッシュ通知を送るのは、お知らせを新しく残せた
+/// （[`NotificationRepository::insert`] が `true`）うえで、受け取り設定でその通知の種類（[`PushNotification::kind`]）が
+/// オンのときだけ（オフが止めるのはプッシュ通知だけで、お知らせは残す）。
 ///
-/// 同じイベントの再送で 2 回送らないように、扱った通知を境界間イベントの `event_id` と組にしてプロセスのメモリに覚える。
-/// 受け取り設定がオフで送らなかった通知も同じく覚え、再送では（その間に設定をオンに戻していても）送らない。1 つの
-/// イベントで複数の通知を送るときは通知ごとに覚え、送れなかった通知（お知らせを残せなかった・受け取り設定を読めなかった
-/// ときを含む）だけを再送でやり直す。やり直しでお知らせが 2 件にならないことは保存先が守る（同じプッシュ通知のお知らせは
-/// 1 件）。ほかのイベントは何もしない。
+/// 同じイベントの再送・再起動の後・複数台での二重送信は、保存先の一意（同じプッシュ通知のお知らせは 1 件）が防ぐ。
+/// すでに残してある通知（`insert` が `false`）は何もしない。プロセスのメモリには覚えない。1 つのイベントで複数の通知を
+/// 送るときは通知ごとに扱う。お知らせを残した後でプッシュ通知の送信に失敗した通知は、再送でも送り直さない（at most once。
+/// ADR 0013 のリマインドと同じ）。受け取り設定がオフで送らなかった通知も、再送では（その間に設定をオンに戻していても）
+/// 送らない。ほかのイベントは何もしない。
 pub struct PushNotificationSubscriber<P, S, N, C> {
     sender: P,
     settings: S,
     notifications: N,
     clock: C,
-    sent: Mutex<HashSet<(Uuid, PushNotification)>>,
 }
 
 impl<P, S, N, C> PushNotificationSubscriber<P, S, N, C>
@@ -48,7 +47,6 @@ where
             settings,
             notifications,
             clock,
-            sent: Mutex::default(),
         }
     }
 
@@ -56,42 +54,37 @@ where
         &self.sender
     }
 
-    /// `event_id` のイベントの通知 `notifications` を、それぞれ一度だけ扱う。同じ `event_id` の同じ通知を扱っている
-    /// 途中・扱った後ならその通知は何もしない。お知らせを残してから、受け取る人の受け取り設定でその種類がオフなら
-    /// 送らずに扱い済みにする。1 件が送れなくても残りは送り、送れなかったときは最初の障害を返す。
+    /// イベントの通知 `notifications` を、それぞれ [`Self::record_and_send`] で扱う。1 件が障害でも残りは扱い、
+    /// 障害があったときは最初の障害を返す。
     async fn send_once(
         &self,
-        event_id: Uuid,
         notifications: &[PushNotification],
     ) -> Result<(), Box<dyn Error + Send + Sync>> {
         let mut first_error: Option<Box<dyn Error + Send + Sync>> = None;
         for &notification in notifications {
-            let key = (event_id, notification);
-            if !self.sent.lock().unwrap().insert(key) {
-                continue;
-            }
             if let Err(error) = self.record_and_send(notification).await {
-                self.sent.lock().unwrap().remove(&key);
                 first_error.get_or_insert(error.into());
             }
         }
         first_error.map_or(Ok(()), Err)
     }
 
-    /// 通知 `notification` をお知らせとして残し、受け取り設定でその種類がオンなら送る。
+    /// 受け取り設定を読み、通知 `notification` をお知らせとして残す。新しく残せ（`insert` が `true`）、かつ受け取り設定で
+    /// その種類がオンのときだけ送る。すでに残してあれば何もしない。
     async fn record_and_send(
         &self,
         notification: PushNotification,
     ) -> Result<(), crate::Unavailable> {
-        self.notifications
+        let settings = self.settings.find(notification.recipient()).await?;
+        let inserted = self
+            .notifications
             .insert(Notification::new(
                 self.notifications.next_id(),
                 notification,
                 self.clock.now(),
             ))
             .await?;
-        let settings = self.settings.find(notification.recipient()).await?;
-        if !settings.allows(&notification) {
+        if !inserted || !settings.allows(&notification) {
             return Ok(());
         }
         self.sender.send(notification).await
@@ -108,67 +101,54 @@ where
     async fn handle(&self, event: &DomainEvent) -> Result<(), Box<dyn Error + Send + Sync>> {
         match *event {
             DomainEvent::BookingConfirmed {
-                event_id,
                 student_id,
                 coach_id,
                 booking_id,
                 ..
             } => {
-                self.send_once(
-                    event_id,
-                    &[
-                        PushNotification::BookingConfirmed {
-                            student_id,
-                            coach_id,
-                            booking_id,
-                        },
-                        PushNotification::BookingReceived {
-                            student_id,
-                            coach_id,
-                            booking_id,
-                        },
-                    ],
-                )
+                self.send_once(&[
+                    PushNotification::BookingConfirmed {
+                        student_id,
+                        coach_id,
+                        booking_id,
+                    },
+                    PushNotification::BookingReceived {
+                        student_id,
+                        coach_id,
+                        booking_id,
+                    },
+                ])
                 .await
             }
             DomainEvent::VideoReviewRequested {
-                event_id,
                 student_id,
                 coach_id,
                 video_id,
                 ..
             } => {
-                self.send_once(
-                    event_id,
-                    &[PushNotification::VideoReviewRequested {
-                        student_id,
-                        coach_id,
-                        video_id,
-                    }],
-                )
+                self.send_once(&[PushNotification::VideoReviewRequested {
+                    student_id,
+                    coach_id,
+                    video_id,
+                }])
                 .await
             }
             DomainEvent::VideoReviewReturned {
-                event_id,
                 student_id,
                 coach_id,
                 video_id,
                 review_id,
                 ..
             } => {
-                self.send_once(
-                    event_id,
-                    &[PushNotification::VideoReviewReturned {
-                        student_id,
-                        coach_id,
-                        video_id,
-                        review_id,
-                    }],
-                )
+                self.send_once(&[PushNotification::VideoReviewReturned {
+                    student_id,
+                    coach_id,
+                    video_id,
+                    review_id,
+                }])
                 .await
             }
             DomainEvent::MessageSent {
-                event_id,
                 student_id,
                 coach_id,
                 thread_id,
@@ -176,34 +156,27 @@ where
                 sender_role,
                 ..
             } => {
-                self.send_once(
-                    event_id,
-                    &[PushNotification::MessageReceived {
-                        student_id,
-                        coach_id,
-                        thread_id,
-                        message_id,
-                        sender: sender_role,
-                    }],
-                )
+                self.send_once(&[PushNotification::MessageReceived {
+                    student_id,
+                    coach_id,
+                    thread_id,
+                    message_id,
+                    sender: sender_role,
+                }])
                 .await
             }
             DomainEvent::BookingCancelled {
-                event_id,
                 student_id,
                 coach_id,
                 booking_id,
                 cancelled_by: BookingCanceller::Headquarters,
                 ..
             } => {
-                self.send_once(
-                    event_id,
-                    &[PushNotification::BookingCancelledByHeadquarters {
-                        student_id,
-                        coach_id,
-                        booking_id,
-                    }],
-                )
+                self.send_once(&[PushNotification::BookingCancelledByHeadquarters {
+                    student_id,
+                    coach_id,
+                    booking_id,
+                }])
                 .await
             }
             DomainEvent::BookingCancelled { .. }
@@ -215,7 +188,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::time::{Duration, SystemTime};
+    use std::{
+        collections::HashSet,
+        sync::Mutex,
+        time::{Duration, SystemTime},
+    };
 
     use domain::{
         async_lesson::{VideoId, VideoReviewId},
@@ -224,6 +201,7 @@ mod tests {
         notification::{NotificationKind, NotificationSettings},
         scheduling::BookingId,
     };
+    use uuid::Uuid;
 
     use super::*;
     use crate::{
@@ -549,7 +527,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_failed_send_is_retried_when_the_event_comes_again() {
+    async fn a_failed_send_is_not_sent_again_when_the_event_comes_again() {
         let subscriber = subscriber_with(Flaky::default(), all_on());
         subscriber.sender().set_down_for(&[STUDENT, COACH]);
         let event = confirmed(Uuid::new_v4(), 1);
@@ -564,9 +542,9 @@ mod tests {
 
         subscriber.sender().set_down_for(&[]);
         subscriber.handle(&event).await.unwrap();
-        assert_eq!(
-            subscriber.sender().sent.sent(),
-            [to_student(1), to_coach(1)]
+        assert!(
+            subscriber.sender().sent.sent().is_empty(),
+            "お知らせを残した通知は、送れなかったものも再送では送り直さない（at most once）"
         );
         assert_eq!(
             recorded(&subscriber),
@@ -576,7 +554,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn only_the_notification_that_failed_is_sent_again() {
+    async fn only_the_notification_that_failed_is_not_sent_again_and_the_other_is_sent() {
         let subscriber = subscriber_with(Flaky::default(), all_on());
         let event = confirmed(Uuid::new_v4(), 1);
 
@@ -585,26 +563,60 @@ mod tests {
         assert!(subscriber.handle(&event).await.is_err());
         assert_eq!(subscriber.sender().sent.sent(), [to_coach(1)]);
 
-        // 再送では生徒への通知だけを送り直す
+        // 再送ではどちらも送り直さない
         subscriber.sender().set_down_for(&[]);
-        subscriber.handle(&event).await.unwrap();
         subscriber.handle(&event).await.unwrap();
         assert_eq!(
             subscriber.sender().sent.sent(),
-            [to_coach(1), to_student(1)],
-            "送れたコーチへの通知は送り直さない"
+            [to_coach(1)],
+            "送れなかった生徒への通知も、送れたコーチへの通知も送り直さない"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restarted_subscriber_sharing_the_store_does_not_push_again() {
+        let notifications = InMemoryNotificationRepository::default();
+        let sender = RecordingPushSender::default();
+        let event = confirmed(Uuid::new_v4(), 1);
+        let start = || {
+            PushNotificationSubscriber::new(
+                sender.clone(),
+                all_on(),
+                notifications.clone(),
+                FixedClock(oct26()),
+            )
+        };
+
+        start().handle(&event).await.unwrap();
+        // 再起動の後: メモリの印を持たない新しい購読に同じイベントが再送される
+        start().handle(&event).await.unwrap();
+
+        assert_eq!(sender.sent(), [to_student(1), to_coach(1)]);
+        assert_eq!(notifications.all().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn two_subscribers_sharing_the_store_push_once_per_notification() {
+        let notifications = InMemoryNotificationRepository::default();
+        let sender = RecordingPushSender::default();
+        let event = confirmed(Uuid::new_v4(), 1);
+        let a = PushNotificationSubscriber::new(
+            sender.clone(),
+            all_on(),
+            notifications.clone(),
+            FixedClock(oct26()),
+        );
+        let b = PushNotificationSubscriber::new(
+            sender.clone(),
+            all_on(),
+            notifications.clone(),
+            FixedClock(oct26()),
         );
 
-        // コーチへの通知だけ送れなかったときも同じ
-        let other = confirmed(Uuid::new_v4(), 2);
-        subscriber.sender().set_down_for(&[COACH]);
-        assert!(subscriber.handle(&other).await.is_err());
-        subscriber.sender().set_down_for(&[]);
-        subscriber.handle(&other).await.unwrap();
-        assert_eq!(
-            subscriber.sender().sent.sent()[2..],
-            [to_student(2), to_coach(2)]
-        );
+        a.handle(&event).await.unwrap();
+        b.handle(&event).await.unwrap();
+
+        assert_eq!(sender.sent(), [to_student(1), to_coach(1)]);
     }
 
     /// 保存先 `settings` で、アカウント `account_id` の種類 `kind` を受け取るか（`enabled`）を変える
@@ -741,6 +753,10 @@ mod tests {
         assert!(
             subscriber.sender().sent().is_empty(),
             "設定を読めなければ送らない"
+        );
+        assert!(
+            recorded(&subscriber).is_empty(),
+            "設定を読めなければお知らせも残さない"
         );
 
         *subscriber.settings.down.lock().unwrap() = false;
