@@ -3,7 +3,7 @@
 # 起動時の環境変数は README の「起動」（DATABASE_URL・APP_VERSION など）。待ち受けは 0.0.0.0:8080
 # 合成シード（README の「合成シード」）の seed も同じイメージに入れる。shipper が staging に 1 回だけ書く
 # アカウントのアクセストークンを作る access-token（README の「staging でトークンを作る」）も入れる。shipper が触れる環境のログインの手がかりに使う
-# ベースのイメージは引数で差し替えられる（取得できない端末では、手元にある同じ Debian bookworm のイメージを .factory-config/ship.yaml の build_args で渡す）
+# ベースのイメージは引数で差し替えられる（取得できない端末では、手元にある同じ Debian bookworm のイメージをビルドの引数で渡す）
 ARG BUILD_IMAGE=rust:1-bookworm
 ARG RUNTIME_IMAGE=debian:bookworm-slim
 FROM ${BUILD_IMAGE} AS build
