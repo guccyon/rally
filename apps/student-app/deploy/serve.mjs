@@ -83,20 +83,20 @@ export function handler(req, res) {
   }
   file(url.pathname)
     .then((full) => {
-    if (full === BAD_URL) {
-      res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("不正な URL");
-      return;
-    }
-    if (!full) {
-      res.writeHead(404).end();
-      return;
-    }
-    const ext = path.extname(full);
-    // index.html と起動のスクリプトは版を替えたらすぐ効くよう毎回確かめさせる
-    const cache = ext === ".html" || full.endsWith("flutter_bootstrap.js") ? "no-cache" : "public, max-age=3600";
-    res.writeHead(200, { "content-type": TYPES[ext] ?? "application/octet-stream", "cache-control": cache });
-    if (req.method === "HEAD") res.end();
-    else createReadStream(full).on("error", () => res.end()).pipe(res);
+      if (full === BAD_URL) {
+        res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("不正な URL");
+        return;
+      }
+      if (!full) {
+        res.writeHead(404).end();
+        return;
+      }
+      const ext = path.extname(full);
+      // index.html と起動のスクリプトは版を替えたらすぐ効くよう毎回確かめさせる
+      const cache = ext === ".html" || full.endsWith("flutter_bootstrap.js") ? "no-cache" : "public, max-age=3600";
+      res.writeHead(200, { "content-type": TYPES[ext] ?? "application/octet-stream", "cache-control": cache });
+      if (req.method === "HEAD") res.end();
+      else createReadStream(full).on("error", () => res.end()).pipe(res);
     })
     .catch(() => {
       if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
