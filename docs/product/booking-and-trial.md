@@ -1,4 +1,4 @@
-# 予約・体験予約とコーチの探し方
+# 予約と体験
 
 同じ主題の文書:
 
@@ -11,6 +11,11 @@
 
 - 体験予約は 1 回限りで、月額契約の生徒は体験予約できず（#1653）、月額契約の前の生徒は体験を使った後に通常の予約をできない（#1656）。予約の一覧の各予約には今キャンセルしたら枠を使うか（cancel_consumes_quota）と無料キャンセルの境目（free_cancel_until）を載せる
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/bookings.rs#L1-L17, guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/bookings.rs#L164-L177
+
+## 体験予約の可否
+
+- 体験予約ができるのは、キャンセルされていない予約が無く、受けたレッスン（完了の記録）も無い生徒（サーバーの判定。テストの模擬はこの規則を写している）
+  - 出どころ: guccyon/rally@e989ed1:apps/student-app/test/support/fake_student_api.dart#L82-L88
 
 ## 予約と受講権の応答
 
@@ -31,6 +36,11 @@
 
 - 確定待ちの体験予約は確定するまでスロットを押さえたままで、ほかのスロットで体験予約を取り直せない。確定待ちのキャンセルはキャンセル規定で回数を使わない。確定待ちに期限を設けてサーバーが自動解放する決まりは今は無い（open_questions の 3 で未決）
   - 出どころ: guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L161-L167, guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L350-L355, guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L748-L749
+
+## 体験（無料の 1 回）
+
+- 体験は月額契約の前に無料で受けられる、ビデオ通話か動画の添削のどちらか 1 回。月額契約・キャンセルされていない予約・完了したレッスン・送った動画のどれかがあれば体験予約はできない。添削は月額なら常に、未契約なら完了したレッスンも送った動画もないときだけ 1 本。未受講の体験予約を持つ生徒が動画を送ると、その予約は生徒のキャンセルとして解放される
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0014-trial-usage-single-rule.md#L8-L22
 
 ## コーチの探し方
 

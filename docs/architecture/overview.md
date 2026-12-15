@@ -92,12 +92,6 @@
   - entry: deploy/compose.yaml（docker compose -f deploy/compose.yaml up -d --wait）
   - depends_on: apps/backend/Dockerfile, apps/admin-web/Dockerfile, apps/student-app/Dockerfile
   - 出どころ: guccyon/rally@e989ed1:deploy/compose.yaml#L1-L9
-- docs/ は設計の判断を残す ADR（docs/adr/NNNN-<題>.md）だけを置くモジュール
-  - name: docs/adr
-  - 役割: 設計の判断（決定・結果・とらなかった案）の記録。仕様の正本は specs/、判断は docs/adr/
-  - 主な公開の口: ADR 0001〜0016 の各ファイル
-  - 依存するモジュール: specs/, apps/backend, specs/contracts
-  - 出どころ: guccyon/rally@e989ed1:CLAUDE.md#L3-L3, guccyon/rally@e989ed1:docs/adr/0003-backend-layers.md#L1-L42
 - domain クレートは 13 のコンテキスト（async_lesson・catalog・entitlement・identity・lesson・live_lesson・matching・messaging・notification・profile・review・scheduling）のモデルと不変条件を持つ純粋な層で、依存クレートは 0
   - name: domain
   - role: 境界づけられたコンテキストのモデルと不変条件（I/O なし）
@@ -233,11 +227,6 @@
   - path: interface/src/videos.rs:submit_video, application/src/async_lesson/submit_video.rs:SubmitVideo, application/src/catalog/catalog_lesson_menu_lookup.rs, application/src/entitlement/entitlement_video_review_gate.rs（体験なら scheduling の CancelBooking で未受講の体験予約を解放）, infra/src/pg_video_repository.rs
   - wiring: server/src/lib.rs
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/videos.rs#L139-L190, guccyon/rally@e989ed1:apps/backend/crates/application/src/async_lesson/submit_video.rs#L68-L140, guccyon/rally@e989ed1:apps/backend/crates/application/src/entitlement/entitlement_video_review_gate.rs#L14-L80
-- ADR 0016: アクセストークンの署名鍵を必須にし、署名なしモックは明示の opt-in にする
-  - why: fail-open のモックで staging でなりすましが起きた（#1785）
-  - what: 鍵がなければ起動しない。ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1 のときだけモック。鍵があれば鍵優先
-  - when: 2026-11-16
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0016-require-access-token-signing-key.md#L1-L20, guccyon/rally@ac6d4e1
 - Gen1 ではメッセージ基盤を選定しておらず、境界間イベントは infra のモック（ログ出力とインメモリのイベントバス）で配る
   - source: apps/backend/crates/application/src/domain_event.rs
   - decision: Gen1 のメッセージ基盤は未選定（モック）
@@ -246,6 +235,12 @@
   - refs: Issue #1593, Issue #1785
   - where: apps/backend/crates/seed/src/bin/access-token.rs
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/seed/src/bin/access-token.rs#L1-L7
+- admin-web のコーチの入口（/coach/login）と getMyAccount の role: coach は 2026-11-11 に deprecated（x-deprecated-roles）。消すのは deprecated から 90 日（2027-02-09 以降）ともう 1 つの条件の遅いほう。それまでコーチ向けの admin-web の操作は動かし続ける
+  - adr: docs/adr/0011-entrance-split-coach-app-admin-web.md
+  - deprecated_at: 2026-11-11
+  - migration_order: 通話への参加・予約枠の登録・添削の返却 → チャット・お知らせ・レッスンメニュー
+  - earliest_removal: 2027-02-09
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0011-entrance-split-coach-app-admin-web.md#L19-L30
 - admin-web の本部とコーチは同じアプリに役割で同居する（ADR 0002 Q3）。役割は Student / Coach / Headquarters の 3 つ
   - source: ADR 0002 Q3
   - decision: admin-web は本部とコーチの両方が使い、役割で認可を分ける
@@ -254,24 +249,20 @@
   - where: apps/admin-web/src/api/client.ts・apps/admin-web/next.config.ts
   - base_url: /api
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/client.ts#L10-L11, guccyon/rally@e989ed1:apps/admin-web/next.config.ts#L8-L10
-- backend の結合テストはクレートごとに 1 つのテストバイナリ it にまとめる
-  - why: tests/ のファイルごとにバイナリを作るとリンク時間と target の容量がかさむ
-  - what: crates/<クレート>/tests/it/main.rs が各ファイルを mod で読み、support も同じバイナリに入れる。ファイルを足したら main.rs に mod を足す（足さないとビルドもされない）
-  - when: 2026-11-16（Issue #1634、PR #1683）
-  - 出どころ: guccyon/rally@e0cf6f0, guccyon/rally@e989ed1:apps/backend/README.md#L20-L20
+- docs/architecture・docs/product・docs/contracts・docs/development・docs/domain は、工場の bot（shiki-factory）が製品の文書として生成して置いたもの（#1814・#1815）
+  - why: コミットの文は「rally: 製品の文書」のみ。人が手で書いた ADR とは出どころが違う
+  - what: 製品の文書（overview・code-rules・product-notes など 20 ファイル）を bot がまとめて追加
+  - when: 2026-12-14〜15（#1814・#1815）
+  - 出どころ: guccyon/rally@0005c3a, guccyon/rally@77cf005
 - student-app の iOS / Android のビルドは P0〜P1 では CI の対象外（analyze と flutter test のみ）
   - phase: P0〜P1
   - decision: モバイルのネイティブビルドを CI に入れない
   - 出どころ: guccyon/rally@e989ed1:.github/workflows/student-app.yml#L1-L2
-- アクセストークンは JWT でなく v1.<役割>.<アカウント ID>.<HMAC-SHA256 の base64url> の自前の形。期限・失効は持たず、鍵を替えると全トークンが無効になる。本部・コーチ・生徒で同じ 1 実装
-  - adr: 0013-signed-access-tokens
-  - 契約: bearerAuth は不透明な文字列のまま
-  - 実装: infra::SignedTokenService
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0013-signed-access-tokens.md#L14-L30
-- コンテキストの区分: コア = catalog・matching・scheduling・live-lesson・async-lesson・messaging・profile、支援 = review・entitlement・billing、汎用 = identity・notification・analytics（license は境界だけ引き entitlement の中に小さく置く）
-  - adr: 0009
-  - 影響: 検査・判定はコアの変更を重く見る。区分をまたぐ境界の変更は人に確かめる
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0009-subdomain-types.md#L14-L35
+- アクセストークンの署名鍵を必須にし、署名なしモックは ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1 の明示の opt-in だけにする（ADR 0016）
+  - why: 鍵の配り忘れでなりすましができた QA の不具合（s1）
+  - what: 鍵が無く opt-in も無ければ backend と access-token（seed）は起動しない。opt-in は値 1 だけを受け付ける。鍵があれば鍵を優先
+  - when: 2026-11-16（#1785）
+  - 出どころ: guccyon/rally@ac6d4e1, guccyon/rally@77cf005:docs/adr/0016-require-access-token-signing-key.md#L1-L30
 - コンテキストの区分（core / supporting / generic）は ADR 0009（2026-10-28〜29 オーナー）で決め、Gen1 で最初に実装したのは identity / scheduling / entitlement
   - adr: docs/adr/0009
   - core: catalog, matching, scheduling, live-lesson, async-lesson, messaging, profile
@@ -284,36 +275,47 @@
   - default: trial
   - promote_to_stable: 3 画面以上で使用・指摘が 2 回続けてない
   - 出どころ: guccyon/rally@e989ed1:specs/design/governance.yaml#L7-L13, guccyon/rally@e989ed1:specs/design/components.yaml#L6-L6
+- ドメインの区分: コア = catalog・matching・scheduling・live-lesson・async-lesson・messaging・profile、支援 = review・entitlement・billing、汎用 = identity・notification・analytics・license（license は Gen1 では entitlement の中に小さく置く）
+  - adr: docs/adr/0009-subdomain-types.md
+  - approved_by: オーナー 2026-10-29
+  - source_of_truth: specs/context-map.yaml の subdomain
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0009-subdomain-types.md#L14-L29
 - ポートのインメモリ実装（InMemory*Repository・Recording*）は application の in_memory.rs 1 ファイルに集め、テストと、Postgres を組み立てるまでのローカル起動で server が使う
   - file: apps/backend/crates/application/src/in_memory.rs
   - used_by: application の単体テスト, server/src/lib.rs, infra/src/analytics_destination.rs（RecordingAnalyticsSink）
   - size_lines: 2221
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/in_memory.rs#L1-L3, guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L28-L37
-- 体験の使用済み判定をサーバーの 1 規則（domain の TrialUsage と application の TrialUsageLookup）にし、アプリは trial_available だけで決める
-  - why: 判定が Booking にしかなく動画の送付が呼ばず、アプリも件数で数え直していたため、体験の通話後に無料添削・添削後に体験予約ができた（#1653・#1595・#1645）。イベント購読での解放は失敗が捨てられるので採らない
-  - what: 体験の使用状況の規則を domain entitlement::TrialUsage に 1 か所、材料は application entitlement::TrialUsageLookup で揃え、予約作成・自分の予約一覧・動画送付の門が同じ照会を使う。未受講の体験予約を添削に切り替えるときは送付時に同期でキャンセルとして解放する
-  - when: 2026-11-15（Issue #1658、PR #1708）
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0014-trial-usage-single-rule.md#L1-L33, guccyon/rally@6ed0ccb
 - 体験の使用状況の規則を domain の entitlement::TrialUsage 1 か所に置き、材料は TrialUsageLookup 1 つで揃える
   - why: 判定が予約の集約にしか無く、動画送付とアプリが別の数え方をしていて無料の通話・添削が重複して通ったため
   - what: 体験の使用済み判定を domain の TrialUsage に集約し、CreateBooking・ListMyBookings の trial_available・SubmitVideo の VideoReviewGate が同じ照会を使う。未受講の体験予約を添削に切り替えるときは送付時に同期で生徒のキャンセルとして解放
   - when: 2026-11-15（#1658、ADR 0014）
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0014-trial-usage-single-rule.md#L10-L19, guccyon/rally@6ed0ccb
+- 体験予約できるかの判定はサーバーの trial_available に一本化し、アプリで数え直さない（ADR 0014）
+  - why: アプリが予約件数から数え直してサーバーとずれ、体験の通話のあとに無料の動画添削も通ってしまったため
+  - what: 体験予約の可否は listMyBookings の trial_available だけで決め、断りは 409 trial_already_used / 403 video_review_not_entitled に従う
+  - when: 2026-11-15（#1659、親 #1653）
+  - 出どころ: guccyon/rally@31cc8f0, guccyon/rally@0005c3a:docs/adr/0014-trial-defined-by-trial-available.md#L1-L29
 - 体験予約できるかはサーバーの trial_available で決め、クライアントは予約の一覧から数え直さない
   - why: 体験の使用をクライアントが一覧から数えると、キャンセル済みでも受け終えた体験を見落とすため。createBooking の 409 trial_already_used と同じ条件の否定に寄せる
   - what: listMyBookings に trial_available を載せ、受け終えた体験予約をキャンセルしても完了したレッスンが残れば使用済みとする
   - when: 2026-11（#1518 の t1, cc29cc9a）
   - 出どころ: guccyon/rally@cc29cc9, guccyon/rally@e989ed1:specs/contracts/api/student-app/openapi.yaml#L156-L215
-- 依存方向の検査は cargo deny でなくワークスペース内のテストで行う（cargo test だけで済み、違反の文言を規約の言葉で出せるため）
-  - adr: 0003
-  - 選んだ: crates/architecture のテスト（cargo metadata --no-deps）
-  - 選ばなかった: cargo deny, 1 クレート内のモジュール分け, 規約だけで縛る
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0003-backend-layers.md#L18-L41
+- 列挙値は Postgres の enum 型ではなく text と CHECK で持つ。CHECK の値を足すだけの付け直しは expand に書け、減らすのは contract（migration_conventions.rs が形で判定）
+  - rule: enum は text + CHECK
+  - check: apps/backend/crates/infra/tests/it/migration_conventions.rs
+  - source: docs/adr/0004-schema-expand-contract.md
+  - relax_marker: -- relax: 理由
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0004-schema-expand-contract.md#L28-L34, guccyon/rally@0005c3a:docs/adr/0004-schema-expand-contract.md#L67-L67
 - 古い工場の設定（.factory-config）・変更履歴の断片（changelog.d）・関連ワークフローを外し、変更履歴は CHANGELOG.md に直接書く形に戻した
   - why: 古い工場（factory-engine）から新しい工場への引き継ぎで、古い工場に頼る設定と検査が不要になったため
   - what: .factory-config・changelog.d・docs/plans と contract-compat/diagnose/knowledge-check/quality/rule-eval のワークフローを削除。CHANGELOG.md の [Unreleased] を直接編集する。docs/adr は残す
   - when: 2026-12-14
   - 出どころ: guccyon/rally@e989ed1, guccyon/rally@e989ed1:CLAUDE.md#L8-L8
+- 変更履歴は changelog.d の断片をやめ、CHANGELOG.md の [Unreleased] に直接書く
+  - why: 古い工場の設定・仕組みを外し、新しい工場へ引き継ぐため（docs/adr は残す）
+  - what: changelog.d（断片）・.factory-config（古い工場の設定と知見）・docs/plans を消し、それに頼るワークフロー（contract-compat・diagnose・knowledge-check・quality・rule-eval）も消した。変更は CHANGELOG.md の [Unreleased] に直接書く
+  - when: 2026-12-14（#1813）
+  - 出どころ: guccyon/rally@e989ed1
 - 外部連携（通話基盤）の切り替えは infra の *Backend enum が環境変数で選び、server が起動時に組み立てる。知らない値は既定に倒さずエラー（UnknownVideoCallProvider）。今の実装はどちらもモック
   - env: VIDEO_CALL_PROVIDER
   - type: VideoCallBackend
@@ -321,10 +323,6 @@
   - similar: AccessTokenBackend, AnalyticsDestination
   - scenario: cs-007
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/video_call_backend.rs#L1-L50, guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L6-L10
-- 工場の設定は .factory-config/ の base・overlay・evals・manifest.yaml で持ち、autonomy は「環境の操作 × 変更種別」の表で表す
-  - adr: 0001
-  - 変更種別: docs_only, design_decision, large_integration, dependency_update, code_change, factory_rule, constitution
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0001-factory-config-layers.md#L8-L12
 - 工場用の旧ワークフロー（diagnose・knowledge-check・quality・rule-eval）は #1813 で外された
   - pr: #1813
   - removed: diagnose.yml, knowledge-check.yml, quality.yml, rule-eval.yml
@@ -339,10 +337,6 @@
   - what: 体験予約（is_trial）のキャンセルは consumes_quota: false。確定で使った枠があれば戻る
   - when: 2026-12（#1798, 3b539057）
   - 出どころ: guccyon/rally@3b53905, guccyon/rally@e989ed1:docs/adr/0005-live-lesson-quota-consumption.md#L25-L25
-- 本部（backoffice）を別システムにする案は見送り。rally は工場建設のためのデモアプリで、本部の画面は admin-web に同居のまま、バックエンドと DB は共有
-  - adr: 0008（見送り）・0011 決定 4
-  - 状態: 見送り（2026-10-27 建設者）
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0008-backoffice-separation.md#L3-L3, guccyon/rally@e989ed1:docs/adr/0011-entrance-split-coach-app-admin-web.md#L17-L17
 - 知見の記入状態は check.py の出力を正本にし、README の手書き一覧をやめた（D-0154、Issue #1369）
   - why: 担保の PR どうしが README の同じ行で毎回衝突したため
   - what: README に記入済み・未記入の知見の一覧を書かず、test_check.py は手書き一覧の復活を落とす
@@ -353,7 +347,3 @@
   - what: product_stage を launch に（staging と prod。prod は承認ボタン）。本番の前に DB を pg_dump で控える
   - when: 2026-11-14（ef86c58e）。2026-11-04 に launch へ入れたが本番はしばらく止めていた
   - 出どころ: guccyon/rally@ef86c58, guccyon/rally@e989ed1
-- 通話品質スコアは call.ended の 4 指標から 0〜100 の減点式で出し、式は specs/analytics/kpi.yaml の 1 か所に置く。イベントと DB には生の指標だけを持たせ、スコアは保存しない
-  - adr: 0002 Q1
-  - 重み: 仮置き（ITU-T G.114/G.1010 の目安）
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0002-gen1-open-questions.md#L6-L20, guccyon/rally@e989ed1:docs/adr/0004-schema-expand-contract.md#L52-L52

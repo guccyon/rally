@@ -25,3 +25,13 @@
 
 - 月額の生徒のビデオ通話は暦月の回数に上限がある（standard 2 回・plus 4 回）。上限を超える予約は確定の時点で 409 live_lesson_quota_exceeded。開始 24 時間前以降のキャンセルは回数を消費し、それより前なら戻る。月額契約の前の無料の体験予約のキャンセルはいつでも消費しない
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0005-live-lesson-quota-consumption.md#L14-L25
+
+## ビデオ通話の暦月の回数
+
+- 月額の生徒のビデオ通話は暦月に standard 2 回・plus 4 回まで。暦月は日本時間（UTC+9）で区切り、どの月の枠かはレッスンの開始日ではなく確定・キャンセルの出来事の時刻で決まる。上限を超える予約は作成（pending）では止めず確定で 409 live_lesson_quota_exceeded。開始 24 時間前以降のキャンセルは回数を消費し、無料の体験予約のキャンセルはいつでも消費しない
+  - 出どころ: guccyon/rally@0005c3a:docs/adr/0005-live-lesson-quota-consumption.md#L14-L25
+
+## キャンセルの記録
+
+- booking.cancelled の hours_before_start は、キャンセルした時刻から開始時刻までを時間単位で切り捨てた値で、開始後のキャンセルは負になる
+  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/analytics.rs#L64-L72

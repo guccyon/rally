@@ -2,7 +2,6 @@
 
 同じ主題の文書:
 
-- guccyon/rally の docs/adr/0007-messaging-minimal.md
 - guccyon/rally の docs/adr/0014-trial-usage-single-rule.md
 
 ここには、上の文書に書かれていない点だけを書く。
@@ -22,14 +21,14 @@
 - 月額契約の生徒はチャット・動画の添削依頼が送り放題、月額契約の前は動画の添削は体験として 1 本だけ（使い終えたら 403 video_review_not_entitled）。体験で動画を受け付けると未受講の体験予約は解放される。ゴルフの添削の返却は通さない。ビデオ通話は契約プランの暦月の回数が上限
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L90-L104, guccyon/rally@e989ed1:apps/backend/crates/server/tests/it/walking_skeleton.rs#L9-L10
 
-## チャットの権利
-
-- 生徒がチャット（本文・スタンプ）を送れるのは月額の受講権がある間だけ（送り放題・回数を消費しない）。受講権のない生徒・ワンショットの生徒は 403 chat_not_entitled。コーチの送信は生徒の契約に左右されない
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0007-messaging-minimal.md#L8-L8, guccyon/rally@e989ed1:apps/backend/crates/application/src/messaging/chat_gate.rs#L1-L18
-
 ## チャット
 
 - 生徒と担当コーチのチャットのスレッドは生徒とコーチの組に 1 つで、予約の確定で開く。Gen1 はマッチングが無いので確定した予約のコーチを担当コーチとみなす。月額の生徒の送信は回数を消費しない
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/events/asyncapi.yaml#L15-L18, guccyon/rally@e989ed1:specs/analytics/events.yaml#L110-L117
 - チャットは月額の生徒だけが送れる送り放題（月額前・ワンショットの生徒は 403）。コーチは生徒の契約に関わらず送れる。スレッドは予約の確定で生徒と担当コーチに 1 つ開き、キャンセルしても閉じない。本部は返信のないスレッドを件数と時間だけで見て中身は読まない
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0007-messaging-minimal.md#L8-L36
+
+## チャットの権利
+
+- 生徒がチャット（本文・スタンプ）を送れるのは月額の受講権がある間だけ（送り放題・回数を消費しない）。受講権のない生徒・ワンショットの生徒は 403 chat_not_entitled。コーチの送信は生徒の契約に左右されない
+  - 出どころ: guccyon/rally@e989ed1:docs/adr/0007-messaging-minimal.md#L8-L8, guccyon/rally@e989ed1:apps/backend/crates/application/src/messaging/chat_gate.rs#L1-L18
