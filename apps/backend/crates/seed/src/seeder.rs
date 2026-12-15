@@ -188,7 +188,7 @@ where
                 .map_err(|e| failed(&format!("コーチ {}", i + 1), "登録", e))?;
             coach_ids.push(account.id());
         }
-        // 本部のアカウント。触れる環境の本部のログインの手がかり（.factory-config/ship.yaml の touch.accounts）がこれを
+        // 本部のアカウント。触れる環境の本部のログインの手がかり（staging の shipper が `access-token --hints` で作るもの）がこれを
         // 指す。本部の操作の記録（コーチのお休みの created_by など）は実在の本部のアカウントへの外部キーを持つので、
         // 登録のない ID のトークンでは保存できない（Issue #1480）
         register
