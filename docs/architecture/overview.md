@@ -55,25 +55,29 @@
   - depends_on: specs/contracts/api/admin-web/openapi.yaml, specs/design/*.yaml, backend（/api 経由）
   - entrypoints: src/app/coach/page.tsx, src/app/headquarters/**/page.tsx, src/app/page.tsx
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/app/headquarters/bookings/page.tsx#L16-L49, guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/BookingListHome.tsx#L56-L107
-- apps/backend は Rust の Cargo ワークスペースで、domain / application / infra / interface / server / architecture / seed の 7 クレート
+- apps/backend は Rust / axum / PostgreSQL の Cargo ワークスペース（domain・application・infra・interface・server・architecture・seed）
   - name: apps/backend
-  - role: Rally のバックエンド（axum・PostgreSQL・sqlx）
-  - entry: crates/server（composition root。main と router_with_postgres など）
-  - depends_on: specs/contracts/api/*/openapi.yaml, docs/adr/0003-backend-layers.md
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/Cargo.toml#L1-L26, guccyon/rally@e989ed1:apps/backend/README.md#L7-L14
+  - 依存: Postgres 16、S3 互換オブジェクトストア（行動イベントのモック配信先）
+  - 役割: 生徒アプリ・admin-web の API。層は ADR 0003（domain は外部クレートに依存しない、interface は infra に依存しない、組み立ては server）
+  - 主な公開の口: HTTP API（specs/contracts/api/<app>/openapi.yaml）と運用の口 GET /healthz・GET /version、バイナリ server・seed・access-token
+  - 出どころ: guccyon/rally@0a83752:apps/backend/Cargo.toml#L1-L24, guccyon/rally@0a83752:apps/backend/README.md#L5-L16
 - apps/student-app は Rally の生徒アプリ（Flutter・Riverpod）。Gen1 の一周シナリオの生徒側を通す
   - name: apps/student-app
   - role: 生徒アプリ（登録・ホーム・スロット検索と体験予約・予約の確定・入室前チェック・ビデオ通話・動画添削・レッスンの完了と評価・月額契約・チャット・お知らせ・プロフィール）
   - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.yaml, specs/design/components.yaml, apps/backend（HTTP。Web 版は deploy/serve.mjs の /api 中継）
   - public_entry: lib/main.dart, StudentApi（operationId と 1 対 1）
   - 出どころ: guccyon/rally@e989ed1:apps/student-app/README.md#L1-L3, guccyon/rally@e989ed1:apps/student-app/pubspec.yaml#L1-L26
-- apps/student-app/lib は Flutter（Riverpod）の生徒アプリで、api / session / state / screens / ui / router / device に分かれる
+- apps/student-app/deploy は生徒 Web 版を配信する依存なしの node サーバー
+  - name: apps/student-app/deploy
+  - 依存: apps/backend（HTTP）
+  - 役割: Flutter Web のビルド成果物（WEB_ROOT）を配り、/api/* を RALLY_API_URL へ中継。/healthz は 200。不正な % 列は 400、WEB_ROOT の外は 404、ないパスは index.html
+  - 主な公開の口: serve.mjs の handler（テストから import）、環境変数 WEB_ROOT・RALLY_API_URL・PORT
+  - 出どころ: guccyon/rally@0a83752:apps/student-app/deploy/serve.mjs#L1-L111
+- apps/student-app/lib は Flutter（Riverpod）の生徒アプリ本体
   - name: apps/student-app/lib
-  - role: 生徒アプリ（Web・iOS・Android）
-  - entry: main.dart（SessionStore を開いて resumeSavedSession）→ app.dart（StudentApp・StudentRouterDelegate）
-  - public: StudentApi（HttpStudentApi）, StudentFlowNotifier, SessionStore
-  - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.yaml
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/main.dart#L10-L28, guccyon/rally@e989ed1:apps/student-app/lib/app.dart#L8-L45
+  - 依存: apps/backend（specs/contracts/api/student-app/openapi.yaml）
+  - 構成: api（StudentApi・HttpStudentApi・models・server_clock・error_message）／state（Notifier。API を呼ぶのはここだけ）／screens（段ごとの画面）／router（段をブラウザーの履歴に写す）／session（端末に残す登録）／device（カメラ・マイク・スピーカー。Web と iOS の実装）／ui（部品とテーマ・labels）
+  - 出どころ: guccyon/rally@0a83752:apps/student-app/lib/state/student_flow.dart#L403-L456, guccyon/rally@0a83752:apps/student-app/README.md#L3-L21
 - apps/student-app/test は生徒アプリ（Flutter）の単体・画面のテストで、層ごとに api/ device/ router/ screens/ session/ state/ ui/ と support/（共通の模擬）に分かれる
   - name: apps/student-app/test
   - role: 生徒アプリの単体・ウィジェットのテスト。lib/ と同じ構成でディレクトリを切る
@@ -111,24 +115,29 @@
   - 主な公開の口: support::Contract（load / assert_response）
   - 依存するモジュール: interface, application（in_memory・ユースケース）, domain, axum, tower, serde_yaml
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/main.rs#L1-L56, guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/support/mod.rs#L1-L35, guccyon/rally@e989ed1:apps/backend/crates/interface/Cargo.toml#L16-L18
+- interface クレートは axum の HTTP 層で、domain・application にだけ依存し infra には依存しない
+  - name: interface
+  - role: HTTP のルーター（機能ごとの *_router、version、server_date）
+  - depends_on: domain, application
+  - 出どころ: guccyon/rally@0a83752:apps/backend/crates/interface/Cargo.toml#L1-L20
 - interface クレートは axum の HTTP 層で、機能ごとの `<機能>_router` を公開し、application と domain にだけ依存する
   - name: interface
   - role: axum の HTTP ルーティング・認証認可・契約(OpenAPI)の文字列と domain の値の写し・エラー応答
   - public: <機能>_router（約 55 個）, router_with（旧入口）, ApiError, AuthenticatedAccount, require_role, server_date::with_server_date, version
   - depends_on: domain, application, axum, tower, serde, time
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/Cargo.toml#L1-L19, guccyon/rally@e989ed1:apps/backend/crates/interface/src/lib.rs#L1-L136
-- seed クレートは合成シードを application のユースケース経由で Postgres に書くバイナリと、staging 用の access-token バイナリを持つ
+- seed クレートは合成シード（本部 1・コーチ 30・生徒 1000・12 ヶ月の履歴）を書く seed バイナリと、アクセストークンを発行する access-token バイナリを持つ
   - name: seed
-  - role: SeedPlan（乱数の種だけから決まる純粋な計画）と Seeder（実行）を分け、SeedReport が DB から件数と分布を読む。access-token はアカウントのトークンを発行する（--hints / --account）
-  - public: SeedPlan, Seeder, SeedReport, SeedArgs, LoginHint, AccessTokenArgs, Retention, Step
+  - role: 合成データの計画（SeedPlan）と実行（Seeder）、書いた結果の集計（SeedReport）、staging のログインの手がかり（LoginHint）とトークン発行
+  - public: SeedPlan, Seeder, SeedReport, SeedArgs, LoginHint, AccessTokenArgs, Step, Retention, CoachPlan, StudentPlan, SlotPlan, IncompleteHints, SeedError
   - depends_on: domain, application, infra
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/seed/src/lib.rs#L1-L37, guccyon/rally@e989ed1:apps/backend/crates/seed/Cargo.toml#L1-L19
-- server クレートは composition root で、interface と infra の両方に依存してよい唯一のクレート
+  - 出どころ: guccyon/rally@0a83752:apps/backend/crates/seed/src/lib.rs#L1-L37, guccyon/rally@0a83752:apps/backend/crates/seed/Cargo.toml#L1-L15
+- server クレートは composition root。interface の機能ルーターに application のユースケースと infra のポート実装を渡して HTTP サーバーを起動する
   - name: server
-  - role: interface の機能ごとのルーターに application のユースケースと infra のポート実装を渡して組み立て、HTTP サーバーを起動する
-  - public: router, router_at, router_with_analytics, router_with_video_call, router_with_access_tokens, router_with_push_sender, router_with_login_code_mailer, app_with_access_tokens, router_with_postgres, app_with_postgres_and_access_tokens, with_app_version, with_server_date, App, LESSON_REMINDER_INTERVAL
+  - role: 組み立て（composition root）と HTTP サーバーのバイナリ
+  - public: router, router_at, router_with_analytics, router_with_video_call, router_with_access_tokens, router_with_push_sender, router_with_login_code_mailer, router_with_postgres*, app_with_access_tokens, app_with_postgres_and_access_tokens, with_app_version, with_server_date, App, LESSON_REMINDER_INTERVAL
   - depends_on: application, infra, interface
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L1-L17, guccyon/rally@e989ed1:apps/backend/crates/server/Cargo.toml#L1-L20
+  - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/src/lib.rs#L1-L17, guccyon/rally@0a83752:apps/backend/crates/server/Cargo.toml#L1-L15
 - specs/ はプロダクト共通の正本（SSOT）で、入口は product-context.md
   - name: specs
   - role: 製品の前提・用語・境界づけられたコンテキスト・変更シナリオ・契約・行動イベント・デザインの正本
@@ -149,6 +158,12 @@
   - consumers: apps/backend（infra のマッパーとテスト）・apps/admin-web/src/api/schema.ts（生成）
   - depends_on: specs/glossary.yaml・specs/context-map.yaml・specs/analytics/events.yaml
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/README.md#L15-L44
+- student-app/lib/session は登録の結果（トークンと生徒）だけを端末に残すポート SessionStore
+  - name: apps/student-app/lib/session
+  - 実装: Web は localStorage（session_store_web.dart）、iOS/Android はファイル、テストは MemorySessionStore
+  - 役割: 開き直したときに同じ生徒で始めるため。段・予約・通話セッションは残さない（ADR 0010）
+  - 注意: save は失敗しても例外を投げない。形が合わない保存は null
+  - 出どころ: guccyon/rally@0a83752:apps/student-app/lib/session/session_store.dart#L1-L50
 - tools/design-catalog はデザインシステムの正本から見本のカタログを作るツール
   - name: tools/design-catalog
   - role: specs/design の tokens・components・concept_tone・governance だけから catalog.html と catalog.png を作る
@@ -227,14 +242,19 @@
   - path: interface/src/videos.rs:submit_video, application/src/async_lesson/submit_video.rs:SubmitVideo, application/src/catalog/catalog_lesson_menu_lookup.rs, application/src/entitlement/entitlement_video_review_gate.rs（体験なら scheduling の CancelBooking で未受講の体験予約を解放）, infra/src/pg_video_repository.rs
   - wiring: server/src/lib.rs
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/videos.rs#L139-L190, guccyon/rally@e989ed1:apps/backend/crates/application/src/async_lesson/submit_video.rs#L68-L140, guccyon/rally@e989ed1:apps/backend/crates/application/src/entitlement/entitlement_video_review_gate.rs#L14-L80
+- GET /version は認証なし・契約（OpenAPI）に載せない運用の口で、APP_VERSION が無いか空なら "unknown" を返す。応答の Date ヘッダーはサーバーの時計（進めた時計を含む）で付け、画面はこれでサーバーの時刻に合わせる
+  - header: Date
+  - endpoint: GET /version
+  - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/src/lib.rs#L402-L418
 - Gen1 ではメッセージ基盤を選定しておらず、境界間イベントは infra のモック（ログ出力とインメモリのイベントバス）で配る
   - source: apps/backend/crates/application/src/domain_event.rs
   - decision: Gen1 のメッセージ基盤は未選定（モック）
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/domain_event.rs#L3-L5
-- access-token バイナリはサーバーと同じ鍵を持つ backend コンテナの中で動かし（鍵を外に出さない）、DB に書かずマイグレーションも当てない。鍵が無く unsigned mock の opt-in も無ければサーバーと同じく失敗する
-  - refs: Issue #1593, Issue #1785
-  - where: apps/backend/crates/seed/src/bin/access-token.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/seed/src/bin/access-token.rs#L1-L7
+- Postgres の組み立てでも、プッシュ通知の送り先・確認コードのメール・通話基盤（既定）・動画の保存先・AI フィードバックは infra のモックで、境界間イベントはインメモリのイベントバス（プロセス内で同期に購読）
+  - mocks: MockPushSender, MockLoginCodeMailer, MockVideoCallProvider, MockVideoStorage, MockAiFeedbackGenerator
+  - event_bus: InMemoryDomainEventBus
+  - subscribers: LiveLessonQuotaSubscriber, MessageThreadSubscriber, PushNotificationSubscriber
+  - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/src/lib.rs#L309-L400, guccyon/rally@0a83752:apps/backend/crates/server/src/lib.rs#L478-L489
 - admin-web のコーチの入口（/coach/login）と getMyAccount の role: coach は 2026-11-11 に deprecated（x-deprecated-roles）。消すのは deprecated から 90 日（2027-02-09 以降）ともう 1 つの条件の遅いほう。それまでコーチ向けの admin-web の操作は動かし続ける
   - adr: docs/adr/0011-entrance-split-coach-app-admin-web.md
   - deprecated_at: 2026-11-11
@@ -249,6 +269,10 @@
   - where: apps/admin-web/src/api/client.ts・apps/admin-web/next.config.ts
   - base_url: /api
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/client.ts#L10-L11, guccyon/rally@e989ed1:apps/admin-web/next.config.ts#L8-L10
+- backend の結合テストはクレートごとに 1 つのバイナリ it にまとめ、tests/it/main.rs に mod を足す（足さないとビルドされない）。絞り込みは --test it とモジュール名で行う
+  - source: apps/backend/README.md 結合テストの置き方
+  - 理由: ファイルごとのバイナリはリンク時間と target の容量がかさむ（Issue #1634）
+  - 出どころ: guccyon/rally@0a83752:apps/backend/README.md#L18-L31
 - docs/architecture・docs/product・docs/contracts・docs/development・docs/domain は、工場の bot（shiki-factory）が製品の文書として生成して置いたもの（#1814・#1815）
   - why: コミットの文は「rally: 製品の文書」のみ。人が手で書いた ADR とは出どころが違う
   - what: 製品の文書（overview・code-rules・product-notes など 20 ファイル）を bot がまとめて追加
@@ -285,11 +309,6 @@
   - used_by: application の単体テスト, server/src/lib.rs, infra/src/analytics_destination.rs（RecordingAnalyticsSink）
   - size_lines: 2221
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/in_memory.rs#L1-L3, guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L28-L37
-- 体験の使用状況の規則を domain の entitlement::TrialUsage 1 か所に置き、材料は TrialUsageLookup 1 つで揃える
-  - why: 判定が予約の集約にしか無く、動画送付とアプリが別の数え方をしていて無料の通話・添削が重複して通ったため
-  - what: 体験の使用済み判定を domain の TrialUsage に集約し、CreateBooking・ListMyBookings の trial_available・SubmitVideo の VideoReviewGate が同じ照会を使う。未受講の体験予約を添削に切り替えるときは送付時に同期で生徒のキャンセルとして解放
-  - when: 2026-11-15（#1658、ADR 0014）
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0014-trial-usage-single-rule.md#L10-L19, guccyon/rally@6ed0ccb
 - 体験予約できるかの判定はサーバーの trial_available に一本化し、アプリで数え直さない（ADR 0014）
   - why: アプリが予約件数から数え直してサーバーとずれ、体験の通話のあとに無料の動画添削も通ってしまったため
   - what: 体験予約の可否は listMyBookings の trial_available だけで決め、断りは 409 trial_already_used / 403 video_review_not_entitled に従う
@@ -323,6 +342,11 @@
   - similar: AccessTokenBackend, AnalyticsDestination
   - scenario: cs-007
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/video_call_backend.rs#L1-L50, guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L6-L10
+- 工場の設定 .factory-config・変更履歴の断片 changelog.d・済んだ計画 docs/plans を外し、変更履歴は CHANGELOG.md に直接書くと決めた
+  - why: 古い工場の設定と仕組みを外すため（コミット本文より）
+  - what: .factory-config・changelog.d・docs/plans と古い factory-engine 頼りのワークフローを削除。変更履歴は CHANGELOG.md の [Unreleased] に直接書く。docs/adr は残す
+  - when: 2026-12-14（#1813）
+  - 出どころ: guccyon/rally@e989ed1
 - 工場用の旧ワークフロー（diagnose・knowledge-check・quality・rule-eval）は #1813 で外された
   - pr: #1813
   - removed: diagnose.yml, knowledge-check.yml, quality.yml, rule-eval.yml
