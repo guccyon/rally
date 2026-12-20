@@ -13,8 +13,8 @@ const REQUIRED_PATHS: [&str; 5] = [
 ];
 
 fn workflow_text() -> String {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../.github/workflows/backend.yml");
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../.github/workflows/backend.yml");
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
