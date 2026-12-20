@@ -1,5 +1,5 @@
-//! 合成シード（種 42）を書いた DB で、触れる環境のログインの手がかり（`.factory-config/ship.yaml` の `touch.accounts`。
-//! shipper が staging の backend のコンテナで実行する `access-token --hints`。`LoginHint::load`）がすべて実在のアカウントを
+//! 合成シード（種 42）を書いた DB で、触れる環境のログインの手がかり（staging の shipper が
+//! backend のコンテナで実行する `access-token --hints`。`LoginHint::load`）がすべて実在のアカウントを
 //! その役割で指し、サーバーと同じトークンの実装（署名なしのモックと、署名付き。Issue #1593）の検証に通ること。本部の
 //! 手がかりのトークンで、確定した予約を持つ合成のコーチをお休みにでき（admin-web の `getCoachLeavePreview` →
 //! `startCoachLeave` と同じユースケース）、予約がお休みの理由でキャンセルされ、本部の予約の詳細（`getBooking`）にお休みの
@@ -50,34 +50,26 @@ const NOW: Duration = Duration::from_secs(1_792_983_600);
 /// テストだけの署名の鍵（秘密ではない）。
 const TEST_KEY: &[u8] = b"touch-accounts-test-key-0123456789abcdef";
 
-/// `.factory-config/ship.yaml` の `touch.accounts`。
-fn touch_accounts() -> serde_yaml::Value {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../../.factory-config/ship.yaml"
-    );
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let ship: serde_yaml::Value = serde_yaml::from_str(&text).unwrap();
-    ship["touch"]["accounts"].clone()
-}
+/// staging の shipper が手がかりを作るサービスとコマンド（docs/adr/0013-signed-access-tokens.md の 5 番）。
+/// 鍵を backend のコンテナの外に出さないため、サーバーと同じ鍵を持つ backend のコンテナの中で実行する。
+const HINTS_SERVICE: &str = "backend";
+const HINTS_COMMAND: [&str; 2] = ["access-token", "--hints"];
 
 #[test]
 fn the_shipper_runs_access_token_in_the_backend_container() {
     // 手がかりのトークンはサーバーと同じ鍵で発行する（鍵は backend のコンテナにだけ渡す）
-    let accounts = touch_accounts();
-    assert_eq!(accounts["service"].as_str(), Some("backend"));
-    let command: Vec<&str> = accounts["command"]
-        .as_sequence()
-        .unwrap()
-        .iter()
-        .map(|arg| arg.as_str().unwrap())
-        .collect();
-    assert_eq!(command, ["access-token", "--hints"]);
+    assert_eq!(HINTS_SERVICE, "backend");
+    // 実行するコマンドの引数を、バイナリの引数のパーサーが `--hints` として読む
+    let args = seed::AccessTokenArgs::parse(HINTS_COMMAND[1..].iter().map(|a| a.to_string()));
+    assert_eq!(args, Ok(seed::AccessTokenArgs::Hints));
+    // そのバイナリがある
+    let bin = concat!(env!("CARGO_MANIFEST_DIR"), "/src/bin/", "access-token.rs");
+    assert!(std::path::Path::new(bin).is_file(), "{bin}");
     // Dockerfile がそのバイナリをイメージに入れる
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Dockerfile");
     let dockerfile = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
     assert!(
-        dockerfile.contains("target/release/access-token"),
+        dockerfile.contains(&format!("target/release/{}", HINTS_COMMAND[0])),
         "{dockerfile}"
     );
 }

@@ -4,7 +4,7 @@ use domain::identity::Role;
 use infra::identity_values::role_from_value;
 use sqlx::{PgPool, types::Uuid};
 
-/// 触れる環境（staging）のログインの手がかり 1 件（`.factory-config/ship.yaml` の `touch.accounts`）。`value` はその
+/// 触れる環境（staging）のログインの手がかり 1 件（staging の shipper が `access-token --hints` で作る）。`value` はその
 /// アカウントのアクセストークンで、サーバーと同じ実装（`ACCESS_TOKEN_SIGNING_KEY` の鍵で署名付き）で発行する。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoginHint {

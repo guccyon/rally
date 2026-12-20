@@ -2,6 +2,7 @@
 // - /api/* はバックエンド（RALLY_API_URL）へ中継する。/api を外したパスで渡す（admin-web の next.config.ts と同じ形）
 // - それ以外は WEB_ROOT の静的ファイル。ないパスは index.html を返す（画面遷移は状態で決まるのでパスは使わないが、念のため）
 // - /healthz は 200（compose の確かめ）
+// - 不正な % 列の URL は 400（プロセスは落とさない）
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import http from "node:http";
@@ -43,9 +44,18 @@ function proxy(req, res, rest) {
   req.pipe(upstream);
 }
 
+/** 不正な URL（% の列が decode できない）を表す値 */
+const BAD_URL = Symbol("bad-url");
+
 /** WEB_ROOT の外は読まない。ディレクトリ・ないファイルは index.html */
 async function file(urlPath) {
-  const decoded = decodeURIComponent(urlPath);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(urlPath);
+  } catch (e) {
+    if (e instanceof URIError) return BAD_URL;
+    throw e;
+  }
   const full = path.resolve(root, `.${decoded}`);
   if (full !== root && !full.startsWith(root + path.sep)) return null;
   try {
@@ -71,18 +81,27 @@ export function handler(req, res) {
     res.writeHead(405).end();
     return;
   }
-  file(url.pathname).then((full) => {
-    if (!full) {
-      res.writeHead(404).end();
-      return;
-    }
-    const ext = path.extname(full);
-    // index.html と起動のスクリプトは版を替えたらすぐ効くよう毎回確かめさせる
-    const cache = ext === ".html" || full.endsWith("flutter_bootstrap.js") ? "no-cache" : "public, max-age=3600";
-    res.writeHead(200, { "content-type": TYPES[ext] ?? "application/octet-stream", "cache-control": cache });
-    if (req.method === "HEAD") res.end();
-    else createReadStream(full).on("error", () => res.end()).pipe(res);
-  });
+  file(url.pathname)
+    .then((full) => {
+      if (full === BAD_URL) {
+        res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }).end("不正な URL");
+        return;
+      }
+      if (!full) {
+        res.writeHead(404).end();
+        return;
+      }
+      const ext = path.extname(full);
+      // index.html と起動のスクリプトは版を替えたらすぐ効くよう毎回確かめさせる
+      const cache = ext === ".html" || full.endsWith("flutter_bootstrap.js") ? "no-cache" : "public, max-age=3600";
+      res.writeHead(200, { "content-type": TYPES[ext] ?? "application/octet-stream", "cache-control": cache });
+      if (req.method === "HEAD") res.end();
+      else createReadStream(full).on("error", () => res.end()).pipe(res);
+    })
+    .catch(() => {
+      if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
+      res.end();
+    });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
