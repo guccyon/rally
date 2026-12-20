@@ -3,5 +3,6 @@
 //! テストのファイルを足したら、ここにも `mod` を足す（名前の順）。
 
 mod analytics_emission;
+mod ci_paths;
 mod kpi_semantic_layer;
 mod user_stories;
