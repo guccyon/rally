@@ -10,6 +10,11 @@
   - meaning: キャンセルから開始までの時間（切り捨て整数・負あり）
   - code_name: booking.cancelled.hours_before_start
   - 出どころ: guccyon/rally@e989ed1:specs/analytics/events.yaml#L52-L58
+- lesson モジュールはコンテキストではなく、live-lesson と async-lesson が共有するレッスン完了記録のモジュール
+  - code: application::lesson / domain::lesson::LessonCompletionId
+  - word: lesson（モジュール）
+  - meaning: live-lesson と async-lesson が共有する完了記録。lesson.completed の発火元で、events.yaml では両コンテキストに属する（docs/adr/0006）
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/tests/it/analytics_emission.rs#L213-L231
 - notification は context-map のコンテキスト id と glossary の用語 id（お知らせ）の両方に使われ、別物
   - code: Notification, notification.notifications
   - word: notification
