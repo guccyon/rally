@@ -260,3 +260,13 @@
 
 - 生徒アプリの入室前チェックはカメラ・マイクを端末の中で映す・音量を計るだけに使い、録画・録音・送信はしないと利用者に約束している（iOS の許可を求める文）。入室前チェックで映像・音を送る機能を足すと、この約束の文と食い違う
   - 出どころ: guccyon/rally@0a83752:apps/student-app/ios/Runner/Info.plist#L29-L32
+
+## KPI と行動イベント
+
+- 行動イベントは KPI の入力として定義されている: 予約枠充足率（slot.published/withdrawn・booking.confirmed/cancelled。取り下げた枠は分母から除く）、初回レッスンまでの日数（booking.created・lesson.completed）、通話品質スコア（call.ended）、添削の返却リードタイム（video.submitted・video_review.returned）、north star の初回レッスン後 1 ヶ月継続率（lesson.completed の is_first_lesson と subscription.started）
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L197-L299
+
+## キャンセル
+
+- 予約のキャンセルは生徒によるものと本部によるもの（コーチのお休み）がある。回数（暦月のビデオ通話の枠）を消費するかはキャンセル規定で scheduling が判定し、消費は entitlement が行う。本部のキャンセルは予約した生徒に通知する。hours_before_start は時間単位の切り捨てで開始後のキャンセルは負
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L23-L48, guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L228-L238

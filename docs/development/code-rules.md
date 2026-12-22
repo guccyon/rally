@@ -1,13 +1,5 @@
 # コードを書くルール（人とどの開発部にも向けて）
 
-- DomainEvent の変種は asyncapi.yaml のメッセージに 1 対 1、属性は required と同じ。AnalyticsEvent の変種は events.yaml の name に 1 対 1 で、共通の任意属性（release_id・app_version）は変種に持たせず配信先が付ける
-  - files: apps/backend/crates/application/src/domain_event.rs, apps/backend/crates/application/src/analytics.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/domain_event.rs#L19-L22, guccyon/rally@e989ed1:apps/backend/crates/application/src/analytics.rs#L19-L22
-- DomainEvent の変種は specs/contracts/events/asyncapi.yaml のメッセージに 1 対 1、AnalyticsEvent の変種は specs/analytics/events.yaml の name に 1 対 1 で、属性は required と同じ。JSON などの文字列表現は infra の *_payload が決める
-  - analytics: apps/backend/crates/application/src/analytics.rs
-  - domain_event: apps/backend/crates/application/src/domain_event.rs
-  - payload_mappers: apps/backend/crates/infra/src/domain_event_payload.rs, apps/backend/crates/infra/src/analytics_event_payload.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/domain_event.rs#L20-L23, guccyon/rally@e989ed1:apps/backend/crates/application/src/analytics.rs#L19-L22
 - OpenAPI のスキーマ名は glossary の id をパスカルケースにし（booking → Booking）、廃止は deprecated: true と x-deprecated-at: YYYY-MM-DD を付ける（役割の一部廃止は x-deprecated-roles）
   - files: specs/contracts/api/*/openapi.yaml
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/README.md#L31-L51, guccyon/rally@e989ed1:specs/contracts/api/admin-web/openapi.yaml#L645-L652
@@ -28,10 +20,11 @@
   - generator: openapi-typescript
   - error_text: src/api/errorMessage.ts の 1 か所
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/README.md#L36-L40, guccyon/rally@e989ed1:apps/admin-web/package.json#L6-L15
-- application の各コンテキストのモジュールはファイルを private の mod にし、mod.rs で公開型を pub use で並べ直す（型付き ID の変換 *_id_uuid だけは pub mod で関数のまま公開）
-  - rule: 1 ファイル 1 公開型（ユースケース本体と、その Command/Query/Error を同じファイルに置く例外あり）。ファイル名は型名の snake_case。mod.rs は private mod + pub use
-  - example: apps/backend/crates/application/src/async_lesson/mod.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/async_lesson/mod.rs#L1-L64
+- backend の cargo test は層の依存方向の検査（crates/architecture/tests/dependency_direction.rs、ADR 0003）を含み、CI のテストのステップ名もそれを明記している
+  - adr: docs/adr/0003-backend-layers.md
+  - rule: 層の依存方向の違反は cargo test で落ちる
+  - test: apps/backend/crates/architecture/tests/dependency_direction.rs
+  - 出どころ: guccyon/rally@a73092b:.github/workflows/backend.yml#L51-L53, guccyon/rally@a73092b:apps/backend/crates/architecture/tests/dependency_direction.rs#L1-L1
 - backend の失敗の写し（HTTP 状態・code・message）はコンテキストごとに interface の <コンテキスト>_error.rs の From 実装 1 か所で行い、ハンドラーは変種を個別に拾わない。保存先の障害は Unavailable → 500 internal の固定文言
   - files: interface の scheduling_error.rs・entitlement_error.rs・review_error.rs・messaging_error.rs・catalog_error.rs
   - source: apps/backend/README.md identity の不変条件
@@ -93,9 +86,6 @@
 - sendback-check の判定の線: 後続を起こすのは、直っていない採用欠陥（verdict adopt・defect 非 null・shadow でない）か未適用の replace があるときだけ。defect: null の adopt（仮決めの承認）は何件でも起こさない。マージ済みかは見ない
   - file: tools/sendback-check/check.mjs
   - 出どころ: guccyon/rally@e989ed1:tools/sendback-check/README.md#L20-L27
-- server は DATABASE_URL が無いときインメモリ実装で起動する（ローカル起動）。インメモリはプロセスが終われば消える
-  - files: apps/backend/crates/application/src/in_memory.rs, apps/backend/crates/server/src/main.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/in_memory.rs#L1-L2, guccyon/rally@e989ed1:apps/backend/crates/server/src/main.rs#L10-L10, guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L209-L209
 - student-app の確かめは flutter analyze（警告 0）と flutter test まで。iOS のビルドは Mac ランナー、Android は P0〜P1 の対象外
   - rule: 手元とワーカーは flutter analyze（警告 0・flutter_lints）と flutter test まで。CI の student-app.yml は apps/student-app か specs/contracts/api/student-app に変更がある PR だけ検査し、ほかは成功で終える
   - 出どころ: guccyon/rally@e989ed1:apps/student-app/README.md#L3-L13, guccyon/rally@e989ed1:.github/workflows/student-app.yml#L27-L51
@@ -111,12 +101,20 @@
   - file: apps/backend/crates/interface/src/error.rs
   - type: ApiError
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/error.rs#L1-L201
+- コンテキストのモジュールは 1 ファイル 1 公開型で、mod.rs は非公開の mod と pub use で公開型を並べる（*_id_uuid だけ pub mod）。mod.rs の doc にそのコンテキストのユースケース・ポート・誰が呼べるかを書く
+  - pattern: src/<context>/<snake_case_type>.rs に 1 型。mod.rs で `mod x; pub use x::X;`
+  - exceptions: `<entity>_id_uuid` は関数群なので pub mod
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/catalog/mod.rs#L1-L49
 - バックエンドの層の依存方向は crates/architecture/tests/dependency_direction.rs が cargo metadata から検査し、表にないクレートを足しても落ちる。domain は I/O 系の外部クレートを禁止の一覧で検査する
   - adr: docs/adr/0003-backend-layers.md
   - test: apps/backend/crates/architecture/tests/dependency_direction.rs
   - layers: domain / application / infra / interface / server
   - rejected: cargo deny
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0003-backend-layers.md#L8-L24
+- ポートの trait は `Send + Sync` で、非同期メソッドは `fn .. -> impl Future<Output = Result<_, Unavailable>> + Send` と書く（async-trait を使わない）。保存先の障害は crate::Unavailable で返す
+  - error_type: application::Unavailable（原因は source で辿る。クライアントに出さない）
+  - async_style: RPITIT の impl Future + Send
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/catalog/repository.rs#L18-L63, guccyon/rally@a73092b:apps/backend/crates/application/src/unavailable.rs#L5-L19
 - マイグレーションのファイル名は <14 桁の版>_<expand|migrate|contract>_<英小文字スネークの説明>.sql で前進のみ。破壊的な文（DROP 列・表、RENAME、TRUNCATE、DELETE、型の変更、SET NOT NULL）は contract の段にだけ書け、tests/it/migration_conventions.rs が Postgres なしで検査する
   - rule: migration naming and phase
   - checked_by: apps/backend/crates/infra/tests/it/migration_conventions.rs
@@ -125,23 +123,15 @@
 - マイグレーションは sqlx::migrate!() でコンパイル時に埋め込み、build.rs の rerun-if-changed=migrations で再ビルドさせる。DB が要るテストは #[sqlx::test]（テストごとに新しい DB へ MIGRATOR を当てる）で DATABASE_URL に向けて走らせる
   - files: apps/backend/crates/infra/build.rs, apps/backend/crates/infra/src/lib.rs, apps/backend/crates/infra/tests/it/schema.rs
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/build.rs#L1-L4, guccyon/rally@e989ed1:apps/backend/crates/infra/tests/it/schema.rs#L1-L5
-- ユースケースは構造体（名前は動詞句 SubmitVideo など）で、ポートを型引数で受け取り new で組み立て、async fn execute(command) -> Result<出力, <名前>Error> を持つ。エラーは enum で、保存先の障害は Unavailable 変種、domain の違反は From<DomainError> で Invalid 変種
-  - shape: struct UseCase<V, M, ...> { ports } / new(...) / execute(Command) -> Result<_, UseCaseError>
-  - errors: Invalid(DomainError) / NotFound 系 / Unavailable(Unavailable)
-  - example: apps/backend/crates/application/src/async_lesson/submit_video.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/async_lesson/submit_video.rs#L17-L140
-- ユースケースは現在時刻を clock::Clock ポートからだけ読む。staging では server が CLOCK_OFFSET_SECONDS から OffsetClock を組み立てて時刻を進める
-  - port: application::clock::Clock
-  - rule: SystemTime::now() をユースケースで直接呼ばない（範囲の中では offset_clock.rs 以外に見当たらない）
-  - impls: SystemClock, OffsetClock（staging の QA 用。本番は offset 0）
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/clock.rs#L1-L18, guccyon/rally@e989ed1:apps/backend/crates/application/src/offset_clock.rs#L1-L30
+- ユースケースは `pub struct <動詞><名詞><Port..>` にポートをジェネリクスで持ち、`new(ports..)` と `async fn execute(..) -> Result<_, <UseCase>Error>` を持つ。時刻は Clock ポートから取る
+  - example: UnpublishLessonMenu<M: LessonMenuRepository, C: Clock>
+  - accessor: テスト用にポートの参照を返す fn menus(&self) を持つことがある
+  - time_source: crate::clock::Clock（テストは in_memory::FixedClock）
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/catalog/unpublish_lesson_menu.rs#L16-L48
 - ロールの API は headquartersApi(client)/coachApi(client) が契約の operationId と 1 対 1 のメソッドを返し、各呼び出しを call() で Result<T>（ok/data か ok:false/message/code）に包む。例外は投げず、接続失敗は「サーバーに接続できません。」
   - rule: 新しい API は operationId 名でロールの API に足し、call() で包む
   - files: src/api/headquarters.ts, src/api/coach.ts, src/api/call.ts
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/headquarters.ts#L4-L16, guccyon/rally@e989ed1:apps/admin-web/src/api/call.ts#L14-L31
-- ワークフローの permissions は既定で contents: read のみ。書き込みは screenshots.yml の statuses: write だけ
-  - rule: 最小権限。statuses: write は screenshots のチェック表示用
-  - 出どころ: guccyon/rally@e989ed1:.github/workflows/screenshots.yml#L15-L17, guccyon/rally@e989ed1:.github/workflows/backend.yml#L10-L11
 - 一覧の読み込みは State の判別共用体（loading/loaded/failed）で持ち、期間などを続けて変えたときは latestRequest の番号で遅れて返った古い応答を捨てる
   - example: src/components/headquarters/BookingList.tsx
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/BookingList.tsx#L25-L122
@@ -155,13 +145,22 @@
   - rule: seed はユースケース経由で書く
   - exception: EntitlementVideoReviewGate の代わりに FixedVideoReviewGate
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/seed/src/lib.rs#L1-L6, guccyon/rally@0a83752:apps/backend/crates/seed/src/seeder.rs#L49-L62
-- 境界間イベントの購読側は同じイベントが 2 回届いても結果が変わらないように作り（event_id で重複排除）、失敗は Err で返して発行元に伝えない。複数の購読はタプル (A, B) でまとめ、片方が失敗してももう片方に渡す
-  - file: apps/backend/crates/application/src/domain_event.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/domain_event.rs#L124-L152
+- 型付き ID のテキストからの読み取りは uuid_text::parse_hyphenated に寄せ、36 文字のハイフン区切りだけを受け付ける（ハイフンなし・波括弧・urn:uuid: は拒否）
+  - where: apps/backend/crates/application/src/uuid_text.rs
+  - function: parse_hyphenated
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/uuid_text.rs#L1-L13
+- 外部資源の障害は application::Unavailable に包んで返し、原因（接続先・SQL）はクライアントへの応答に出さない
+  - type: Unavailable
+  - where: apps/backend/crates/application/src/unavailable.rs
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/unavailable.rs#L1-L30
 - 契約の enum の値→画面の日本語は components/labels.ts の Record<Schemas[...], string> にまとめ、画面ごとに書かない（呼び名は glossary・student-app とそろえる）
   - file: src/components/labels.ts
   - examples: SPORT_LABELS, BOOKING_STATUS_LABELS, COACH_ACCEPTANCE_STATUS_LABELS, CONTRACT_TYPE_LABELS, STAMPS
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/labels.ts#L1-L99
+- 層をまたぐ流れの例: admin-web の unpublishLessonMenu → interface/lesson_menu_publications.rs（ID を lesson_menu_id_uuid::parse、UUID でなければ 404、理由を domain の値に）→ application の UnpublishLessonMenu::execute → LessonMenuRepository::change_publication（domain の unpublish_by_headquarters を渡す）→ infra の pg_lesson_menu_repository（FOR UPDATE のトランザクション）。誰が呼べるか（本部だけ）は interface が確かめる
+  - path: apps/backend/crates/interface/src/lesson_menu_publications.rs, apps/backend/crates/application/src/catalog/unpublish_lesson_menu.rs, apps/backend/crates/application/src/catalog/repository.rs, apps/backend/crates/infra/src/pg_lesson_menu_repository.rs
+  - authorization: interface
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/interface/src/lesson_menu_publications.rs#L55-L114, guccyon/rally@a73092b:apps/backend/crates/application/src/catalog/unpublish_lesson_menu.rs#L9-L43
 - 文言の決まり（content.yaml）: ボタンは動詞で終える、誤りは何が起きたかとどうすればよいかの 2 文、サーバーの文言は書き換えずに notice で出す、日時は「10/28（水）12:00〜12:30」、名前が無いときは「（名前を表示できません）」、値が無い項目は「—」
   - file: specs/design/content.yaml
   - 出どころ: guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L770-L772, guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L331-L336
@@ -206,6 +205,9 @@
   - sections: 文脈, 決定, 結果, 選ばなかった案
   - status_values: 提案, 提案（工場）, 承認, 見送り
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0016-require-access-token-signing-key.md#L1-L22, guccyon/rally@0005c3a:docs/adr/0009-subdomain-types.md#L1-L4, guccyon/rally@0005c3a:docs/adr/0008-backoffice-separation.md#L3-L3
+- AnalyticsEvent は events.yaml の name に、DomainEvent は AsyncAPI のメッセージに 1 対 1 で対応し、属性は required と同じ。共通の任意属性（release_id・app_version）は変種に持たせず配信先が付け、JSON の文字列表現は境界のアダプタが決める
+  - where: apps/backend/crates/application/src/analytics.rs, apps/backend/crates/application/src/domain_event.rs
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L185-L190, guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L19-L21
 - DB から読んだ文字列を domain の値に戻せない（未知の status・plan など）ときや、行の形が崩れているときは、既定値に倒さず application::Unavailable で失敗にする
   - pattern: *_from_value(..).ok_or_else(|| Unavailable::new(..))
   - examples: pg_entitlement_repository.rs, pg_booking_repository.rs
@@ -234,9 +236,6 @@
   - setup: vitest.setup.ts が各テスト後に cleanup と localStorage.clear（node 環境では飛ばす）。jsdom・globals・@ エイリアス=src
   - shared_fixtures: notificationFixtures.ts（noNotifications）・lessonStatsFixtures.ts（EMPTY_LESSON_STATS）・localMediaFake.ts（fakeLocalMedia）
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/vitest.config.ts#L1-L15, guccyon/rally@e989ed1:apps/admin-web/vitest.setup.ts#L1-L10
-- application の tests/it は振る舞いではなく正本（specs/）との整合を静的に検査する: analytics_emission（発火の網羅）・kpi_semantic_layer（KPI の式の名前）・user_stories（specs/stories の必須欄と id の参照）。ユースケースの振る舞いのテストは各ファイルの #[cfg(test)] と interface の tests/it
-  - dir: apps/backend/crates/application/tests/it
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/tests/it/user_stories.rs#L1-L5, guccyon/rally@e989ed1:apps/backend/crates/application/tests/it/analytics_emission.rs#L1-L7, guccyon/rally@e989ed1:apps/backend/crates/application/tests/it/kpi_semantic_layer.rs#L1-L3
 - backend に新しい API を足すときは interface の機能モジュール（<機能>_router をハンドラーと同じモジュールに）と server の src/features/<機能>.rs を足し、interface の lib.rs と server の features.rs の並びに名前の順で足す
   - source: apps/backend/README.md 構成
   - 運用の口: GET /healthz・GET /version は契約に載せない
@@ -308,10 +307,9 @@
 - tools の検査は決定論（LLM を使わない）で、終了コードを 0=通る・1=外れた・2=読めなかった（黙って通さない）にそろえ、--json で { ok, errors } を出し、GITHUB_ACTIONS=true では ::error title=<道具> <rule>:: で出す
   - applies: tools/pr-body-check, tools/sendback-check
   - 出どころ: guccyon/rally@e989ed1:tools/pr-body-check/README.md#L57-L62, guccyon/rally@e989ed1:tools/sendback-check/README.md#L83-L88
-- インメモリ実装は Clone で同じ中身（Arc<Mutex<..>>）を共有し、ID は UUID v4。テスト用の固定・記録の実装は Fixed* / Recording* / ManualClock と名づける
-  - file: apps/backend/crates/application/src/in_memory.rs
-  - names: InMemory*Repository, Recording*, Fixed*, FixedClock, ManualClock
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/in_memory.rs#L77-L81, guccyon/rally@e989ed1:apps/backend/crates/application/src/in_memory.rs#L239-L266, guccyon/rally@e989ed1:apps/backend/crates/application/src/in_memory.rs#L1065-L1084
+- インメモリの保存先は Arc<Mutex<..>> で持ち、複製（Clone）は同じ中身を共有する。ID は UUID v4 を *_id_uuid::from_uuid で型付き ID にする。テスト準備用の with_* コンストラクタは domain の検査（重なりなど）を通さない
+  - where: apps/backend/crates/application/src/in_memory.rs
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/in_memory.rs#L274-L307
 - コンテキストの mod.rs は子モジュールを非公開の mod にして pub use で型を再公開し、先頭の //! にコンテキストの役割と『判定は X の 1 か所』という置き場所を書く
   - example: apps/backend/crates/domain/src/scheduling/mod.rs
   - pattern: mod x; pub use x::X; と //! のコンテキスト説明
@@ -346,6 +344,12 @@
 - 各テストファイルの先頭の //! に、どの operationId（契約の名前）の何を確かめるかを日本語で列挙する
   - 例: bookings.rs は createBooking・confirmBooking・cancelBooking・listMyBookings・listMyCoachBookings・listMyCoachSlots を列挙
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/bookings.rs#L1-L17, guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/student_login.rs#L1-L2
+- 各ワークフローは同じ形で書く: 先頭のコメントで目的、permissions は contents: read（screenshots だけ statuses: write）、concurrency は <名前>-${{ github.ref }} で cancel-in-progress、checkout は fetch-depth: 0、id: changed の git diff で変更を見てから各ステップを if で飛ばす
+  - runner: ubuntu-latest
+  - concurrency: <workflow>-${{ github.ref }}, cancel-in-progress: true
+  - permissions: contents: read（screenshots は statuses: write を足す）
+  - 変更検出: git diff --quiet origin/<base>...HEAD -- <パス>。push では常に yes
+  - 出どころ: guccyon/rally@a73092b:.github/workflows/backend.yml#L10-L36, guccyon/rally@a73092b:.github/workflows/admin-web.yml#L10-L36, guccyon/rally@a73092b:.github/workflows/screenshots.yml#L15-L39
 - 各集約の ID と UUID の変換は <集約>_id_uuid.rs（to_uuid / from_uuid / format / parse）の 1 か所にあり、テキストの読み書きは uuid クレートと crate::uuid_text::parse_hyphenated に任せる
   - files: async_lesson/video_id_uuid.rs, catalog/lesson_menu_id_uuid.rs, entitlement/entitlement_id_uuid.rs, identity/account_id_uuid.rs, live_lesson/session_id_uuid.rs, lesson/lesson_completion_id_uuid.rs
   - format: 小文字ハイフン区切り。読みは大文字小文字を問わない
@@ -366,13 +370,6 @@
   - rule: 1 イベント 1 チャネル、address はチャネル名と同じ、x-publisher/x-subscribers は context id の配列、ペイロードは event_id・occurred_at・関係する id・購読側の判断に要る事実だけ、メッセージ基盤は選定しない
   - event_id: 購読側の重複排除に使う
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/events/README.md#L12-L16, guccyon/rally@e989ed1:specs/contracts/events/asyncapi.yaml#L135-L141
-- 画面のキャプチャの成果物名と status の context の決まり
-  - base: merge-base を git worktree で取り出し、ベースの撮影定義で撮る
-  - compare: tools/screenshots/compare.mjs
-  - artifact: screenshots-<app>（manifest.json・index.html・summary.md、保持 14 日）
-  - triggers: apps/<app>・specs/contracts/api/<app>・tools/screenshots・screenshots.yml の変更
-  - status_context: 画面のキャプチャ / <app>
-  - 出どころ: guccyon/rally@e989ed1:.github/workflows/screenshots.yml#L32-L99
 - 画面のテストは pumpScreen で全 Provider を模擬に差し替え、今の時刻は Fixtures.now（2026-10-26T03:00Z）に固定する。時刻を進めるなら clock、端末とサーバーの時計のずれを試すなら serverClock と FakeStudentApi.clockOffset を渡す
   - helper: pumpScreen
   - options: initial, chat, review, subscription, coachSearch, coachProfile, favoriteCoaches, notifications, lessonCompletions, nextActions, prejoin, media, now, clock, serverClock

@@ -1,23 +1,23 @@
 # アーキテクチャの要約と後追いの ADR
 
-- .github/workflows は 5 本（backend・admin-web・student-app・screenshots・mutation）で、アプリごとに 1 本の CI と横断の 2 本
+- .github はアプリごとの CI（backend・admin-web・student-app）と、PR を止めない補助の検査（mutation・screenshots）の 5 つのワークフローだけを持つ
   - name: .github/workflows
-  - role: PR と main への push の CI。アプリごとの決定論の検査（L1）、画面のキャプチャ比較、差分ミューテーション（L2 shadow）
-  - depends_on: apps/backend, apps/admin-web, apps/student-app, tools/screenshots, specs/contracts/api
-  - entry_points: backend.yml, admin-web.yml, student-app.yml, screenshots.yml, mutation.yml
-  - 出どころ: guccyon/rally@e989ed1:.github/workflows/backend.yml#L1-L3, guccyon/rally@e989ed1:.github/workflows/mutation.yml#L1-L4
+  - 役割: PR と main への push の検査。backend は fmt/clippy/test、admin-web は gen:api の差分・typecheck・lint・test、student-app は analyze・test、mutation は差分ミューテーション（shadow）、screenshots は前後の画面の比較
+  - 主な公開の口: チェック backend, チェック admin-web, チェック student-app, チェック mutation, コミットの状態 画面のキャプチャ / admin-web・student-app, 成果物 mutants-out・screenshots-admin-web・screenshots-student-app
+  - 依存するモジュール: apps/backend, apps/admin-web, apps/student-app, tools/screenshots, specs/contracts, specs/analytics, specs/stories, specs/glossary.yaml
+  - 出どころ: guccyon/rally@a73092b:.github/workflows/backend.yml#L1-L53, guccyon/rally@a73092b:.github/workflows/admin-web.yml#L1-L59, guccyon/rally@a73092b:.github/workflows/student-app.yml#L1-L51, guccyon/rally@a73092b:.github/workflows/mutation.yml#L1-L73, guccyon/rally@a73092b:.github/workflows/screenshots.yml#L1-L179
 - application の scheduling モジュールの概要
   - name: application::scheduling
   - 役割: 枠の公開・取り下げ・予約の作成/確定/キャンセル・コーチのお休みと受付の停止・再開・一覧
   - 主な公開の口: CreateBooking, ConfirmBooking, CancelBooking, PublishSlot, WithdrawSlot, StartCoachLeave, SuspendCoach, ResumeCoach, SearchSlots, ListMyBookings, GetMyNextActions, SlotRepository, BookingRepository, QuotaGate
   - 依存するモジュール: domain::scheduling, entitlement(QuotaGate/TrialUsageLookup), catalog(LessonMenuLookup), profile, analytics, clock
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/mod.rs#L1-L137
-- application クレートはユースケースと infra が実装するポート（trait）を置く層で、依存してよいのは domain だけ
-  - name: application
-  - role: ユースケースとポート（Clock・AnalyticsSink・DomainEventPublisher/Subscriber・各リポジトリ）、テスト・ローカル起動用のインメモリ実装
-  - public: clock::Clock, offset_clock::OffsetClock, analytics::AnalyticsEvent/AnalyticsSink, domain_event::DomainEvent/DomainEventPublisher/DomainEventSubscriber, in_memory::*, Unavailable, コンテキストごとのモジュール（scheduling・entitlement など）
-  - depends_on: domain, uuid
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/lib.rs#L1-L25
+- application クレートの根のモジュール（横断のポートとインメモリ実装）の役割と口
+  - name: application（根のモジュール）
+  - role: ユースケースと infra が実装するポート（trait）を置く層。根には横断のポート（Clock・AnalyticsSink・DomainEventPublisher/Subscriber）と、共通のエラー Unavailable、全ポートのインメモリ実装 in_memory を置く
+  - public: clock::{Clock,SystemClock}, offset_clock::OffsetClock, analytics::{AnalyticsEvent,AnalyticsSink}, domain_event::{DomainEvent,DomainEventPublisher,DomainEventSubscriber}, Unavailable, in_memory::*
+  - depends_on: domain, uuid, time, rand
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/lib.rs#L1-L25, guccyon/rally@a73092b:apps/backend/crates/application/Cargo.toml#L1-L16
 - application クレートはユースケースとポート（外部連携の trait）を置く層
   - name: application
   - 役割: ユースケースとポート（trait）。domain に依存
@@ -211,15 +211,13 @@
   - may_depend_on: react, 同じ ui の部品・icons・status
   - must_not_depend_on: @/api, @/session
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/ui/catalog.tsx#L1-L25
-- application クレートはユースケースとポート（infra が実装する trait）を置く層で、ワークスペース内では domain だけに依存する
+- application はユースケースと外部連携のポート（trait）の層で、ワークスペースでは domain だけに依存する
   - name: application
-  - role: ユースケースと外部連携のポート（trait）。ポートのインメモリ実装（in_memory.rs）も持つ
+  - role: ユースケース（構造体＋execute）と、infra が実装するポート（*Repository・*Lookup・Clock など）。外部クレートは uuid・time・rand のみ
   - paths: apps/backend/crates/application
-  - dev_only: tokio, serde_yaml
   - depended_by: infra, interface, server
   - may_depend_on: domain
-  - external_crates: uuid, time, rand
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/Cargo.toml#L1-L16, guccyon/rally@e989ed1:docs/adr/0003-backend-layers.md#L9-L17, guccyon/rally@e989ed1:apps/backend/crates/application/src/lib.rs#L1-L3
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/Cargo.toml#L1-L16, guccyon/rally@a73092b:docs/adr/0003-backend-layers.md#L10-L22, guccyon/rally@a73092b:apps/backend/crates/application/src/lib.rs#L1-L3
 - domain クレートはモデルと不変条件を置く純粋な層で、ワークスペースの他のクレートにも外部クレートにも依存しない
   - name: domain
   - role: 境界づけられたコンテキストごとのモデルと不変条件（I/O・非同期ランタイム・フレームワークなし）
@@ -238,18 +236,14 @@
 - student-app の層: api → state（riverpod）→ screens、ui/components は theme のトークンと同じ components だけに依存
   - layers: {'name': 'api', 'role': 'StudentApi（抽象。operationId と 1 対 1）・HttpStudentApi・手写しの models・error_message・server_clock', 'paths': ['apps/student-app/lib/api']}, {'name': 'state', 'role': 'studentFlowProvider など。API を呼び、失敗を errorMessageOf で文言にして持つ', 'paths': ['apps/student-app/lib/state']}, {'name': 'scre…
   - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/my_bookings_screen.dart#L1-L22, guccyon/rally@e989ed1:apps/student-app/lib/api/student_api.dart#L1-L6
-- 動画の送付の層をまたぐ流れ: interface/src/videos.rs の submit_video ハンドラ → application の SubmitVideo::execute（VideoLessonMenuLookup=catalog、VideoReviewGate=entitlement、VideoStorage、AiFeedbackGenerator、VideoRepository）→ DomainEvent VideoReviewRequested と AnalyticsEvent を発行 → infra の PgVideoRepository など
-  - path: interface/src/videos.rs:submit_video, application/src/async_lesson/submit_video.rs:SubmitVideo, application/src/catalog/catalog_lesson_menu_lookup.rs, application/src/entitlement/entitlement_video_review_gate.rs（体験なら scheduling の CancelBooking で未受講の体験予約を解放）, infra/src/pg_video_repository.rs
-  - wiring: server/src/lib.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/videos.rs#L139-L190, guccyon/rally@e989ed1:apps/backend/crates/application/src/async_lesson/submit_video.rs#L68-L140, guccyon/rally@e989ed1:apps/backend/crates/application/src/entitlement/entitlement_video_review_gate.rs#L14-L80
 - GET /version は認証なし・契約（OpenAPI）に載せない運用の口で、APP_VERSION が無いか空なら "unknown" を返す。応答の Date ヘッダーはサーバーの時計（進めた時計を含む）で付け、画面はこれでサーバーの時刻に合わせる
   - header: Date
   - endpoint: GET /version
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/src/lib.rs#L402-L418
-- Gen1 ではメッセージ基盤を選定しておらず、境界間イベントは infra のモック（ログ出力とインメモリのイベントバス）で配る
-  - source: apps/backend/crates/application/src/domain_event.rs
-  - decision: Gen1 のメッセージ基盤は未選定（モック）
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/domain_event.rs#L3-L5
+- Gen1 ではメッセージ基盤を選定しておらず、境界間イベントは infra のインメモリのイベントバス（モック）で配り、複数の購読側はタプル (A, B) の DomainEventSubscriber 実装で束ねる（片方が失敗してももう片方に渡す）
+  - where: apps/backend/crates/application/src/domain_event.rs
+  - decision: Gen1 の境界間イベントの配送はインメモリのモック。複数購読はタプルで合成
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L1-L5, guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L136-L152
 - Postgres の組み立てでも、プッシュ通知の送り先・確認コードのメール・通話基盤（既定）・動画の保存先・AI フィードバックは infra のモックで、境界間イベントはインメモリのイベントバス（プロセス内で同期に購読）
   - mocks: MockPushSender, MockLoginCodeMailer, MockVideoCallProvider, MockVideoStorage, MockAiFeedbackGenerator
   - event_bus: InMemoryDomainEventBus
@@ -278,10 +272,10 @@
   - what: 製品の文書（overview・code-rules・product-notes など 20 ファイル）を bot がまとめて追加
   - when: 2026-12-14〜15（#1814・#1815）
   - 出どころ: guccyon/rally@0005c3a, guccyon/rally@77cf005
-- student-app の iOS / Android のビルドは P0〜P1 では CI の対象外（analyze と flutter test のみ）
-  - phase: P0〜P1
-  - decision: モバイルのネイティブビルドを CI に入れない
-  - 出どころ: guccyon/rally@e989ed1:.github/workflows/student-app.yml#L1-L2
+- student-app の CI は flutter analyze と flutter test だけで、iOS/Android のビルドは P0〜P1 の対象外と決めている
+  - place: .github/workflows/student-app.yml
+  - decision: モバイルのビルドを CI に入れない（P0〜P1）
+  - 出どころ: guccyon/rally@a73092b:.github/workflows/student-app.yml#L1-L2
 - アクセストークンの署名鍵を必須にし、署名なしモックは ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK=1 の明示の opt-in だけにする（ADR 0016）
   - why: 鍵の配り忘れでなりすましができた QA の不具合（s1）
   - what: 鍵が無く opt-in も無ければ backend と access-token（seed）は起動しない。opt-in は値 1 だけを受け付ける。鍵があれば鍵を優先
@@ -304,11 +298,6 @@
   - approved_by: オーナー 2026-10-29
   - source_of_truth: specs/context-map.yaml の subdomain
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0009-subdomain-types.md#L14-L29
-- ポートのインメモリ実装（InMemory*Repository・Recording*）は application の in_memory.rs 1 ファイルに集め、テストと、Postgres を組み立てるまでのローカル起動で server が使う
-  - file: apps/backend/crates/application/src/in_memory.rs
-  - used_by: application の単体テスト, server/src/lib.rs, infra/src/analytics_destination.rs（RecordingAnalyticsSink）
-  - size_lines: 2221
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/in_memory.rs#L1-L3, guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L28-L37
 - 体験予約できるかの判定はサーバーの trial_available に一本化し、アプリで数え直さない（ADR 0014）
   - why: アプリが予約件数から数え直してサーバーとずれ、体験の通話のあとに無料の動画添削も通ってしまったため
   - what: 体験予約の可否は listMyBookings の trial_available だけで決め、断りは 409 trial_already_used / 403 video_review_not_entitled に従う
@@ -330,6 +319,11 @@
   - what: .factory-config・changelog.d・docs/plans と contract-compat/diagnose/knowledge-check/quality/rule-eval のワークフローを削除。CHANGELOG.md の [Unreleased] を直接編集する。docs/adr は残す
   - when: 2026-12-14
   - 出どころ: guccyon/rally@e989ed1, guccyon/rally@e989ed1:CLAUDE.md#L8-L8
+- 境界間のドメインイベントの発行は失敗してもユースケースを失敗させないので戻り値なし。メッセージ基盤は Gen1 では未選定で、確実な配送（アウトボックス）は基盤を選ぶときに決める
+  - port: application::domain_event
+  - contract: specs/contracts/events/asyncapi.yaml（DomainEvent の変種と 1 対 1）
+  - event_id: 各イベントに Uuid の event_id（購読側の重複排除）
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L1-L32
 - 変更履歴は changelog.d の断片をやめ、CHANGELOG.md の [Unreleased] に直接書く
   - why: 古い工場の設定・仕組みを外し、新しい工場へ引き継ぐため（docs/adr は残す）
   - what: changelog.d（断片）・.factory-config（古い工場の設定と知見）・docs/plans を消し、それに頼るワークフロー（contract-compat・diagnose・knowledge-check・quality・rule-eval）も消した。変更は CHANGELOG.md の [Unreleased] に直接書く
@@ -346,10 +340,6 @@
   - why: 古い工場の設定と仕組みを外すため（コミット本文より）
   - what: .factory-config・changelog.d・docs/plans と古い factory-engine 頼りのワークフローを削除。変更履歴は CHANGELOG.md の [Unreleased] に直接書く。docs/adr は残す
   - when: 2026-12-14（#1813）
-  - 出どころ: guccyon/rally@e989ed1
-- 工場用の旧ワークフロー（diagnose・knowledge-check・quality・rule-eval）は #1813 で外された
-  - pr: #1813
-  - removed: diagnose.yml, knowledge-check.yml, quality.yml, rule-eval.yml
   - 出どころ: guccyon/rally@e989ed1
 - 旧工場の設定 .factory-config と changelog.d・docs/plans、それに頼る CI（contract-compat・diagnose・knowledge-check・quality・rule-eval）を外した
   - why: 古い工場（factory-engine）の設定・知見と、それに頼る検査を外すため。docs/adr（rally の設計判断）は残す
