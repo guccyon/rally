@@ -1,5 +1,9 @@
 # コードを書くルール（人とどの開発部にも向けて）
 
+- BookingRepository の書き込みは reserve / update のクロージャに domain の判定を渡す形で、保存先は判定せず読み取りから保存までを直列にする。予約とスロットは一緒に保存する
+  - port: scheduling/booking_repository.rs
+  - methods: reserve, update
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/booking_repository.rs#L16-L72
 - OpenAPI のスキーマ名は glossary の id をパスカルケースにし（booking → Booking）、廃止は deprecated: true と x-deprecated-at: YYYY-MM-DD を付ける（役割の一部廃止は x-deprecated-roles）
   - files: specs/contracts/api/*/openapi.yaml
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/README.md#L31-L51, guccyon/rally@e989ed1:specs/contracts/api/admin-web/openapi.yaml#L645-L652
@@ -20,6 +24,9 @@
   - generator: openapi-typescript
   - error_text: src/api/errorMessage.ts の 1 か所
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/README.md#L36-L40, guccyon/rally@e989ed1:apps/admin-web/package.json#L6-L15
+- application のユースケースは「誰が呼べるか（役割）」を確かめない。入力の account_id / student_id は認証済みとして受け、役割の確認は interface、当事者かどうか等の不変条件は domain が確かめる
+  - examples: scheduling/cancel_booking.rs:17, messaging/send_message.rs:15, profile/list_coaches.rs:42, review/mark_low_rated_review_handled.rs:9
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/cancel_booking.rs#L17-L22, guccyon/rally@b3a9062:apps/backend/crates/application/src/messaging/send_message.rs#L15-L16
 - backend の cargo test は層の依存方向の検査（crates/architecture/tests/dependency_direction.rs、ADR 0003）を含み、CI のテストのステップ名もそれを明記している
   - adr: docs/adr/0003-backend-layers.md
   - rule: 層の依存方向の違反は cargo test で落ちる
@@ -128,6 +135,9 @@
   - accessor: テスト用にポートの参照を返す fn menus(&self) を持つことがある
   - time_source: crate::clock::Clock（テストは in_memory::FixedClock）
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/catalog/unpublish_lesson_menu.rs#L16-L48
+- ユースケースは保存が成功したあとにだけ境界間イベント（DomainEventPublisher）と行動イベント（AnalyticsSink）を 1 回ずつ出し、拒否・保存の失敗では出さない
+  - examples: scheduling/cancel_booking.rs, scheduling/confirm_booking.rs, messaging/send_message.rs, review/submit_lesson_review.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/cancel_booking.rs#L98-L125, guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/confirm_booking.rs#L33-L43
 - ロールの API は headquartersApi(client)/coachApi(client) が契約の operationId と 1 対 1 のメソッドを返し、各呼び出しを call() で Result<T>（ok/data か ok:false/message/code）に包む。例外は投げず、接続失敗は「サーバーに接続できません。」
   - rule: 新しい API は operationId 名でロールの API に足し、call() で包む
   - files: src/api/headquarters.ts, src/api/coach.ts, src/api/call.ts
@@ -138,9 +148,6 @@
 - 両アプリの API の操作は契約の operationId と 1 対 1 で名前をそろえ、doc コメントに operationId とメソッド・パスを書く
   - rule: 新しい操作は admin-web は coachApi/headquartersApi に call で包んだ client 呼び出しを、student-app は StudentApi に抽象メソッドと HttpStudentApi の実装を足す。画面のテストは StudentApi をモックに差し替える
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/coach.ts#L4-L10, guccyon/rally@e989ed1:apps/student-app/lib/api/student_api.dart#L3-L20
-- 保存先のポート（SlotRepository::add_to_calendar / update、BookingRepository::reserve）は判定をクロージャで受け取り、不変条件の判定は domain だけが行い、保存先は同じコーチ・同じスロットへの読み取りから保存までを直列にする
-  - rule: 判定は domain のクロージャ、直列化は保存先
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/repository.rs#L15-L45
 - 合成シードは SQL を直接書かず、application のユースケースを Postgres の保存先で組み立てて書く（不変条件と行動イベントの発火を迂回しない）。例外は動画の送付の門で、FixedVideoReviewGate で常に受け付ける（門ができる前の振る舞いを合成した計画を変えずに書くため）
   - rule: seed はユースケース経由で書く
   - exception: EntitlementVideoReviewGate の代わりに FixedVideoReviewGate
@@ -168,6 +175,9 @@
   - file: apps/backend/crates/interface/src/contract.rs
   - functions: date_time_to_contract, date_time_from_contract, date_from_contract, year_month_to_contract
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/contract.rs#L334-L380
+- 時刻は Clock ポート（crate::clock::Clock）からだけ読み、ユースケースで SystemTime::now を直接呼ばない（定期処理のリマインドも Clock。触れる環境の CLOCK_OFFSET_SECONDS で時刻をずらせる）
+  - examples: notification/send_lesson_reminders.rs:10, scheduling/cancel_booking.rs:72, notification/push_notification_subscriber.rs:83
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/send_lesson_reminders.rs#L10-L12, guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/cancel_booking.rs#L68-L72
 - 書体は同梱の Noto Sans CJK JP と、日時と回数の数字だけ同梱の Barlow Condensed。Web フォント・外部の画像や CDN を読まない（lint font-family で検査）
   - files: specs/design/principles.yaml, specs/design/governance.yaml
   - 出どころ: guccyon/rally@e989ed1:specs/design/principles.yaml#L60-L60, guccyon/rally@e989ed1:specs/design/governance.yaml#L38-L40
@@ -219,9 +229,10 @@
   - env: ENGINE_DIR（無ければ ../engine）
   - pattern: isLegacyInput / isLegacyRubric で todo
   - 出どころ: guccyon/rally@e989ed1:tools/continue-input-check/README.md#L36-L44, guccyon/rally@e989ed1:tools/judge-input-check/README.md#L30-L38
-- ID の uuid 変換は各モジュールの <entity>_id_uuid.rs（pub mod）に 1 か所ずつ置く（booking_id_uuid・slot_id_uuid・message_id_uuid・announcement_id_uuid・lesson_review_id_uuid など）
-  - convention: <entity>_id_uuid.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/mod.rs#L5-L63, guccyon/rally@e989ed1:apps/backend/crates/application/src/messaging/mod.rs#L9-L10
+- ID と UUID の変換は各モジュールの <名前>_id_uuid.rs（to_uuid / from_uuid / format / parse。parse は crate::uuid_text::parse_hyphenated）に置き、境界のアダプタはそこだけを通す
+  - pattern: <entity>_id_uuid.rs
+  - examples: messaging/message_id_uuid.rs, scheduling/booking_id_uuid.rs, notification/announcement_id_uuid.rs, review/lesson_review_id_uuid.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/messaging/message_id_uuid.rs#L1-L32
 - Postgres を使う server の結合テストは既定では走らない（#[ignore]）。DATABASE_URL を設定して cargo test -p server --test it <mod>:: -- --include-ignored で走らせ、テストごとに #[sqlx::test] が作る DB に向ける
   - command: cargo test -p server --test it startup:: -- --include-ignored
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/tests/it/startup.rs#L6-L8
@@ -236,6 +247,10 @@
   - setup: vitest.setup.ts が各テスト後に cleanup と localStorage.clear（node 環境では飛ばす）。jsdom・globals・@ エイリアス=src
   - shared_fixtures: notificationFixtures.ts（noNotifications）・lessonStatsFixtures.ts（EMPTY_LESSON_STATS）・localMediaFake.ts（fakeLocalMedia）
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/vitest.config.ts#L1-L15, guccyon/rally@e989ed1:apps/admin-web/vitest.setup.ts#L1-L10
+- application のテストは各ファイル末尾の #[cfg(test)] mod tests に置き、crate::in_memory のインメモリ実装（FixedClock・RecordingPushSender・InMemory*Repository）で組み、障害の経路はテスト内に Broken* / Flaky* / Vanishing* の自前のポート実装を書いて試す
+  - helpers: apps/backend/crates/application/src/in_memory.rs
+  - examples: notification/send_announcement.rs:189 BrokenAnnouncements, notification/push_notification_subscriber.rs:779 FlakyNotifications, messaging/message_thread_subscriber.rs:352 VanishingThreads
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/send_announcement.rs#L126-L149, guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/push_notification_subscriber.rs#L779-L790
 - backend に新しい API を足すときは interface の機能モジュール（<機能>_router をハンドラーと同じモジュールに）と server の src/features/<機能>.rs を足し、interface の lib.rs と server の features.rs の並びに名前の順で足す
   - source: apps/backend/README.md 構成
   - 運用の口: GET /healthz・GET /version は契約に載せない
@@ -327,12 +342,18 @@
   - where: 各ハンドラーの `*_id_uuid::parse(...).map_err(...)`
   - example: bookings.rs の confirm_booking / cancel_booking
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/bookings.rs#L109-L116, guccyon/rally@e989ed1:apps/backend/crates/interface/src/bookings.rs#L145-L146
-- ユースケースは成功して保存した後に限り行動イベント（booking.created など）を 1 回 emit し、拒否・保存の失敗では出さない。境界間イベントも同じ
-  - convention: 保存の後でイベントを出す
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/create_booking.rs#L60-L62, guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/confirm_booking.rs#L37-L39
 - ワーカーは .github/workflows/ を変えられないので、CI の定義は tools/<道具>/ci/*.yml にひな形として置き、建設者（特権）が .github/workflows/ にそのまま写す。ci.test.mjs がひな形と写しのずれを見張る
   - applies: tools/pr-body-check/ci, tools/sendback-check/ci
   - 出どころ: guccyon/rally@e989ed1:tools/sendback-check/README.md#L112-L116, guccyon/rally@e989ed1:CLAUDE.md#L33-L33
+- 一覧のユースケースが他コンテキストに問い合わせる Lookup は ID の集合をまとめて渡す複数形（find_coach_acceptances(&ids)・find_coach_display_names(&ids)・CoachUnansweredMessageThreadCountsLookup）で、1 件の照会用の単数形のポート（CoachUnansweredMessageThreadCountLookup）と別ファイルに並ぶ
+  - batch_examples: profile/coach_unanswered_message_thread_counts_lookup.rs, profile/list_coaches.rs:104, review/list_low_rated_reviews.rs:162
+  - single_examples: profile/coach_unanswered_message_thread_count_lookup.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/list_coaches.rs#L100-L106, guccyon/rally@b3a9062:apps/backend/crates/application/src/review/list_low_rated_reviews.rs#L160-L168
+- 他コンテキストのデータを読むときは、読む側のモジュールが <Thing>Lookup のポート（1 ファイル 1 トレイト）を定義し、持ち主のモジュールが <持ち主の名前><Thing>Lookup（例: SchedulingCoachRecentCancelledBookingCountLookup）として自分のディレクトリに実装し、server が組み立てる
+  - wiring: apps/backend/crates/server/src/features/coach_overviews.rs
+  - impl_example: scheduling/scheduling_coach_recent_cancelled_booking_count_lookup.rs
+  - port_example: profile/coach_recent_cancelled_booking_count_lookup.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/coach_recent_cancelled_booking_count_lookup.rs#L7-L17, guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/scheduling_coach_recent_cancelled_booking_count_lookup.rs#L1-L38
 - 偽のトークン検証器 FakeTokens は support に共通化せず、49 のテストファイルがそれぞれ自前で定義する（多くは `<役割>:<ID の数値>` の形を通す）
   - 形: student:1 / coach:9 / headquarters:900 → Role と AccountId::from_u128
   - 場所: apps/backend/crates/interface/tests/it/*.rs

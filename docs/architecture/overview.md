@@ -6,12 +6,6 @@
   - 主な公開の口: チェック backend, チェック admin-web, チェック student-app, チェック mutation, コミットの状態 画面のキャプチャ / admin-web・student-app, 成果物 mutants-out・screenshots-admin-web・screenshots-student-app
   - 依存するモジュール: apps/backend, apps/admin-web, apps/student-app, tools/screenshots, specs/contracts, specs/analytics, specs/stories, specs/glossary.yaml
   - 出どころ: guccyon/rally@a73092b:.github/workflows/backend.yml#L1-L53, guccyon/rally@a73092b:.github/workflows/admin-web.yml#L1-L59, guccyon/rally@a73092b:.github/workflows/student-app.yml#L1-L51, guccyon/rally@a73092b:.github/workflows/mutation.yml#L1-L73, guccyon/rally@a73092b:.github/workflows/screenshots.yml#L1-L179
-- application の scheduling モジュールの概要
-  - name: application::scheduling
-  - 役割: 枠の公開・取り下げ・予約の作成/確定/キャンセル・コーチのお休みと受付の停止・再開・一覧
-  - 主な公開の口: CreateBooking, ConfirmBooking, CancelBooking, PublishSlot, WithdrawSlot, StartCoachLeave, SuspendCoach, ResumeCoach, SearchSlots, ListMyBookings, GetMyNextActions, SlotRepository, BookingRepository, QuotaGate
-  - 依存するモジュール: domain::scheduling, entitlement(QuotaGate/TrialUsageLookup), catalog(LessonMenuLookup), profile, analytics, clock
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/mod.rs#L1-L137
 - application クレートの根のモジュール（横断のポートとインメモリ実装）の役割と口
   - name: application（根のモジュール）
   - role: ユースケースと infra が実装するポート（trait）を置く層。根には横断のポート（Clock・AnalyticsSink・DomainEventPublisher/Subscriber）と、共通のエラー Unavailable、全ポートのインメモリ実装 in_memory を置く
@@ -23,6 +17,36 @@
   - 役割: ユースケースとポート（trait）。domain に依存
   - 依存するモジュール: domain（外部: uuid, time, rand。dev: tokio, serde_yaml）
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/Cargo.toml#L1-L16
+- application/src/messaging は生徒と担当コーチのチャットのユースケースと、BookingConfirmed・添削のイベントを購読する MessageThreadSubscriber を持つ
+  - name: application::messaging
+  - role: スレッドの一覧・メッセージの一覧・送信・既読、本部の返信のないスレッド、profile への未返信数の Lookup 実装
+  - depends_on: domain::messaging, entitlement（ChatGate）, profile（表示名）
+  - entry_points: SendMessage, ListMessageThreads, ListMessages, MarkMessageThreadRead, ListUnansweredMessageThreads, MessageThreadSubscriber
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/messaging/mod.rs#L1-L45
+- application/src/notification はプッシュ通知とお知らせ（Notification）、本部からのお知らせ（Announcement と下書き）、受け取り設定、レッスンのリマインドのユースケースを持つ
+  - name: application::notification
+  - role: 境界間イベントからのプッシュ通知、お知らせの一覧・既読、本部のお知らせの送信・下書き・取り下げ・既読数、受け取り設定、定期のリマインド
+  - depends_on: domain::notification, scheduling（LessonReminderTargetLookup の実装）, profile（AnnouncementRecipientLookup の実装）, PushSender（infra の MockPushSender）
+  - entry_points: PushNotificationSubscriber, SendLessonReminders, SendAnnouncement, WithdrawAnnouncement, ListMyNotifications, MarkMyNotificationsRead, UpdateNotificationSettings
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/mod.rs#L1-L90
+- application/src/profile はコーチの自己紹介・生徒のプロフィールと、本部のコーチ一覧・コーチ 1 人の様子（他コンテキストへの Lookup で集める）を持つ
+  - name: application::profile
+  - role: 自己紹介の読み書き、生徒のプロフィール更新、本部のコーチ一覧・書きかけのプロフィール一覧・コーチの様子、他コンテキストへ表示名・コーチの存在を出す Lookup 実装
+  - depends_on: domain::profile, scheduling・review・messaging・async-lesson（各 Lookup のポート）
+  - entry_points: ListCoaches, GetCoachOverview, ListIncompleteCoachProfiles, UpdateCoachProfile, UpdateStudentProfile, GetCoachProfile
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/mod.rs#L1-L69, guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/get_coach_overview.rs#L19-L32
+- application/src/review はレッスンの評価・返信・本部の低い評価の一覧と対応済みの印を持つ
+  - name: application::review
+  - role: 評価の送信（完了したレッスン 1 件に 1 つ）、コーチの返信、評価の一覧と要約、低い評価の一覧・対応済み、profile・lesson への Lookup 実装
+  - depends_on: domain::review, lesson（CompletedLessonLookup）, profile（表示名）, scheduling::calendar_day
+  - entry_points: SubmitLessonReview, ReplyToLessonReview, ListCoachReviews, ListLowRatedReviews, MarkLowRatedReviewHandled, GetCoachReviewSummary
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/review/mod.rs#L1-L74, guccyon/rally@b3a9062:apps/backend/crates/application/src/review/repository.rs#L12-L16
+- application/src/scheduling は予約・枠・コーチの受付とお休みのユースケースと、他コンテキストへ予約の情報を出す Lookup 実装を持つ
+  - name: application::scheduling
+  - role: 枠の公開・取り下げ、予約の作成・確定・キャンセル、コーチの受付停止・再開・お休み、本部・コーチ・生徒の一覧、次の操作
+  - depends_on: domain::scheduling, entitlement（QuotaGate・TrialUsageLookup）, catalog（LessonMenuLookup）, profile（表示名・コーチの存在）
+  - entry_points: CreateBooking, ConfirmBooking, CancelBooking, PublishSlot, WithdrawSlot, StartCoachLeave, SuspendCoach, GetMyNextActions, ListBookings, SearchSlots
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/mod.rs#L1-L137
 - application::async_lesson は動画の送付・添削の返却・一覧と、コーチの返却待ち件数・返却までの時間を扱う
   - name: application::async_lesson
   - role: 動画添削（非同期レッスン）
