@@ -101,7 +101,8 @@ const BOOKINGS = [
 ];
 
 // API が返す並び（最後の出来事の新しい順）。未読のないスレッドは数えない。
-const THREADS = [thread(THREAD_A, STUDENT_A, 2), thread(THREAD_B, STUDENT_B, 0)];
+const THREAD_A_NAMED = { ...thread(THREAD_A, STUDENT_A, 0), student_display_name: "佐藤さん" };
+const THREADS = [{ ...THREAD_A_NAMED, unread_count: 2 }, thread(THREAD_B, STUDENT_B, 0)];
 
 function mockApi(overrides: Partial<CoachApi> = {}) {
   const api = {
@@ -129,7 +130,7 @@ function mockApi(overrides: Partial<CoachApi> = {}) {
     })),
     markMessageThreadRead: vi.fn<CoachApi["markMessageThreadRead"]>(async (threadId) => ({
       ok: true,
-      data: { ...thread(threadId, STUDENT_A, 0) },
+      data: { ...THREAD_A_NAMED, thread_id: threadId },
     })),
     ...overrides,
   };
@@ -272,7 +273,7 @@ describe("コーチの対応待ち", () => {
     // 既読にしたあとのスレッドの一覧では、未読がなくなっている。
     listMessageThreads.mockResolvedValue({
       ok: true,
-      data: { threads: [thread(THREAD_A, STUDENT_A, 0), thread(THREAD_B, STUDENT_B, 0)] },
+      data: { threads: [THREAD_A_NAMED, thread(THREAD_B, STUDENT_B, 0)] },
     });
     await user.click(tasksTab());
 

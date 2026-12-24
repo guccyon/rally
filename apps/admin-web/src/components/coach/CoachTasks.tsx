@@ -123,7 +123,7 @@ export function CoachTasks({
           <li key={thread.thread_id} className="flex items-center justify-between gap-2 px-3 py-2">
             <span>
               <span className="font-semibold">
-                {tasks.names.get(thread.student_id) ?? UNKNOWN_NAME}
+                {thread.student_display_name ?? UNKNOWN_NAME}
               </span>
               <span className="ml-2 rounded-sm bg-danger px-2 text-xs text-on-primary">
                 未読 {thread.unread_count} 件

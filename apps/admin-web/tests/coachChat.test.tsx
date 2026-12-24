@@ -56,6 +56,11 @@ function thread(
   };
 }
 
+/** 生徒（STUDENT_ID）が「佐藤さん」のスレッド。 */
+function satoThread(unread: number, last: Schemas["Message"] | null) {
+  return { ...thread(THREAD_ID, STUDENT_ID, unread, last), student_display_name: "佐藤さん" };
+}
+
 function booking(studentId: string, name?: string): Schemas["CoachBooking"] {
   return {
     booking: {
@@ -143,7 +148,7 @@ const SECOND_REQUEST = message({
 const MESSAGES = [FIRST_REQUEST, FIRST_RETURNED, STUDENT_TEXT, COACH_TEXT, SECOND_REQUEST];
 
 const THREADS = [
-  thread(THREAD_ID, STUDENT_ID, 2, SECOND_REQUEST),
+  satoThread(2, SECOND_REQUEST),
   thread(OTHER_THREAD_ID, OTHER_STUDENT_ID, 0, null),
 ];
 
@@ -395,7 +400,7 @@ describe("コーチのチャット", () => {
   test("未返信のスレッドだけに「未返信」の印を出し、API の順のまま並べる", async () => {
     // API は未返信を上に並べて返す。画面は並べ替えない（未返信でない佐藤さんを上にしても、そのまま出す）。
     const threads = [
-      thread(THREAD_ID, STUDENT_ID, 0, COACH_TEXT),
+      satoThread(0, COACH_TEXT),
       { ...thread(OTHER_THREAD_ID, OTHER_STUDENT_ID, 1, STUDENT_TEXT), unanswered: true },
     ];
     setup({
@@ -414,7 +419,7 @@ describe("コーチのチャット", () => {
   });
 
   test("既読にしても未返信の印は残り、返事を送って一覧を取り直すと印が消える", async () => {
-    const unanswered = { ...thread(THREAD_ID, STUDENT_ID, 2, SECOND_REQUEST), unanswered: true };
+    const unanswered = { ...satoThread(2, SECOND_REQUEST), unanswered: true };
     const reply = message({
       kind: "text",
       sender_role: "coach",
@@ -574,7 +579,7 @@ describe("コーチのチャット", () => {
     setup({
       listMessageThreads: vi.fn<CoachApi["listMessageThreads"]>(async () => ({
         ok: true,
-        data: { threads: [thread(THREAD_ID, STUDENT_ID, 1, stamp)] },
+        data: { threads: [satoThread(1, stamp)] },
       })),
     });
 
@@ -703,8 +708,8 @@ describe("コーチのチャット", () => {
         data: {
           threads: [
             arrived
-              ? { ...thread(THREAD_ID, STUDENT_ID, 2, studentStamp), unanswered: true }
-              : thread(THREAD_ID, STUDENT_ID, 0, null),
+              ? { ...satoThread(2, studentStamp), unanswered: true }
+              : satoThread(0, null),
           ],
         },
       })),
