@@ -58,11 +58,16 @@ export function hoursBeforeStartLabel(hours: number | null | undefined): string 
 }
 
 /** ビデオ通話の枠を使ったか。consumes_quota を正とし、開始の何時間前かから推さない。 */
-export function quotaLabel(change: BookingStatusChange): string {
+export function quotaLabel(change: BookingStatusChange, hours?: number): string {
   if (change.consumes_quota == null) return NO_RECORD;
   if (change.consumes_quota) return "1 回使いました（キャンセル規定: 開始 24 時間前より後のキャンセル）";
   if (isCoachLeaveCancel(change)) return "使っていません（コーチのお休みのキャンセルは回数に数えません）";
-  if (change.cancelled_by === "student") return "使っていません（開始 24 時間前までのキャンセル）";
+  if (change.cancelled_by === "student") {
+    // 24 の閾値は文の出し分けにだけ使う。枠を使ったかは consumes_quota で決まっている。
+    if (hours === undefined) return "使っていません";
+    if (hours < 24) return "使っていません（月額契約で取った予約ではないため、回数に数えません）";
+    return "使っていません（開始 24 時間前までのキャンセル）";
+  }
   return "使っていません";
 }
 
