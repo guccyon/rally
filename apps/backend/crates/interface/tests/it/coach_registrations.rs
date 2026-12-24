@@ -3,8 +3,8 @@
 //! 小文字だけ違うものを含む）は 409 `email_already_registered` で何も増やさないこと、不正な入力は 422 `validation_failed` で
 //! 何も作らないことを、admin-web の OpenAPI のスキーマで検査する。
 //!
-//! 組み立ての前提（作り手が合わせる）: `interface::coaches_router(register_account, list_coaches, list_coaches_for_student, tokens)`
-//! のように、`RegisterAccount` を先頭の引数に足す（`accounts_router` と同じく `RegisterAccount` が先、トークンが最後）。
+//! 組み立て: `POST /coaches` は本部だけのルーター `interface::coach_registrations_router(register_account, tokens)` にあり、
+//! 一覧の `coaches_router`（本部と生徒）と `merge` する。
 
 use std::time::{Duration, SystemTime};
 
@@ -115,7 +115,6 @@ async fn app() -> App {
     let acceptances = SchedulingCoachAcceptanceLookup::new(InMemoryCoachAcceptanceRepository::default());
     let clock = FixedClock(now());
     let router = interface::coaches_router(
-        RegisterAccount::new(accounts.clone(), analytics.clone(), clock),
         ListCoaches::new(
             accounts.clone(),
             acceptances.clone(),
@@ -145,7 +144,11 @@ async fn app() -> App {
             acceptances,
         ),
         FakeTokens,
-    );
+    )
+    .merge(interface::coach_registrations_router(
+        RegisterAccount::new(accounts.clone(), analytics.clone(), clock),
+        FakeTokens,
+    ));
     App {
         router,
         accounts,

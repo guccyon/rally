@@ -248,6 +248,18 @@ docker compose -p rally-staging -f deploy/compose.yaml exec backend access-token
 - モックのトークンはどの ID でも通るが、本部の操作の記録（コーチのお休みの `scheduling.coach_leaves.created_by` など）は実在の本部のアカウントへの外部キーを持つので、登録のない ID の本部のトークンではその操作は保存できずに 500 になる（Issue #1480。`crates/server/tests/it/coach_leaves.rs`）。触れる環境の本部のログインの手がかりは、下の「合成シード」が登録した本部を指す
 - 401 / 403 / 200 の統合テストは `crates/server/tests/it/auth.rs`（infra のモックで発行したトークンと、`POST /accounts` が返したトークンを使う）
 
+### 本部の最初のアカウントを作る（運用コマンド）
+
+本番の空の DB には本部のアカウントがない。backend のコンテナの中で `headquarters-account`（`crates/seed/src/bin/headquarters-account.rs`。同じイメージに入っている）を実行すると、`RegisterAccount`（`Role::Headquarters`）で本部のアカウントを作る。冪等で、同じメールアドレスの本部のアカウントがあれば何もせず、その ID を出す。トークンは発行しない（トークンは上の `access-token --account <ID>`）。
+
+```sh
+docker compose -p rally-staging -f deploy/compose.yaml exec backend headquarters-account --email <メールアドレス> [--display-name <表示名>]
+```
+
+- アカウント ID は標準出力に 1 行だけ書く。説明は標準エラーに書く。表示名の既定は「本部」
+- 同じメールアドレスの本部でないアカウントがあるときは、理由を標準エラーに書いて 0 以外で終わる。`DATABASE_URL` がない・引数が誤りのときも同じ
+- 本部が作ったら、`POST /coaches`（`registerCoach`。本部だけ）でコーチを登録できる
+
 ## scheduling: スロットの公開と検索
 
 - `POST /slots`（admin-web の `publishSlot`。`specs/contracts/api/admin-web/openapi.yaml`）: コーチだけが呼べる（`require_role(&[Role::Coach])`。生徒・本部は 403）。枠のコーチはトークンのアカウント。公開すると行動イベント `slot.published` を 1 回発火する

@@ -59,10 +59,10 @@ pub struct CoachListBody {
 /// admin-web の `Coach`。
 #[derive(Serialize)]
 pub struct CoachBody {
-    coach_id: String,
-    display_name: String,
-    acceptance_status: &'static str,
-    recent_lesson_count: u32,
+    pub(crate) coach_id: String,
+    pub(crate) display_name: String,
+    pub(crate) acceptance_status: &'static str,
+    pub(crate) recent_lesson_count: u32,
 }
 
 /// admin-web の `listCoaches` のクエリ。

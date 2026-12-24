@@ -10,6 +10,7 @@
 
 mod access_token_args;
 mod coach_plan;
+mod headquarters_account_args;
 mod incomplete_hints;
 mod login_hint;
 mod retention;
@@ -24,6 +25,7 @@ mod student_plan;
 
 pub use access_token_args::AccessTokenArgs;
 pub use coach_plan::CoachPlan;
+pub use headquarters_account_args::HeadquartersAccountArgs;
 pub use incomplete_hints::IncompleteHints;
 pub use login_hint::LoginHint;
 pub use retention::Retention;

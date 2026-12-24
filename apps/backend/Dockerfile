@@ -13,13 +13,13 @@ COPY . .
 # rust-toolchain.toml の stable を取りに行かず、イメージのツールチェーンで作る
 RUN rm -f rust-toolchain.toml
 RUN --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p server -p seed && cp target/release/server target/release/seed target/release/access-token /
+    cargo build --release --locked -p server -p seed && cp target/release/server target/release/seed target/release/access-token target/release/headquarters-account /
 
 FROM ${RUNTIME_IMAGE}
 USER root
 # curl は起動の確かめ（compose の healthcheck と shipper）に使う
 RUN command -v curl >/dev/null || (apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*)
-COPY --from=build /server /seed /access-token /usr/local/bin/
+COPY --from=build /server /seed /access-token /headquarters-account /usr/local/bin/
 ENV BIND_ADDR=0.0.0.0:8080
 EXPOSE 8080
 USER nobody

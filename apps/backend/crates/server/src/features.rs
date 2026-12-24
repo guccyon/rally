@@ -12,6 +12,7 @@ mod coach_bookings;
 mod coach_leaves;
 mod coach_overviews;
 mod coach_profiles;
+mod coach_registrations;
 mod coach_slots;
 mod coach_videos;
 mod coaches;
@@ -73,6 +74,7 @@ pub(crate) fn router<P: Ports>(ports: &P) -> Router {
         .merge(coach_leaves::router(ports))
         .merge(coach_overviews::router(ports))
         .merge(coach_profiles::router(ports))
+        .merge(coach_registrations::router(ports))
         .merge(coach_slots::router(ports))
         .merge(coach_videos::router(ports))
         .merge(coaches::router(ports))
