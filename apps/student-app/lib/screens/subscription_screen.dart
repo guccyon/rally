@@ -14,6 +14,7 @@ import '../ui/labels.dart';
 /// （読み直すまではプランの欄を出さない）。あわせて契約プランの一覧（`listSubscriptionPlans`）を読み、各プランにビデオ通話の暦月の上限を添える。
 /// 読めなければ回数を出さずにプランの名前だけで選ばせる。
 /// チャットの「月額契約へ進む」から開いたときは、契約を始めたあとに開いていたスレッドへ戻る「チャットへ戻る」を出す。
+/// スロットを探す画面の「月額契約へ進む」から開いたときは、スロットを探す画面へ戻る「スロットを探す画面へ戻る」を出す。
 /// 契約と受講権の状態と操作は [subscriptionProvider]、契約するスポーツ（生徒）と busy は [studentFlowProvider] のもの。
 class SubscriptionScreen extends ConsumerStatefulWidget {
   const SubscriptionScreen({super.key});
@@ -115,6 +116,17 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                   ? null
                   : ref.read(chatProvider.notifier).returnFromSubscription,
               child: const Text('チャットへ戻る'),
+            ),
+          ],
+          if (flow.subscriptionFromSlotSearch) ...[
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: flow.busy
+                  ? null
+                  : ref
+                        .read(studentFlowProvider.notifier)
+                        .returnFromSubscriptionToSlotSearch,
+              child: const Text('スロットを探す画面へ戻る'),
             ),
           ],
         ],

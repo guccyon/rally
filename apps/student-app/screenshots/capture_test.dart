@@ -380,6 +380,30 @@ final screens = <Screen>[
       },
     ),
   ),
+  // スロットを探す画面の「月額契約へ進む」から始めた後の完了の画面（「スロットを探す画面へ戻る」を出す。#1783）
+  Screen(
+    'subscription-from-slot-search',
+    '月額契約: スロットを探す画面から始めた後',
+    (t) async {
+      await _register(t);
+      await tapText(t, 'スロットを探して予約する');
+      await tapText(t, '予約する');
+      await tapText(t, '月額契約へ進む');
+      await tapText(t, '月額契約を始める');
+    },
+    api: () => _api(
+      subscribed: false,
+      failures: const {
+        'createBooking': StudentApiException(
+          statusCode: 403,
+          error: ApiError(
+            code: ErrorCode.liveLessonNotEntitled,
+            message: 'not entitled',
+          ),
+        ),
+      },
+    ),
+  ),
   Screen('notifications', 'お知らせ', (t) async {
     await _register(t);
     await _tapTooltip(t, 'お知らせ');
