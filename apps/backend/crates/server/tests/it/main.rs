@@ -11,6 +11,7 @@ mod coach_bookings;
 mod coach_leaves;
 mod coach_overview;
 mod coach_profile;
+mod coach_registrations;
 mod coach_reviews;
 mod coach_slots;
 mod coach_videos;
