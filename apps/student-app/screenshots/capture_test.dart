@@ -313,6 +313,11 @@ final screens = <Screen>[
     await tapText(t, '動画を送って添削を受ける');
   }),
   Screen('lesson-completion', 'レッスンの完了', _toCompletion),
+  // 動画の添削から来た完了の記録（記録前）。「添削結果を見る」の入口が出る（#1784）
+  Screen('lesson-completion-async', 'レッスンの完了: 動画の添削から', (t) async {
+    await _register(t);
+    await tapText(t, '完了の記録へ進む');
+  }, api: () => _api(nextActions: [Fixtures.nextRecordAsyncCompletion])),
   Screen('lesson-review', 'レッスンの評価', _toReview),
   // 月額契約の前の生徒（getMyEntitlement が 404）。プランを選ぶ画面
   Screen('subscription', '月額契約', (t) async {
@@ -409,8 +414,10 @@ FakeStudentApi _api({
   List<MyBooking>? myBookings,
   List<MyLessonCompletion>? lessonCompletions,
   bool subscribed = true,
+  List<NextAction>? nextActions,
 }) => FakeStudentApi(
   failures: failures,
+  nextActions: nextActions,
   myBookings: myBookings,
   lessonCompletions: lessonCompletions,
   entitlement: subscribed ? Fixtures.subscriptionStarted.entitlement : null,
