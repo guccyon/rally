@@ -142,7 +142,7 @@ screens:
     note: 24 時間の境目との比べは consumes_quota を正とし、hours_before_start から推さない（契約の説明）
     source: status_changes[].consumes_quota（正）・cancelled_by・cancel_reason
     content: 'true →「1 回使いました（キャンセル規定: 開始 24 時間前より後のキャンセル）」、false で coach_leave →「使っていません（コーチのお休みのキャンセルは回数に数えません）」、
-      false でほか →「使っていません（開始 24 時間前までのキャンセル）」（本部・コーチのキャンセルは「使っていません」だけ）、null →「記録がありません」'
+      false で生徒のキャンセル → 開始まで 24 以上は「使っていません（開始 24 時間前までのキャンセル）」、24 未満は「使っていません（月額契約で取った予約ではないため、回数に数えません）」、開始まで不明は「使っていません」（本部・コーチのキャンセルは「使っていません」だけ）、null →「記録がありません」'
     required: true
     component: ラベルと値の並び
   - name: 理由

@@ -84,7 +84,7 @@ function CancelDetails({ change, slotStartsAt }: { change: BookingStatusChange; 
   const items: DescriptionItem[] = [
     { term: "キャンセルした人", value: cancellerLabel(change) },
     { term: "開始まで", value: hoursBeforeStartLabel(hours) },
-    { term: "ビデオ通話の枠", value: quotaLabel(change) },
+    { term: "ビデオ通話の枠", value: quotaLabel(change, hours) },
     ...(reason === undefined ? [] : [{ term: "理由", value: reason }]),
   ];
   return (
