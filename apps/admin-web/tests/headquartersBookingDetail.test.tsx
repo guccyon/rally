@@ -246,6 +246,45 @@ describe("本部の予約の詳細", () => {
     ]);
   });
 
+  const NOT_MONTHLY = "使っていません（月額契約で取った予約ではないため、回数に数えません）";
+
+  test("生徒の枠を使っていないキャンセルが開始の 24 時間前より後（19 時間前）でも、「24 時間前まで」とは出さず月額契約で取った予約でないためと出す（#1807）", async () => {
+    const change = { ...STUDENT_CANCEL, consumes_quota: false, hours_before_start: 19 };
+    render(<BookingDetail api={{ getBooking: detailOf({ ...DETAIL, status_changes: [CONFIRMED, change] }) }} bookingId={BOOKING_ID} />);
+
+    const card = await screen.findByRole("article", { name: "10/26（月）17:00 キャンセル済み" });
+    expect(listOf(card, "キャンセルの経緯")).toEqual([
+      ["キャンセルした人", "生徒（自分でキャンセル）"],
+      ["開始まで", "開始の 19 時間前"],
+      ["ビデオ通話の枠", NOT_MONTHLY],
+    ]);
+    expect(card).not.toHaveTextContent("24 時間前まで");
+  });
+
+  test("生徒の枠を使っていないキャンセルが開始の後（hours_before_start が負）でも、同じ文を出す（#1807）", async () => {
+    const change = { ...STUDENT_CANCEL, consumes_quota: false, hours_before_start: -3 };
+    render(<BookingDetail api={{ getBooking: detailOf({ ...DETAIL, status_changes: [CONFIRMED, change] }) }} bookingId={BOOKING_ID} />);
+
+    const card = await screen.findByRole("article", { name: "10/26（月）17:00 キャンセル済み" });
+    expect(listOf(card, "キャンセルの経緯")).toEqual([
+      ["キャンセルした人", "生徒（自分でキャンセル）"],
+      ["開始まで", "開始の 3 時間後"],
+      ["ビデオ通話の枠", NOT_MONTHLY],
+    ]);
+    expect(card).not.toHaveTextContent("24 時間前まで");
+  });
+
+  test("hours_before_start が無くても、枠の時刻とキャンセルの日時から 24 時間未満と出るときは同じ文を出す（#1807）", async () => {
+    // 枠の開始 10/27 01:00Z・キャンセル 10/26 08:00Z → 17 時間前
+    const change: Schemas["BookingStatusChange"] = { ...STUDENT_CANCEL, consumes_quota: false };
+    delete change.hours_before_start;
+    render(<BookingDetail api={{ getBooking: detailOf({ ...DETAIL, status_changes: [CONFIRMED, change] }) }} bookingId={BOOKING_ID} />);
+
+    const card = await screen.findByRole("article", { name: "10/26（月）17:00 キャンセル済み" });
+    expect(listOf(card, "キャンセルの経緯")?.[2]).toEqual(["ビデオ通話の枠", NOT_MONTHLY]);
+    expect(card).not.toHaveTextContent("24 時間前まで");
+  });
+
   test("コーチのお休みのキャンセルは、理由と、もとになったお休みの期間・生徒への一言・お休みにした本部と時刻を出す", async () => {
     render(
       <BookingDetail api={{ getBooking: detailOf({ ...DETAIL, status_changes: [CONFIRMED, LEAVE_CANCEL] }) }} bookingId={BOOKING_ID} />,
