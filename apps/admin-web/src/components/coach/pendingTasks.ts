@@ -2,8 +2,6 @@ import type { Result } from "@/api/call";
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
 
-import { studentNamesFromBookings } from "./studentNames";
-
 type CoachVideo = Schemas["CoachVideo"];
 type CoachBooking = Schemas["CoachBooking"];
 type MessageThread = Schemas["MessageThread"];
@@ -21,8 +19,6 @@ export type PendingTasks = {
   bookings: Result<CoachBooking[]>;
   /** 未読のあるスレッド（API の順＝最後の出来事の新しい順）。 */
   threads: Result<MessageThread[]>;
-  /** 生徒の ID → 表示名。スレッドは生徒の ID しか持たないので、予約の一覧の表示名から引く。 */
-  names: Map<string, string>;
 };
 
 /** 一覧の API の結果から、対応待ちの項目だけを API の順のまま残す。 */
@@ -44,7 +40,6 @@ export async function loadPendingTasks(api: PendingTasksApi, now: number): Promi
     api.listMyCoachBookings(),
     api.listMessageThreads(),
   ]);
-  const names = bookings.ok ? studentNamesFromBookings(bookings.data.bookings) : new Map<string, string>();
   return {
     videos: select(
       videos,
@@ -61,7 +56,6 @@ export async function loadPendingTasks(api: PendingTasksApi, now: number): Promi
       (data) => data.threads,
       (thread) => thread.unread_count > 0,
     ),
-    names,
   };
 }
 
