@@ -6,6 +6,7 @@ import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
 import { Button } from "@/components/ui/Button";
 import { ResultMessage } from "@/components/ui/ResultMessage";
+import { StatusTag } from "@/components/ui/StatusTag";
 import {
   BOOKING_STATUS_LABELS,
   formatDateTime,
@@ -31,14 +32,31 @@ function isInCall(item: CoachBooking): boolean {
 }
 
 /**
- * API の並び（開始時刻の古い順）を、終わっていない予約（終了時刻が今より後）と終わった予約に分ける。
- * 終了時刻を過ぎても通話中の予約は、通話に戻れるよう終わっていない側に残す。
- * これからの予約は API の順のまま、終わった予約は新しい順（API の逆順）にする。
+ * 通話中の予約を「これからの予約」に残す期限（通話の開始 live_lesson_session.started_at から）。
+ * 本部の終わっていない通話の基準（backend の OverdueSessionCriteria::DEFAULT_HOURS = 3）と同じ値（#1737）。
+ */
+const IN_CALL_KEEP_HOURS = 3;
+const IN_CALL_KEEP_MS = IN_CALL_KEEP_HOURS * 60 * 60 * 1000;
+
+/** 通話中で、開始から期限（IN_CALL_KEEP_HOURS）を過ぎた予約。終わった予約の側に出し、通話に戻って終了できるようにする */
+function isStaleInCall(item: CoachBooking, now: number): boolean {
+  const session = item.live_lesson_session;
+  return isInCall(item) && !!session && now >= new Date(session.started_at).getTime() + IN_CALL_KEEP_MS;
+}
+
+/**
+ * API の並び（開始時刻の古い順）を、これからの予約と終わった予約に分ける。
+ * 通話中の予約は、通話の開始から期限のあいだはこれからの予約の先頭に出し、期限を過ぎたら終わった予約の先頭に回す。
+ * 通話中でない予約は、終了時刻が今より後ならこれからの予約。
+ * 通話中の行以外は、これからの予約は API の順のまま、終わった予約は新しい順（API の逆順）にする。
  */
 function splitBookings(bookings: CoachBooking[], now: number) {
-  const isUpcoming = (item: CoachBooking) => new Date(item.slot.ends_at).getTime() > now || isInCall(item);
-  const upcoming = bookings.filter(isUpcoming);
-  const past = bookings.filter((item) => !isUpcoming(item)).reverse();
+  const inCallNow = bookings.filter((item) => isInCall(item) && !isStaleInCall(item, now));
+  const stale = bookings.filter((item) => isStaleInCall(item, now));
+  const others = bookings.filter((item) => !isInCall(item));
+  const isUpcoming = (item: CoachBooking) => new Date(item.slot.ends_at).getTime() > now;
+  const upcoming = [...inCallNow, ...others.filter(isUpcoming)];
+  const past = [...stale, ...others.filter((item) => !isUpcoming(item)).reverse()];
   return { upcoming, past };
 }
 
@@ -51,12 +69,15 @@ function BookingTable({
   bookings,
   renderAction,
   highlightId,
+  statusExtra,
 }: {
   label: string;
   bookings: CoachBooking[];
   /** お知らせから開いた予約（その行を目立たせて画面に見せる） */
   highlightId?: string;
   renderAction?: (item: CoachBooking) => ReactNode;
+  /** 状態の cell の「確定済み」などの後ろに足すもの */
+  statusExtra?: (item: CoachBooking) => ReactNode;
 }) {
   return (
     <table aria-label={label} className="w-full text-left text-sm">
@@ -82,7 +103,10 @@ function BookingTable({
             </td>
             <td className="py-1">{item.student_display_name ?? "（名前を表示できません）"}</td>
             <td className="py-1">{bookingLessonMenuLabel(item.booking.lesson_menu)}</td>
-            <td className="py-1">{BOOKING_STATUS_LABELS[item.booking.status]}</td>
+            <td className="py-1">
+              {BOOKING_STATUS_LABELS[item.booking.status]}
+              {statusExtra?.(item)}
+            </td>
             {renderAction && <td className="py-1">{renderAction(item)}</td>}
           </tr>
         ))}
@@ -140,7 +164,8 @@ function SessionSummary({
  * 終了したら「通話を終了しました。」を出したまま一覧に戻り、焦点を一覧の先頭に移す。
  * 一覧の項目に通話中のセッション（live_lesson_session）が載っていれば（入室したあと画面を読み込み直した）、その行に「通話中」と
  * 「通話に戻る」を出す。押すと入室前チェックを通さずに startLiveLessonSession を呼び（通話中なら同じセッションが 201 で返る）、
- * 通話中の画面に戻って終了できる。
+ * 通話中の画面に戻って終了できる。通話中の予約は、通話の開始から 3 時間（IN_CALL_KEEP_HOURS）のあいだだけこれからの予約の先頭に出し、
+ * 過ぎたら「終わった予約」の先頭に「終了されていない通話」として出して、そこから「通話に戻る」を押せる（#1737）。
  * 時刻の判断は端末の時計ではなくサーバーに合わせた時計で行う。一覧を読んだ応答の Date ヘッダーでずれを決め、入室で 409 slot_not_started が
  * 返ったらその応答の Date で合わせ直す（入室は繰り返し送らない）。Date が読めなければ端末の時計のまま。
  * `initialBookingId`（お知らせのリマインドの booking_id）があれば、一覧のその予約の行を目立たせて（aria-current）画面に見せる。
@@ -240,23 +265,33 @@ export function LiveSessionPanel({
     setResult({ ok: true, message: "通話に戻りました。" });
   }
 
-  function renderAction(item: CoachBooking): ReactNode {
-    if (
+  function isCurrentSession(item: CoachBooking): boolean {
+    return (
       session?.booking_id === item.booking.booking_id ||
-      (session && session.session_id === item.live_lesson_session?.session_id)
-    ) {
-      return "—";
-    }
-    if (isInCall(item)) {
-      return (
-        <span className="inline-flex items-center gap-3">
-          <span className="font-bold">通話中</span>
-          <Button variant="secondary" disabled={busy} onClick={() => onResume(item.booking.booking_id)}>
-            通話に戻る
-          </Button>
-        </span>
-      );
-    }
+      (!!session && session.session_id === item.live_lesson_session?.session_id)
+    );
+  }
+
+  function renderResume(item: CoachBooking): ReactNode {
+    return (
+      <span className="inline-flex items-center gap-3">
+        <span className="font-bold">通話中</span>
+        <Button variant="secondary" disabled={busy} onClick={() => onResume(item.booking.booking_id)}>
+          通話に戻る
+        </Button>
+      </span>
+    );
+  }
+
+  /** 終わった予約の表の操作。期限を過ぎた通話中の行だけ「通話に戻る」、ほかは「—」 */
+  function renderPastAction(item: CoachBooking): ReactNode {
+    if (isCurrentSession(item) || !isInCall(item)) return "—";
+    return renderResume(item);
+  }
+
+  function renderAction(item: CoachBooking): ReactNode {
+    if (isCurrentSession(item)) return "—";
+    if (isInCall(item)) return renderResume(item);
     if (item.booking.status !== "confirmed") return "—";
     if (!canOpenPrejoinCheck(item.slot.starts_at, now)) {
       return (
@@ -275,6 +310,8 @@ export function LiveSessionPanel({
       </Button>
     );
   }
+
+  const hasStale = list.kind === "loaded" && list.past.some(isInCall);
 
   if (prejoin) {
     return (
@@ -361,11 +398,27 @@ export function LiveSessionPanel({
             )}
           </div>
           {list.past.length > 0 && (
-            <details open={list.past.some((item) => item.booking.booking_id === initialBookingId) || undefined}>
+            <details open={hasStale || list.past.some((item) => item.booking.booking_id === initialBookingId) || undefined}>
               <summary className="cursor-pointer font-semibold">
                 終わった予約（{list.past.length} 件）
               </summary>
-              <BookingTable label="終わった予約" bookings={list.past} highlightId={initialBookingId} />
+              <BookingTable
+                label="終わった予約"
+                bookings={list.past}
+                highlightId={initialBookingId}
+                renderAction={hasStale ? renderPastAction : undefined}
+                statusExtra={
+                  hasStale
+                    ? (item) =>
+                        isInCall(item) && (
+                          <>
+                            {" "}
+                            <StatusTag label="終了されていない通話" status="warning" />
+                          </>
+                        )
+                    : undefined
+                }
+              />
             </details>
           )}
         </>

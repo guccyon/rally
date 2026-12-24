@@ -43,6 +43,7 @@ must_not:
   - "確定していない・キャンセルした予約や、ほかのコーチの予約で入室前チェックを開ける"
   - "環境（開発・デモ・本番）ごとに 5 分前・開始時刻の決まりを変える"
   - "5 分という値を画面ごと・場所ごとに書き散らす（値は 1 か所の定数で持つ。glossary の prejoin_check）"
+  - "終了時刻を過ぎて長くたった通話中の予約を、これからの予約の先頭に通話中のまま並べる（#1737。通話の開始から 3 時間を過ぎたら終わった予約の先頭に回し、「通話に戻る」は残す）"
   - "入室したあと、通話中の表示や「通話を終了」を予約の一覧の下に出して、一覧を下まで送らないと見えないようにする（#1609。通話中は一覧の代わりに通話中の画面を出す）"
 touches:
   apps: [admin-web]
@@ -53,7 +54,7 @@ touches:
     - admin-web.startLiveLessonSession
     - admin-web.endLiveLessonSession
 origin:
-  issues: ["guccyon/rally#1039", "guccyon/rally#899", "guccyon/rally#921", "guccyon/rally#1009", "guccyon/rally#1609", "guccyon/rally#1631"]
+  issues: ["guccyon/rally#1039", "guccyon/rally#899", "guccyon/rally#921", "guccyon/rally#1009", "guccyon/rally#1609", "guccyon/rally#1631", "guccyon/rally#1737"]
   note: "窓口の相談 2（依頼者 builder）。Google Meet の入室前の体験を手本にする。通話はモックのまま、カメラ・マイク・スピーカーは PC の本物を使う。コーチは Gen1 では admin-web のコーチのロール（docs/adr/0002 Q3）"
   retro: false
 status: active
