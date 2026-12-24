@@ -32,6 +32,19 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     super.dispose();
   }
 
+  /// backend の `Email::new` と同じ規則（`@` がちょうど 1 つ・前後が空でない・空白を含まない）
+  static String? _validateEmail(String? value) {
+    final email = (value ?? '').trim();
+    if (email.isEmpty) return 'メールアドレスを入力してください';
+    final parts = email.split('@');
+    final valid =
+        parts.length == 2 &&
+        parts[0].isNotEmpty &&
+        parts[1].isNotEmpty &&
+        !email.contains(RegExp(r'\s'));
+    return valid ? null : 'メールアドレスの形が正しくありません';
+  }
+
   void _submit() {
     final valid = _formKey.currentState!.validate();
     setState(() => _sportMissing = _sport == null);
@@ -60,8 +73,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                 controller: _email,
                 decoration: const InputDecoration(labelText: 'メールアドレス'),
                 keyboardType: TextInputType.emailAddress,
-                validator: (value) =>
-                    (value ?? '').contains('@') ? null : 'メールアドレスを入力してください',
+                validator: _validateEmail,
               ),
               // 文字数の残りの読み上げを入力に合わせて作り直す
               ValueListenableBuilder<TextEditingValue>(
