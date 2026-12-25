@@ -9,7 +9,7 @@ import { ResultMessage } from "@/components/ui/ResultMessage";
 import { formatDateTime, knownStamp } from "@/components/labels";
 
 import { MessageThreadView } from "./MessageThreadView";
-import { UNKNOWN_NAME, studentNamesFromBookings } from "./studentNames";
+import { UNKNOWN_NAME } from "./studentNames";
 
 type MessageThread = Schemas["MessageThread"];
 
@@ -26,14 +26,8 @@ type ChatApi = Pick<
 
 type ListState =
   | { kind: "loading" }
-  | { kind: "loaded"; threads: MessageThread[]; names: Map<string, string> }
+  | { kind: "loaded"; threads: MessageThread[] }
   | { kind: "failed"; message: string };
-
-/** スレッドの生徒の表示名。予約の一覧（listMyCoachBookings）が読めなければ空（名前は引けない文言で出す）。 */
-async function fetchStudentNames(api: Pick<CoachApi, "listMyCoachBookings">) {
-  const response = await api.listMyCoachBookings();
-  return response.ok ? studentNamesFromBookings(response.data.bookings) : new Map<string, string>();
-}
 
 /**
  * スレッドの一覧に出す最後のメッセージの短い文。添削の依頼と返却は種類から言い換え、スタンプは絵柄と言葉で出す。
@@ -64,9 +58,9 @@ export function CoachChat({ api, initialThreadId }: { api: ChatApi; initialThrea
   const threadViewRef = useRef<HTMLDivElement>(null);
 
   const fetchThreads = useCallback(async (): Promise<ListState> => {
-    const [threads, names] = await Promise.all([api.listMessageThreads(), fetchStudentNames(api)]);
+    const threads = await api.listMessageThreads();
     if (!threads.ok) return { kind: "failed", message: threads.message };
-    return { kind: "loaded", threads: threads.data.threads, names };
+    return { kind: "loaded", threads: threads.data.threads };
   }, [api]);
 
   // 開いたときの読み込み。初期の状態が loading なので、ここでは結果だけを入れる。
@@ -116,7 +110,7 @@ export function CoachChat({ api, initialThreadId }: { api: ChatApi; initialThrea
     );
   }
 
-  const nameOf = (thread: MessageThread) => list.names.get(thread.student_id) ?? UNKNOWN_NAME;
+  const nameOf = (thread: MessageThread) => thread.student_display_name ?? UNKNOWN_NAME;
   const selected = list.threads.find((thread) => thread.thread_id === selectedId) ?? null;
 
   return (

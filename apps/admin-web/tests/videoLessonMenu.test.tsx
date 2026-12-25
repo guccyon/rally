@@ -87,7 +87,6 @@ describe("対応待ちの添削待ちの動画のレッスンメニュー", () =
       videos: { ok: true, data: waiting },
       bookings: { ok: true, data: [] },
       threads: { ok: true, data: [] },
-      names: new Map(),
     };
     render(
       <CoachTasks
