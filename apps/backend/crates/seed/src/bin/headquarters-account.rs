@@ -77,12 +77,10 @@ async fn run() -> Result<String, String> {
             Ok(account_id_uuid::format(account.id()))
         }
         // 同時に別のコマンドが先に作った。引き直す
-        Err(RegisterAccountError::EmailAlreadyRegistered) => {
-            find_headquarters(&accounts, &email)
-                .await?
-                .map(|account| account_id_uuid::format(account.id()))
-                .ok_or_else(|| "同じメールアドレスのアカウントがあるが、読み直せない".to_string())
-        }
+        Err(RegisterAccountError::EmailAlreadyRegistered) => find_headquarters(&accounts, &email)
+            .await?
+            .map(|account| account_id_uuid::format(account.id()))
+            .ok_or_else(|| "同じメールアドレスのアカウントがあるが、読み直せない".to_string()),
         Err(RegisterAccountError::Invalid(e)) => Err(format!("入力が不正: {e}")),
         Err(RegisterAccountError::Unavailable(e)) => Err(format!("アカウントを保存できない: {e}")),
     }
