@@ -76,12 +76,14 @@ void main() {
     await tapText(tester, '添削結果を見る');
     expect(find.text('テイクバックをもう少し早く'), findsOneWidget);
 
-    // 閉じる操作（AppBar の戻る・閉じるボタン）。video_review_screen.dart の onPressed が closeMyVideoReview
-    container.read(studentFlowProvider.notifier).closeMyVideoReview();
+    // 閉じる操作（添削結果の画面の閉じるボタン）
+    await tester.tap(find.byTooltip('添削結果を閉じる'));
     await tester.pumpAndSettle();
 
     expect(container.read(studentFlowProvider).step, FlowStep.lessonCompletion);
     expect(find.text('添削が返されました。'), findsOneWidget);
+    expect(find.text('完了を記録する'), findsOneWidget);
+    expect(find.text('添削結果を見る'), findsOneWidget);
 
     api.requests.clear();
     await tapText(tester, '完了を記録する');
