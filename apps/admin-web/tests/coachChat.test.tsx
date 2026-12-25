@@ -56,6 +56,11 @@ function thread(
   };
 }
 
+/** 生徒（STUDENT_ID）が「佐藤さん」のスレッド。 */
+function satoThread(unread: number, last: Schemas["Message"] | null) {
+  return { ...thread(THREAD_ID, STUDENT_ID, unread, last), student_display_name: "佐藤さん" };
+}
+
 function booking(studentId: string, name?: string): Schemas["CoachBooking"] {
   return {
     booking: {
@@ -143,7 +148,7 @@ const SECOND_REQUEST = message({
 const MESSAGES = [FIRST_REQUEST, FIRST_RETURNED, STUDENT_TEXT, COACH_TEXT, SECOND_REQUEST];
 
 const THREADS = [
-  thread(THREAD_ID, STUDENT_ID, 2, SECOND_REQUEST),
+  satoThread(2, SECOND_REQUEST),
   thread(OTHER_THREAD_ID, OTHER_STUDENT_ID, 0, null),
 ];
 
@@ -395,7 +400,7 @@ describe("コーチのチャット", () => {
   test("未返信のスレッドだけに「未返信」の印を出し、API の順のまま並べる", async () => {
     // API は未返信を上に並べて返す。画面は並べ替えない（未返信でない佐藤さんを上にしても、そのまま出す）。
     const threads = [
-      thread(THREAD_ID, STUDENT_ID, 0, COACH_TEXT),
+      satoThread(0, COACH_TEXT),
       { ...thread(OTHER_THREAD_ID, OTHER_STUDENT_ID, 1, STUDENT_TEXT), unanswered: true },
     ];
     setup({
@@ -414,7 +419,7 @@ describe("コーチのチャット", () => {
   });
 
   test("既読にしても未返信の印は残り、返事を送って一覧を取り直すと印が消える", async () => {
-    const unanswered = { ...thread(THREAD_ID, STUDENT_ID, 2, SECOND_REQUEST), unanswered: true };
+    const unanswered = { ...satoThread(2, SECOND_REQUEST), unanswered: true };
     const reply = message({
       kind: "text",
       sender_role: "coach",
@@ -574,7 +579,7 @@ describe("コーチのチャット", () => {
     setup({
       listMessageThreads: vi.fn<CoachApi["listMessageThreads"]>(async () => ({
         ok: true,
-        data: { threads: [thread(THREAD_ID, STUDENT_ID, 1, stamp)] },
+        data: { threads: [satoThread(1, stamp)] },
       })),
     });
 
@@ -703,8 +708,8 @@ describe("コーチのチャット", () => {
         data: {
           threads: [
             arrived
-              ? { ...thread(THREAD_ID, STUDENT_ID, 2, studentStamp), unanswered: true }
-              : thread(THREAD_ID, STUDENT_ID, 0, null),
+              ? { ...satoThread(2, studentStamp), unanswered: true }
+              : satoThread(0, null),
           ],
         },
       })),
@@ -773,5 +778,111 @@ describe("コーチのチャット", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("対象が見つかりません");
     expect(screen.queryByLabelText("送るメッセージ")).not.toBeInTheDocument();
     expect(api.markMessageThreadRead).not.toHaveBeenCalled();
+  });
+
+  describe("生徒の名前の出どころはスレッド（student_display_name）", () => {
+    const NAMED_ID = "88888888-8888-4888-8888-888888888883";
+    const NO_NAME_ID = "88888888-8888-4888-8888-888888888884";
+    const NAMED_STUDENT = "33333333-3333-4333-8333-333333333335";
+    const NO_NAME_STUDENT = "33333333-3333-4333-8333-333333333336";
+
+    function named(threadId: string, studentId: string, name: string | undefined, last: Schemas["Message"] | null = null) {
+      return {
+        ...thread(threadId, studentId, 1, last),
+        ...(name ? { student_display_name: name } : {}),
+      };
+    }
+
+    const listOf = (threads: Schemas["MessageThread"][]) =>
+      vi.fn<CoachApi["listMessageThreads"]>(async () => ({ ok: true, data: { threads } }));
+
+    test("予約一覧に居ない生徒でも、スレッドの一覧の各スレッドにその名前を出す", async () => {
+      const threads = [
+        named(NAMED_ID, NAMED_STUDENT, "高橋さん"),
+        named(THREAD_ID, STUDENT_ID, "田中さん"),
+      ];
+      setup({
+        listMessageThreads: listOf(threads),
+        // 予約には別の生徒しか居ない（名前を食い違わせる）。
+        listMyCoachBookings: vi.fn<CoachApi["listMyCoachBookings"]>(async () => ({
+          ok: true,
+          data: { bookings: [booking(OTHER_STUDENT_ID, "予約だけの人")] },
+        })),
+      });
+
+      const list = await screen.findByRole("list", { name: "生徒とのチャット" });
+      const items = within(list).getAllByRole("button");
+      expect(items[0]).toHaveTextContent("高橋さん");
+      expect(items[1]).toHaveTextContent("田中さん");
+      expect(list).not.toHaveTextContent("（名前を表示できません）");
+      expect(list).not.toHaveTextContent("予約だけの人");
+    });
+
+    test("予約の名前とスレッドの名前が違えば、スレッドの名前を出す", async () => {
+      setup({
+        listMessageThreads: listOf([named(THREAD_ID, STUDENT_ID, "高橋さん")]),
+      });
+
+      const list = await screen.findByRole("list", { name: "生徒とのチャット" });
+      expect(within(list).getByRole("button")).toHaveTextContent("高橋さん");
+      expect(list).not.toHaveTextContent("佐藤さん");
+    });
+
+    test("選んだスレッドの見出しと生徒の発言者名にスレッドの名前を出す", async () => {
+      const { user } = setup({
+        listMessageThreads: listOf([named(THREAD_ID, STUDENT_ID, "高橋さん", SECOND_REQUEST)]),
+        listMyCoachBookings: vi.fn<CoachApi["listMyCoachBookings"]>(async () => ({
+          ok: true,
+          data: { bookings: [] },
+        })),
+      });
+
+      const messages = await openThread(user, /高橋さん/);
+      expect(screen.getByRole("heading", { name: "高橋さんとのチャット" })).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "高橋さんとのチャット" })).toBeInTheDocument();
+      const items = within(messages).getAllByRole("listitem");
+      expect(items[2]).toHaveTextContent("高橋さん");
+      expect(items[2]).toHaveTextContent("ありがとうございます！");
+      expect(screen.queryByText("（名前を表示できません）")).not.toBeInTheDocument();
+    });
+
+    test("予約の一覧が失敗しても、スレッドの名前は出る", async () => {
+      const { user } = setup({
+        listMessageThreads: listOf([named(THREAD_ID, STUDENT_ID, "高橋さん", SECOND_REQUEST)]),
+        listMyCoachBookings: vi.fn<CoachApi["listMyCoachBookings"]>(async () => ({
+          ok: false,
+          message: "サーバーに接続できません。",
+        })),
+      });
+
+      const list = await screen.findByRole("list", { name: "生徒とのチャット" });
+      expect(within(list).getByRole("button")).toHaveTextContent("高橋さん");
+      await openThread(user, /高橋さん/);
+      expect(screen.getByRole("heading", { name: "高橋さんとのチャット" })).toBeInTheDocument();
+    });
+
+    test("名前の無いスレッドだけ「（名前を表示できません）」にし、同じ一覧のほかのスレッドは名前のまま", async () => {
+      setup({
+        listMessageThreads: listOf([
+          named(NAMED_ID, NAMED_STUDENT, "高橋さん"),
+          named(NO_NAME_ID, NO_NAME_STUDENT, undefined),
+          named(THREAD_ID, STUDENT_ID, "田中さん"),
+        ]),
+        // 予約に名前が載っていても、スレッドに無ければ代替の文言（名前の出どころはスレッドだけ）。
+        listMyCoachBookings: vi.fn<CoachApi["listMyCoachBookings"]>(async () => ({
+          ok: true,
+          data: { bookings: [booking(NO_NAME_STUDENT, "予約の名前")] },
+        })),
+      });
+
+      const list = await screen.findByRole("list", { name: "生徒とのチャット" });
+      const items = within(list).getAllByRole("button");
+      expect(items).toHaveLength(3);
+      expect(items[0]).toHaveTextContent("高橋さん");
+      expect(items[0]).not.toHaveTextContent("（名前を表示できません）");
+      expect(items[1]).toHaveTextContent("（名前を表示できません）");
+      expect(items[2]).toHaveTextContent("田中さん");
+      expect(items[2]).not.toHaveTextContent("（名前を表示できません）");
+    });
   });
 });
