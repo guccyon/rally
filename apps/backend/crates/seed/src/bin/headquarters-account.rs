@@ -59,18 +59,14 @@ async fn run() -> Result<String, String> {
         return Ok(account_id_uuid::format(account.id()));
     }
 
-    let registered = RegisterAccount::new(
-        accounts.clone(),
-        analytics,
-        SystemClock,
-    )
-    .execute(RegisterAccountCommand {
-        email: args.email,
-        display_name: args.display_name,
-        role: Role::Headquarters,
-        sports: vec![],
-    })
-    .await;
+    let registered = RegisterAccount::new(accounts.clone(), analytics, SystemClock)
+        .execute(RegisterAccountCommand {
+            email: args.email,
+            display_name: args.display_name,
+            role: Role::Headquarters,
+            sports: vec![],
+        })
+        .await;
     match registered {
         Ok(account) => {
             eprintln!("本部のアカウントを作った");

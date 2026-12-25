@@ -81,7 +81,9 @@ where
         Json(CoachBody {
             coach_id: account_id_uuid::format(account.id()),
             display_name: account.display_name().as_str().to_string(),
-            acceptance_status: coach_acceptance_status_to_contract(CoachAcceptanceStatus::Accepting),
+            acceptance_status: coach_acceptance_status_to_contract(
+                CoachAcceptanceStatus::Accepting,
+            ),
             recent_lesson_count: 0,
         }),
     ))

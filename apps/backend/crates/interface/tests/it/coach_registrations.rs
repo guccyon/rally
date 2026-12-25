@@ -112,7 +112,8 @@ async fn app() -> App {
             .unwrap();
     }
     let analytics = RecordingAnalyticsSink::default();
-    let acceptances = SchedulingCoachAcceptanceLookup::new(InMemoryCoachAcceptanceRepository::default());
+    let acceptances =
+        SchedulingCoachAcceptanceLookup::new(InMemoryCoachAcceptanceRepository::default());
     let clock = FixedClock(now());
     let router = interface::coaches_router(
         ListCoaches::new(
@@ -301,10 +302,7 @@ async fn invalid_input_is_422_validation_failed_without_creating() {
             "51 文字の display_name",
             request("new@example.com", &"あ".repeat(51), &["tennis"]),
         ),
-        (
-            "空の sports",
-            request("new@example.com", "あたらしい", &[]),
-        ),
+        ("空の sports", request("new@example.com", "あたらしい", &[])),
         (
             "同じ値の sports",
             request("new@example.com", "あたらしい", &["tennis", "tennis"]),
