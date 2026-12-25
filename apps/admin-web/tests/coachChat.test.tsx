@@ -302,7 +302,8 @@ describe("コーチのチャット", () => {
       await user.type(screen.getByLabelText("送るメッセージ"), "明日もよろしくお願いします");
       await user.click(screen.getByRole("button", { name: "送る" }));
       expect(await screen.findByText("明日もよろしくお願いします")).toBeInTheDocument();
-      await waitFor(() => expect(api.listMessageThreads).toHaveBeenCalledTimes(2));
+      // 一覧の取り直しは、開いたとき・「新しいメッセージを確かめる」・送信のあとの 3 回
+      await waitFor(() => expect(api.listMessageThreads).toHaveBeenCalledTimes(3));
       expect(scrollIntoView).toHaveBeenCalledTimes(settled);
     });
   });

@@ -129,7 +129,10 @@ export function MessageThreadView({
 
   // 開いたときの読み込みの結果（loaded か failed）が描かれたら、このスレッドで 1 回だけ知らせる。
   const onLoadedRef = useRef(onLoaded);
-  onLoadedRef.current = onLoaded;
+  // 描画の途中で ref を書き換えない（react-hooks/refs）。下の知らせの effect より先に走るので、知らせは最新の onLoaded を呼ぶ。
+  useEffect(() => {
+    onLoadedRef.current = onLoaded;
+  }, [onLoaded]);
   const notified = useRef(false);
   useEffect(() => {
     if (state.kind === "loading" || notified.current) return;
