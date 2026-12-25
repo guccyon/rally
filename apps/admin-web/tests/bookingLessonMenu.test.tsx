@@ -150,7 +150,6 @@ describe("対応待ちの確定待ちの予約のメニュー", () => {
       videos: { ok: true, data: [] },
       bookings: { ok: true, data: pending },
       threads: { ok: true, data: [] },
-      names: new Map(),
     };
     render(
       <CoachTasks
