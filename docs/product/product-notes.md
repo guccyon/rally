@@ -270,3 +270,53 @@
 
 - 予約のキャンセルは生徒によるものと本部によるもの（コーチのお休み）がある。回数（暦月のビデオ通話の枠）を消費するかはキャンセル規定で scheduling が判定し、消費は entitlement が行う。本部のキャンセルは予約した生徒に通知する。hours_before_start は時間単位の切り捨てで開始後のキャンセルは負
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L23-L48, guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L228-L238
+
+## ビデオ通話の暦月の枠
+
+- 月額の生徒のビデオ通話は暦月にプランの live_lessons_per_month 回まで（standard 2・plus 4）。暦月は日本時間で区切り、どの月の枠かはレッスン開始時刻ではなく確定・キャンセルの出来事の時刻で決める。開始 24 時間前以降のキャンセルは回数を消費する。受講権のない生徒・ワンショット・体験予約のキャンセルは消費しない。上限超えは予約の作成ではなく確定で 409 live_lesson_quota_exceeded
+  - 出どころ: guccyon/rally@b3a9062:docs/adr/0005-live-lesson-quota-consumption.md#L12-L31
+
+## 本部の返信のないスレッド
+
+- 本部の返信のないスレッドの一覧は、コーチの最後の発言のあとの最初の生徒の発言から経過を数える（生徒が催促しても経過はリセットしない。2026-11-02 の人の判断）。既定 24 時間・1〜168 時間。本部は本文を読まない
+  - 出どころ: guccyon/rally@b3a9062:docs/adr/0007-messaging-minimal.md#L44-L50
+
+## 予約の流れ
+
+- 予約は作成で確定前（pending）になり、スロットは埋めず受講権も消費しない。確定で上限を確かめて confirmed にし、確定した予約が定員に達するとスロットが booked になる。体験予約は体験を使っていない生徒の初回だけで、体験を使い終えた枠のない生徒（月額前・ワンショット）は通常の予約もできない。受付を止めたコーチの枠には新しい予約を入れられないが、入っている予約の確定・キャンセルは止めない
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/create_booking.rs#L39-L61, guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/confirm_booking.rs#L33-L39
+
+## 管理画面の認証（Gen1）
+
+- Gen1 の管理画面には本物の認証がなく、モックのアクセストークンを貼り付けてロール（コーチ／本部）を選ぶ。保存前に /me（getMyAccount）でトークンの役割と選んだロールが合うかを確かめ、生徒のトークンでは入れない
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/session/session.ts#L1-L13, guccyon/rally@154445e:apps/admin-web/src/components/LoginForm.tsx#L12-L69
+
+## コーチの対応待ち
+
+- コーチの「対応待ち」は、添削中（review_status=in_progress）の動画・確定待ち（pending）で終了時刻がまだ来ていない予約・未読のあるスレッドの合計。終わった予約は対応できないので数えず、読めなかった一覧は 0 件として数えて残りは出す
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/coach/pendingTasks.ts#L14-L66
+
+## 管理画面の利用者と画面
+
+- 管理画面（admin-web）の利用者はコーチと本部の 2 ロール。コーチは枠の公開・レッスンメニュー・動画の添削・チャット・通話への参加・自分の評価・自己紹介を 1 画面のタブで扱い、本部は予約・コーチの受付と休み・レッスンメニューの公開・お知らせ・生徒の様子・低評価・未返信などを一覧の画面で見回る
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/coach/CoachHome.tsx#L32-L41, guccyon/rally@154445e:apps/admin-web/src/session/session.ts#L5-L11
+
+## チャットのメッセージ
+
+- チャットのメッセージは種類（文・動画の添削の依頼・添削の返却・スタンプ）を持ち、送り手は生徒・コーチ・システムの 3 つ。スタンプは決まった 8 種類（thanks・good・got_it・lets_go・nice_shot・tired・question・ok）で、送るときは本文かスタンプのどちらかが要る（API が 422 で守る）
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/messageSchema.test.ts#L14-L35
+
+## 管理画面のログイン
+
+- 管理画面（admin-web）はアクセストークンとロール（コーチ／本部）を選んで入り、トークンの持ち主のロールと選んだロールが違うと「このトークンはコーチのものです…」と出して入れない。入れたらロールの画面（/coach・/headquarters）へ移る。トークンの前後の空白は除く
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/loginAndRoles.test.tsx#L34-L70
+
+## 利用者と画面の原則
+
+- 利用者は 3 種: 生徒（部活・趣味でテニス・野球・サッカー・バスケ・水泳。スマホの student-app）、コーチ（副業が多い。PC の admin-web）、本部の運営（PC の admin-web）。ゴルフは別ブランド golf-app で対象外。原則の優先は 勢いより正確さ（回数・日時・キャンセル規定）> 次の一手を一番前に > 熱い場所は 1 か所 > だれでも使える（48px・200%）> 管理画面は静かに
+  - 出どころ: guccyon/rally@154445e:specs/design/principles.yaml#L7-L62
+
+## 生徒のログアウト
+
+- 生徒のログアウトは端末に残した登録の結果を消すだけで、サーバーのトークンは失効させない（失効の API が無い）。ログインの画面も無いので、ログアウトした生徒は同じアカウントに戻れない。そのため確かめを必ず出し、確定待ちの予約はキャンセルしてからログアウトする
+  - 出どころ: guccyon/rally@154445e:specs/stories/student-logs-out.yaml#L19-L24, guccyon/rally@154445e:specs/stories/student-logs-out.yaml#L58-L61
