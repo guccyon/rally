@@ -56,8 +56,8 @@ impl NotificationSettings {
     }
 
     /// 通知 `notification` をお知らせとして残すか。ほかの種類はオフでも残す（オフが止めるのはプッシュ通知だけ）が、
-    /// 生徒へのレッスンのリマインドは例外で、オフならお知らせも作らない（あとでオンに戻しても作り直さない）。コーチへの
-    /// リマインドは常に残す。受け取る人がこの設定のアカウントかは確かめない。
+    /// 生徒へのレッスンのリマインドは例外で、オフなら受け取る人に見せるお知らせは作らない（見送りの印を付けた行
+    /// [`super::Notification::suppressed`] だけ残し、あとでオンに戻しても作り直さない）。コーチへのリマインドは常に残す。受け取る人がこの設定のアカウントかは確かめない。
     pub fn records(&self, notification: &PushNotification) -> bool {
         match notification {
             PushNotification::LessonReminder { .. } => {

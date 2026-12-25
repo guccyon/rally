@@ -78,7 +78,7 @@ const NOTIFICATIONS_OF: &str =
     "SELECT notification_id, kind, recipient_id, student_id, coach_id, booking_id, video_id, review_id,
             thread_id, message_id, sender_role, announcement_id, lesson_reminder_timing, created_at, read_at
      FROM notification.notifications
-     WHERE recipient_id = $1
+     WHERE recipient_id = $1 AND NOT suppressed
      ORDER BY created_at DESC, seq DESC";
 
 /// `recipient_id = $1` のまだ読んでいないお知らせ（新しい順）。行のロックを取る。
@@ -86,7 +86,7 @@ const UNREAD_NOTIFICATIONS_OF_FOR_UPDATE: &str =
     "SELECT notification_id, kind, recipient_id, student_id, coach_id, booking_id, video_id, review_id,
             thread_id, message_id, sender_role, announcement_id, lesson_reminder_timing, created_at, read_at
      FROM notification.notifications
-     WHERE recipient_id = $1 AND read_at IS NULL
+     WHERE recipient_id = $1 AND read_at IS NULL AND NOT suppressed
      ORDER BY created_at DESC, seq DESC
      FOR UPDATE";
 
@@ -106,7 +106,7 @@ const ANNOUNCEMENT_NOTIFICATIONS_OF: &str =
     "SELECT notification_id, kind, recipient_id, student_id, coach_id, booking_id, video_id, review_id,
             thread_id, message_id, sender_role, announcement_id, lesson_reminder_timing, created_at, read_at
      FROM notification.notifications
-     WHERE recipient_id = $1 AND kind = $2 AND (NOT $4 OR read_at IS NULL)
+     WHERE recipient_id = $1 AND NOT suppressed AND kind = $2 AND (NOT $4 OR read_at IS NULL)
      ORDER BY created_at DESC, seq DESC
      LIMIT $3";
 
@@ -144,8 +144,8 @@ impl NotificationRepository for PgNotificationRepository {
         let inserted = sqlx::query(
             "INSERT INTO notification.notifications
                  (notification_id, recipient_id, kind, student_id, coach_id, booking_id, video_id, review_id,
-                  thread_id, message_id, sender_role, announcement_id, created_at, read_at, lesson_reminder_timing)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+                  thread_id, message_id, sender_role, announcement_id, created_at, read_at, lesson_reminder_timing, suppressed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
              ON CONFLICT DO NOTHING",
         )
         .bind(notification_id_uuid::to_uuid(notification.id()))
@@ -163,6 +163,7 @@ impl NotificationRepository for PgNotificationRepository {
         .bind(timestamp(notification.created_at()))
         .bind(notification.read_at().map(timestamp))
         .bind(lesson_reminder_timing)
+        .bind(notification.is_suppressed())
         .execute(&self.pool)
         .await
         .map_err(Unavailable::new)?;

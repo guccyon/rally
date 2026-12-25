@@ -14,11 +14,12 @@ use crate::{Unavailable, clock::Clock};
 /// 1 回の処理で、今の時刻にリマインドの窓が開いている（[`LessonReminderTiming::due_at`]）確定した同期レッスンの予約を
 /// scheduling に問い合わせ（[`LessonReminderTargetLookup`]。キャンセル・コーチのお休みで消えた予約と確定待ちは入らない）、
 /// 予約ごとに生徒とコーチへのリマインド（[`PushNotification::lesson_reminders`]）をお知らせとして残す。生徒の受け取り設定で
-/// リマインドがオフなら、その生徒にはお知らせも作らない（[`domain::notification::NotificationSettings::records`]）。
-/// コーチには常に作る。新しく残したお知らせだけ、受け取り設定に従ってプッシュ通知を送る（送れなくてもお知らせは残る）。
+/// リマインドがオフなら（[`domain::notification::NotificationSettings::records`]）、その生徒には見せるお知らせを作らず、
+/// 見送りの印を付けた行（[`Notification::suppressed`]）で (予約, 時点, 宛先) の枠だけ占める。プッシュ通知は送らず、
+/// 作った数にも数えない。あとでオンに戻しても同じ枠は埋まっているので作り直さない。コーチには常に作る。新しく残したお知らせだけ、受け取り設定に従ってプッシュ通知を送る（送れなくてもお知らせは残る）。
 ///
 /// 同じ窓で何度回っても重複しない: お知らせは (予約, 時点, 宛先) で 1 件で、守るのは保存先
-/// （[`NotificationRepository::insert`]。すでにあれば残さず `false`）。処理の側に送った記録は持たない。処理が止まっていて
+/// （[`NotificationRepository::insert`]。すでにあれば残さず `false`）。処理の側に送った記録・存在の確認は持たない。処理が止まっていて
 /// 窓を過ぎたリマインドは作らない。1 件が残せなくても残りは続け、最初の障害を返す（次の回にやり直す）。
 pub struct SendLessonReminders<T, S, N, P, C> {
     targets: T,
@@ -79,10 +80,20 @@ where
         first_error.map_or(Ok(created), Err)
     }
 
-    /// リマインド `push` を、受け取る人の受け取り設定が許せばお知らせとして残し、新しく残したら送る。新しく残したかを返す。
+    /// リマインド `push` を、受け取る人の受け取り設定が許せばお知らせとして残し、新しく残したら送る。新しく残したかを返す
+    /// （見送りの行は残しても `false`）。
     async fn remind(&self, push: PushNotification) -> Result<bool, Unavailable> {
         let settings = self.settings.find(push.recipient()).await?;
         if !settings.records(&push) {
+            // 切っている間のリマインドは、見送りの印を付けて一意の枠だけ占める（あとでオンに戻しても作り直さない）。
+            // 見せない行なので、プッシュは送らず、作った数にも数えない
+            self.notifications
+                .insert(Notification::suppressed(
+                    self.notifications.next_id(),
+                    push,
+                    self.clock.now(),
+                ))
+                .await?;
             return Ok(false);
         }
         let inserted = self
