@@ -109,6 +109,12 @@ function bodyRows(table: HTMLElement) {
   return within(table).getAllByRole("row").slice(1);
 }
 
+function rowAt(rows: HTMLElement[], index: number): HTMLElement {
+  const row = rows[index];
+  if (!row) throw new Error(`行 ${index} が無い（全 ${rows.length} 行）`);
+  return row;
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
 });
@@ -143,9 +149,9 @@ describe("#1737 何日も前の通話中の予約は、これからの予約に�
     expect(rows[0]).toHaveTextContent("古川 太郎");
     expect(rows[0]).toHaveTextContent("終了されていない通話");
     expect(rows[0]).toHaveTextContent("通話中");
-    expect(within(rows[0]).getByRole("button", { name: "通話に戻る" })).toBeEnabled();
+    expect(within(rowAt(rows, 0)).getByRole("button", { name: "通話に戻る" })).toBeEnabled();
     expect(rows[1]).toHaveTextContent("井上 三郎");
-    expect(within(rows[1]).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(rowAt(rows, 1)).queryByRole("button")).not.toBeInTheDocument();
   });
 });
 
@@ -159,7 +165,7 @@ describe("期限（開始から 3 時間）の境目", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent("古川 太郎");
     expect(rows[0]).toHaveTextContent("通話中");
-    expect(within(rows[0]).getByRole("button", { name: "通話に戻る" })).toBeInTheDocument();
+    expect(within(rowAt(rows, 0)).getByRole("button", { name: "通話に戻る" })).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent("新井 次郎");
     expect(screen.queryByText(/終わった予約（/)).not.toBeInTheDocument();
     expect(screen.queryByText("終了されていない通話")).not.toBeInTheDocument();
@@ -217,7 +223,7 @@ describe("期限の内の通話中の行は先頭に出て、戻れる", () => {
     const rows = bodyRows(upcoming);
     expect(rows[0]).toHaveTextContent("古川 太郎");
     expect(rows[1]).toHaveTextContent("早川 四郎");
-    await user.click(within(rows[0]).getByRole("button", { name: "通話に戻る" }));
+    await user.click(within(rowAt(rows, 0)).getByRole("button", { name: "通話に戻る" }));
 
     expect(coachApi.startLiveLessonSession).toHaveBeenCalledWith({ booking_id: OLD_BOOKING_ID });
     expect(await screen.findByRole("heading", { name: "ビデオ通話中" })).toBeInTheDocument();
@@ -231,7 +237,7 @@ describe("期限を過ぎた通話中の予約から通話に戻って終了で�
     const { coachApi, user } = await open(now, [OLD_IN_CALL, futureBooking(now)]);
 
     const past = screen.getByRole("table", { name: "終わった予約" });
-    await user.click(within(bodyRows(past)[0]).getByRole("button", { name: "通話に戻る" }));
+    await user.click(within(rowAt(bodyRows(past), 0)).getByRole("button", { name: "通話に戻る" }));
 
     expect(coachApi.startLiveLessonSession).toHaveBeenCalledWith({ booking_id: OLD_BOOKING_ID });
     expect(await screen.findByRole("heading", { name: "ビデオ通話中" })).toBeInTheDocument();
@@ -255,12 +261,12 @@ describe("期限を過ぎた通話中の予約から通話に戻って終了で�
     });
 
     const past = screen.getByRole("table", { name: "終わった予約" });
-    await user.click(within(bodyRows(past)[0]).getByRole("button", { name: "通話に戻る" }));
+    await user.click(within(rowAt(bodyRows(past), 0)).getByRole("button", { name: "通話に戻る" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("通話の状態が変わっています。");
     expect(screen.queryByRole("heading", { name: "ビデオ通話中" })).not.toBeInTheDocument();
     expect(
-      within(bodyRows(screen.getByRole("table", { name: "終わった予約" }))[0]).getByRole("button", { name: "通話に戻る" }),
+      within(rowAt(bodyRows(screen.getByRole("table", { name: "終わった予約" })), 0)).getByRole("button", { name: "通話に戻る" }),
     ).toBeEnabled();
   });
 });
