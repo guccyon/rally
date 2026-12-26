@@ -1125,7 +1125,8 @@ paths:
         スレッドは予約が確定したときに、その生徒とコーチの組に 1 つ開く（境界間イベント `BookingConfirmed` を
         messaging が購読する。Gen1 は matching がないので、確定した予約のコーチを担当コーチとみなす）。
         `unread_count` は呼んだアカウントにとっての未読（相手から届いてまだ読んでいない）メッセージの数。
-        admin-web の `listMessageThreads`（コーチ）と同じ操作・同じ形。
+        生徒が呼んだときは、各スレッドに担当コーチの表示名 `coach_display_name` を添える（コーチのアカウントが引けないときは載せない）。
+        admin-web の `listMessageThreads`（コーチ）と同じ操作で、形は `coach_display_name` を除いて同じ（admin-web には `coach_display_name` が無い）。
       tags: [messaging]
       x-context: messaging
       responses:
@@ -2870,6 +2871,15 @@ components:
           type: integer
           minimum: 0
           description: 呼んだアカウントにとっての未読（相手から届いてまだ読んでいない）メッセージの数
+        coach_display_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: |
+            スレッドの担当コーチのアカウントの今の表示名。`listMessageThreads`（`GET /message-threads`）を生徒が呼んだときだけ、
+            担当コーチのアカウントが引けたスレッドに載せる（引けないときは項目ごと載せない）。
+            `markMessageThreadRead` の応答と、コーチが呼んだ応答には載せない。
+            後から足した項目
 
     MessageThreadList:
       type: object

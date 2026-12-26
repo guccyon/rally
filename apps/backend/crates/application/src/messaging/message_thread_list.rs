@@ -9,4 +9,6 @@ pub struct MessageThreadList {
     pub threads: Vec<MessageThread>,
     /// 呼んだアカウントが担当コーチのスレッドの生徒の表示名（生徒の ID ごと）。引けない生徒と、生徒が呼んだときは含まない
     pub student_display_names: BTreeMap<AccountId, DisplayName>,
+    /// 呼んだアカウントが生徒のスレッドの担当コーチの表示名（コーチの ID ごと）。引けないコーチと、担当コーチが呼んだときは含まない
+    pub coach_display_names: BTreeMap<AccountId, DisplayName>,
 }
