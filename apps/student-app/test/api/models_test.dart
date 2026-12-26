@@ -158,7 +158,7 @@ void main() {
       'opened_at': '2026-10-26T02:00:00Z',
       'last_message': null,
       'unread_count': 0,
-      if (name != null) 'coach_display_name': name,
+      'coach_display_name': ?name,
     };
 
     test('あれば読む', () {
