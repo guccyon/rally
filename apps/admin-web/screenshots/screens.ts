@@ -211,6 +211,23 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    id: "coach-prejoin-check-insecure",
+    title: "コーチ: 入室前チェック（安全でない接続 http で開いた）",
+    role: "coach",
+    path: "/coach",
+    prepare: async (page) => {
+      // http の入口と同じに、安全でない接続では navigator.mediaDevices がない
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "mediaDevices", { value: undefined, configurable: true });
+        Object.defineProperty(window, "isSecureContext", { value: false, configurable: true });
+      });
+    },
+    open: async (page) => {
+      await openPrejoinCheck(page);
+      await page.getByText("安全な接続（https）ではないため、カメラとマイクを使えません。").waitFor();
+    },
+  },
+  {
     id: "coach-prejoin-check-nodevice",
     title: "コーチ: 入室前チェック（カメラがない）",
     role: "coach",

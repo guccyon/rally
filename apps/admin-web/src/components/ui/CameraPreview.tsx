@@ -31,17 +31,20 @@ export function CameraPreview({
   state,
   stream,
   caption,
+  placeholder: override,
 }: {
   state: CameraPreviewState;
   stream?: MediaStream | null;
   caption?: string;
+  /** 枠の中の文（title・small）を置き換える。state が live・waiting のときは使わない */
+  placeholder?: { title: string; detail: string };
 }) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (video.current) video.current.srcObject = state === "live" ? (stream ?? null) : null;
   }, [state, stream]);
 
-  const placeholder = state === "live" ? null : PLACEHOLDERS[state];
+  const placeholder = state === "live" ? null : (override ?? PLACEHOLDERS[state]);
   // 許可待ちは濃い面のまま、切・使えない・ないは surface の面に text の文と videocam_off
   const dark = state === "live" || state === "waiting";
   return (

@@ -12,7 +12,7 @@ export type MediaDevice = { deviceId: string; label: string };
 export type DeviceList = { cameras: MediaDevice[]; mics: MediaDevice[]; speakers: MediaDevice[] };
 
 /** 開けなかった理由。denied は許可を断られた、none は機器がない、busy はほかのアプリが使っているなどで開けない。 */
-export type OpenFailure = "denied" | "none" | "busy";
+export type OpenFailure = "denied" | "none" | "busy" | "insecure";
 
 export type OpenResult = { ok: true; stream: MediaStream } | { ok: false; reason: OpenFailure };
 
@@ -71,8 +71,10 @@ type SinkableAudio = HTMLAudioElement & { setSinkId?: (sinkId: string) => Promis
 export const browserLocalMedia: LocalMedia = {
   async open(kind, deviceId) {
     const devices = mediaDevices();
-    // 安全でない接続（http）などで mediaDevices がないときは、機器がないものとして扱う
-    if (!devices?.getUserMedia) return { ok: false, reason: "none" };
+    // 安全でない接続（http）では mediaDevices がない・使えない。機器がないのではないので、別の理由として返す
+    if (!devices?.getUserMedia || (typeof window !== "undefined" && window.isSecureContext === false)) {
+      return { ok: false, reason: "insecure" };
+    }
     const constraint = deviceId ? { deviceId: { exact: deviceId } } : true;
     try {
       const stream = await devices.getUserMedia(kind === "camera" ? { video: constraint } : { audio: constraint });
