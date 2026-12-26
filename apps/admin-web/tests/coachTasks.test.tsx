@@ -101,7 +101,8 @@ const BOOKINGS = [
 ];
 
 // API が返す並び（最後の出来事の新しい順）。未読のないスレッドは数えない。
-const THREADS = [thread(THREAD_A, STUDENT_A, 2), thread(THREAD_B, STUDENT_B, 0)];
+const THREAD_A_NAMED = { ...thread(THREAD_A, STUDENT_A, 0), student_display_name: "佐藤さん" };
+const THREADS = [{ ...THREAD_A_NAMED, unread_count: 2 }, thread(THREAD_B, STUDENT_B, 0)];
 
 function mockApi(overrides: Partial<CoachApi> = {}) {
   const api = {
@@ -129,7 +130,7 @@ function mockApi(overrides: Partial<CoachApi> = {}) {
     })),
     markMessageThreadRead: vi.fn<CoachApi["markMessageThreadRead"]>(async (threadId) => ({
       ok: true,
-      data: { ...thread(threadId, STUDENT_A, 0) },
+      data: { ...THREAD_A_NAMED, thread_id: threadId },
     })),
     ...overrides,
   };
@@ -272,7 +273,7 @@ describe("コーチの対応待ち", () => {
     // 既読にしたあとのスレッドの一覧では、未読がなくなっている。
     listMessageThreads.mockResolvedValue({
       ok: true,
-      data: { threads: [thread(THREAD_A, STUDENT_A, 0), thread(THREAD_B, STUDENT_B, 0)] },
+      data: { threads: [THREAD_A_NAMED, thread(THREAD_B, STUDENT_B, 0)] },
     });
     await user.click(tasksTab());
 
@@ -343,5 +344,84 @@ describe("開いている画面を URL に残す（再読み込みで同じ画�
     const videos = await screen.findByRole("list", { name: "添削待ちの動画" });
     await user.click(within(videos).getAllByRole("button", { name: "添削する" })[0]!);
     expect(onViewChange).toHaveBeenLastCalledWith("videos");
+  });
+});
+
+describe("対応待ちのチャットの名前の出どころはスレッド（student_display_name）", () => {
+  const STUDENT_C = "33333333-3333-4333-8333-333333333333";
+  const STUDENT_D = "33333333-3333-4333-8333-333333333334";
+  const THREAD_C = "88888888-8888-4888-8888-888888888883";
+  const THREAD_D = "88888888-8888-4888-8888-888888888884";
+
+  const named = (threadId: string, studentId: string, unread: number, name?: string) => ({
+    ...thread(threadId, studentId, unread),
+    ...(name ? { student_display_name: name } : {}),
+  });
+  const listOf = (threads: Schemas["MessageThread"][]) =>
+    vi.fn<CoachApi["listMessageThreads"]>(async () => ({ ok: true, data: { threads } }));
+
+  test("予約に居ない生徒でも、未読のあるチャットの全項目にスレッドの名前を出す", async () => {
+    setup({
+      // 予約は STUDENT_A / B の分だけ。スレッドの生徒（C・D）は居ない。
+      listMessageThreads: listOf([
+        named(THREAD_C, STUDENT_C, 3, "高橋さん"),
+        named(THREAD_D, STUDENT_D, 1, "田中さん"),
+      ]),
+    });
+
+    const threads = await screen.findByRole("list", { name: "未読のあるチャット" });
+    const items = within(threads).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("高橋さん");
+    expect(items[0]).toHaveTextContent("未読 3 件");
+    expect(items[1]).toHaveTextContent("田中さん");
+    expect(threads).not.toHaveTextContent("（名前を表示できません）");
+  });
+
+  test("予約の一覧が失敗しても、未読のあるチャットにスレッドの名前を出す", async () => {
+    setup({
+      listMessageThreads: listOf([named(THREAD_C, STUDENT_C, 2, "高橋さん")]),
+      listMyCoachBookings: vi.fn<CoachApi["listMyCoachBookings"]>(async () => ({
+        ok: false,
+        message: "サーバーに接続できません。",
+      })),
+    });
+
+    const threads = await screen.findByRole("list", { name: "未読のあるチャット" });
+    expect(within(threads).getAllByRole("listitem")[0]).toHaveTextContent("高橋さん");
+    expect(threads).not.toHaveTextContent("（名前を表示できません）");
+  });
+
+  test("名前の無いスレッドだけ「（名前を表示できません）」にし、同じ一覧のほかの項目は名前のまま", async () => {
+    setup({
+      listMessageThreads: listOf([
+        named(THREAD_C, STUDENT_C, 1, "高橋さん"),
+        // 予約（STUDENT_A = 佐藤さん）に居る生徒でも、スレッドに名前が無ければ代替の文言。
+        named(THREAD_A, STUDENT_A, 2),
+        named(THREAD_D, STUDENT_D, 1, "田中さん"),
+      ]),
+    });
+
+    const threads = await screen.findByRole("list", { name: "未読のあるチャット" });
+    const items = within(threads).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent("高橋さん");
+    expect(items[0]).not.toHaveTextContent("（名前を表示できません）");
+    expect(items[1]).toHaveTextContent("（名前を表示できません）");
+    expect(items[2]).toHaveTextContent("田中さん");
+    expect(items[2]).not.toHaveTextContent("（名前を表示できません）");
+  });
+
+  test("「チャットを開く」で開いたスレッドの見出しにも、スレッドの名前を出す", async () => {
+    const { user } = setup({
+      listMessageThreads: listOf([named(THREAD_C, STUDENT_C, 2, "高橋さん")]),
+      sendMessage: vi.fn(),
+      returnVideoReview: vi.fn(),
+    });
+
+    const threads = await screen.findByRole("list", { name: "未読のあるチャット" });
+    await user.click(within(threads).getByRole("button", { name: "チャットを開く" }));
+
+    expect(await screen.findByRole("region", { name: "高橋さんとのチャット" })).toBeInTheDocument();
   });
 });

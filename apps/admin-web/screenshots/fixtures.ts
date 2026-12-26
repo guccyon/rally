@@ -378,6 +378,7 @@ const THREADS: Schemas["MessageThread"][] = [
   {
     thread_id: THREAD_ID,
     student_id: STUDENT_ID,
+    student_display_name: YAMADA.name,
     coach_id: COACH_ID,
     opened_at: at(-24 * 7),
     last_message: MESSAGES[3]!,
