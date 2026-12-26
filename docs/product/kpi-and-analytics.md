@@ -1,4 +1,10 @@
-# KPI と行動分析
+# KPI の定義と行動イベント
+
+同じ主題の文書:
+
+- guccyon/rally の docs/adr/0002-gen1-open-questions.md
+
+ここには、上の文書に書かれていない点だけを書く。
 
 ## KPI の定義
 
@@ -15,6 +21,11 @@
 
 - 行動イベントが入力になる KPI: コーチの予約枠充足率（slot.published・slot.withdrawn・booking.confirmed・booking.cancelled）、初回レッスンまでの日数（booking.created・lesson.completed）、添削の返却リードタイム（video_review.returned の occurred_at − submitted_at）、通話品質スコア（call.ended）、north star の初回レッスン後の 1 ヶ月継続率（lesson.completed の is_first_lesson と subscription.started）
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/analytics.rs#L31-L133
+
+## KPI と行動イベント
+
+- 行動イベントは KPI の入力として定義されている: 予約枠充足率（slot.published/withdrawn・booking.confirmed/cancelled。取り下げた枠は分母から除く）、初回レッスンまでの日数（booking.created・lesson.completed）、通話品質スコア（call.ended）、添削の返却リードタイム（video.submitted・video_review.returned）、north star の初回レッスン後 1 ヶ月継続率（lesson.completed の is_first_lesson と subscription.started）
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L197-L299
 
 ## 合成シードの規模と継続の分布
 
