@@ -434,7 +434,7 @@ screens:
     required: true
     component: headline・description_list
   - name: ビデオ通話で受ける・開ける時刻の案内・動画を送って添削を受ける
-    note: 変えない
+    note: 「動画を送って添削を受ける」と受け方を選ぶ文「レッスンの受け方を選んでください。」は体験予約（Booking.isTrial）のときだけ出す。体験でない予約は「ビデオ通話で受ける」と開ける時刻の案内だけ
     source: '#1040 のまま'
     content: '#1040 のまま'
     required: true
