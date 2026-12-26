@@ -10,7 +10,7 @@ import { fakeLocalMedia } from "./localMediaFake";
 
 // #1737: 何日も前に終わった通話中の予約が「これからの予約」の先頭に「通話中」で並ぶ不具合。
 // 決め（ui_design）: 通話中の予約は live_lesson_session.started_at から 3 時間のあいだだけこれからの予約の先頭に残し、
-// 3 時間ちょうどから「終わった予約」の先頭に「終了されていない通話」と「通話に戻る」で出す。
+// 3 時間ちょうどから「終わった予約」の先頭に「終わっていない通話」と「通話に戻る」で出す。
 
 const COACH_ID = "22222222-2222-4222-8222-222222222222";
 const OLD_BOOKING_ID = "44444444-4444-4444-8444-444444444444";
@@ -137,7 +137,7 @@ describe("#1737 何日も前の通話中の予約は、これからの予約に�
     expect(within(upcoming).queryByRole("button", { name: "通話に戻る" })).not.toBeInTheDocument();
   });
 
-  test("古い予約は「終わった予約」の先頭に「終了されていない通話」で出て、折りたたみは開いている", async () => {
+  test("古い予約は「終わった予約」の先頭に「終わっていない通話」で出て、折りたたみは開いている", async () => {
     const now = OLD_START_MS + 8 * DAY;
     const olderDone = booking("77777777-7777-4777-8777-777777777777", "井上 三郎", new Date(OLD_START_MS - DAY), 30, "completed");
     await open(now, [olderDone, OLD_IN_CALL, futureBooking(now)]);
@@ -147,7 +147,7 @@ describe("#1737 何日も前の通話中の予約は、これからの予約に�
     const past = screen.getByRole("table", { name: "終わった予約" });
     const rows = bodyRows(past);
     expect(rows[0]).toHaveTextContent("古川 太郎");
-    expect(rows[0]).toHaveTextContent("終了されていない通話");
+    expect(rows[0]).toHaveTextContent("終わっていない通話");
     expect(rows[0]).toHaveTextContent("通話中");
     expect(within(rowAt(rows, 0)).getByRole("button", { name: "通話に戻る" })).toBeEnabled();
     expect(rows[1]).toHaveTextContent("井上 三郎");
@@ -168,7 +168,7 @@ describe("期限（開始から 3 時間）の境目", () => {
     expect(within(rowAt(rows, 0)).getByRole("button", { name: "通話に戻る" })).toBeInTheDocument();
     expect(rows[1]).toHaveTextContent("新井 次郎");
     expect(screen.queryByText(/終わった予約（/)).not.toBeInTheDocument();
-    expect(screen.queryByText("終了されていない通話")).not.toBeInTheDocument();
+    expect(screen.queryByText("終わっていない通話")).not.toBeInTheDocument();
   });
 
   test("3 時間ちょうど: これからの予約から外れ、終わった予約の側に出る", async () => {
@@ -180,7 +180,7 @@ describe("期限（開始から 3 時間）の境目", () => {
     expect(upcoming).not.toHaveTextContent("古川 太郎");
     const past = screen.getByRole("table", { name: "終わった予約" });
     expect(bodyRows(past)[0]).toHaveTextContent("古川 太郎");
-    expect(bodyRows(past)[0]).toHaveTextContent("終了されていない通話");
+    expect(bodyRows(past)[0]).toHaveTextContent("終わっていない通話");
   });
 
   test("3 時間の 1 ミリ秒後: 終わった予約の側に出る", async () => {
@@ -208,7 +208,7 @@ describe("期限（開始から 3 時間）の境目", () => {
     await open(now, [booking(OLD_BOOKING_ID, "古川 太郎", new Date(OLD_STARTS), 30), futureBooking(now)]);
 
     expect(screen.getByRole("table", { name: "これからの予約" })).not.toHaveTextContent("古川 太郎");
-    expect(screen.queryByText("終了されていない通話")).not.toBeInTheDocument();
+    expect(screen.queryByText("終わっていない通話")).not.toBeInTheDocument();
   });
 });
 

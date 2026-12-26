@@ -165,7 +165,7 @@ function SessionSummary({
  * 一覧の項目に通話中のセッション（live_lesson_session）が載っていれば（入室したあと画面を読み込み直した）、その行に「通話中」と
  * 「通話に戻る」を出す。押すと入室前チェックを通さずに startLiveLessonSession を呼び（通話中なら同じセッションが 201 で返る）、
  * 通話中の画面に戻って終了できる。通話中の予約は、通話の開始から 3 時間（IN_CALL_KEEP_HOURS）のあいだだけこれからの予約の先頭に出し、
- * 過ぎたら「終わった予約」の先頭に「終了されていない通話」として出して、そこから「通話に戻る」を押せる（#1737）。
+ * 過ぎたら「終わった予約」の先頭に「終わっていない通話」として出して、そこから「通話に戻る」を押せる（#1737）。
  * 時刻の判断は端末の時計ではなくサーバーに合わせた時計で行う。一覧を読んだ応答の Date ヘッダーでずれを決め、入室で 409 slot_not_started が
  * 返ったらその応答の Date で合わせ直す（入室は繰り返し送らない）。Date が読めなければ端末の時計のまま。
  * `initialBookingId`（お知らせのリマインドの booking_id）があれば、一覧のその予約の行を目立たせて（aria-current）画面に見せる。
@@ -413,7 +413,7 @@ export function LiveSessionPanel({
                         isInCall(item) && (
                           <>
                             {" "}
-                            <StatusTag label="終了されていない通話" status="warning" />
+                            <StatusTag label="終わっていない通話" status="warning" />
                           </>
                         )
                     : undefined
