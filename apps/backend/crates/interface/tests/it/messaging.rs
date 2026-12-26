@@ -191,6 +191,26 @@ async fn student_accounts() -> InMemoryAccountRepository {
     accounts
 }
 
+/// 表示名を引けるコーチのアカウント（コーチ 9「たなか」）。コーチ 7・8 のアカウントはない。
+async fn coach_accounts() -> InMemoryAccountRepository {
+    let accounts = InMemoryAccountRepository::default();
+    accounts
+        .insert(
+            Account::new(
+                AccountId::from_u128(9),
+                Email::new("coach9@example.com").unwrap(),
+                DisplayName::new("たなか").unwrap(),
+                Role::Coach,
+                vec![Sport::Tennis],
+                SystemTime::UNIX_EPOCH,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    accounts
+}
+
 /// 生徒 1（月額）とコーチ 9 のスレッド 100、生徒 2（受講権なし）とコーチ 9 のスレッド 101、生徒 3 とコーチ 7 の
 /// スレッド 102（[`review_thread`]）を置く。現在時刻はスレッドを開いた 2026-10-26 10:00 の 1 分後。
 async fn app() -> App {
@@ -368,6 +388,7 @@ async fn app() -> App {
         ListMessageThreads::new(
             threads.clone(),
             application::profile::ProfileStudentDisplayNameLookup::new(student_accounts().await),
+            application::profile::ProfileCoachDisplayNameLookup::new(coach_accounts().await),
         ),
         ListMessages::new(threads.clone()),
         SendMessage::new(
@@ -896,6 +917,45 @@ async fn the_coach_sees_the_student_display_names_and_the_student_does_not() {
         body["threads"][0].get("student_display_name").is_none(),
         "{body}"
     );
+}
+
+#[tokio::test]
+async fn the_student_sees_the_coach_display_name_only_when_the_coach_account_resolves() {
+    let app = app().await;
+
+    // コーチのアカウントがあるスレッドには coach_display_name が載る（student-app の契約で検査済み）
+    let (status, body) = app.list_threads(Some(STUDENT)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["threads"][0]["thread_id"], json!(thread_path(THREAD)));
+    assert_eq!(body["threads"][0]["coach_display_name"], "たなか", "{body}");
+
+    // コーチのアカウントが引けないスレッド（コーチ 7）には項目そのものが無い
+    let (status, body) = app.list_threads(Some(REVIEW_STUDENT)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["threads"].as_array().unwrap().len(), 1, "{body}");
+    assert!(
+        body["threads"][0].get("coach_display_name").is_none(),
+        "{body}"
+    );
+}
+
+#[tokio::test]
+async fn the_coach_response_has_no_coach_display_name() {
+    let app = app().await;
+    // 担当コーチが呼んだ応答には載せない（admin-web の契約の検査は list_threads が通す）
+    for token in [COACH, REVIEW_COACH] {
+        let (status, body) = app.list_threads(Some(token)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        for thread in body["threads"].as_array().unwrap() {
+            assert!(
+                thread.get("coach_display_name").is_none(),
+                "{token}: {body}"
+            );
+        }
+    }
+    // コーチ 9 のアカウントは引けるが、コーチが呼んだときは引かない（スレッドは 2 件ある）
+    let (_, body) = app.list_threads(Some(COACH)).await;
+    assert_eq!(body["threads"].as_array().unwrap().len(), 2, "{body}");
 }
 
 #[tokio::test]

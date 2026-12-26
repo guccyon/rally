@@ -501,6 +501,31 @@ describe("入室前チェック", () => {
     ).toBeInTheDocument();
   });
 
+  test("安全でない接続でカメラもマイクも開けないときは、その本当の理由を出し、「PC にない」とは出さない", async () => {
+    const { fake } = await openCheck({ camera: "insecure", mic: "insecure" }, 0);
+
+    expect(await screen.findByText("安全な接続（https）ではないため、カメラとマイクを使えません。")).toBeInTheDocument();
+    expect(
+      screen.getByText(/機器のつなぎ直しや許可の操作では直りません。カメラとマイクがなくても、開始時刻から入室できます。スピーカーは確かめられます。/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("安全な接続ではないため、カメラを使えません")).toBeInTheDocument();
+    expect(screen.getByText("入室は開始時刻からできます。")).toBeInTheDocument();
+    expect(screen.getByText("安全な接続ではないため、マイクを使えず、音の大きさを出せません。")).toBeInTheDocument();
+
+    // 誤った案内を出さない
+    expect(screen.queryByText(/この PC にカメラとマイクが見つかりません/)).not.toBeInTheDocument();
+    expect(screen.queryByText("カメラが見つかりません")).not.toBeInTheDocument();
+    expect(screen.queryByText(/ブラウザーの設定で許可すると/)).not.toBeInTheDocument();
+
+    // 押しても直らない操作は出さない。スピーカーと入室は使える
+    expect(screen.queryByRole("button", { name: "もう一度確かめる" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(カメラ|マイク)を/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "使う機器" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "スピーカーを試す" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "入室する" })).toBeEnabled();
+    expect(fake.live()).toEqual([]);
+  });
+
   test("「チェックをやめる」で一覧に戻り、カメラ・マイク・試し音を止める", async () => {
     const { fake, user } = await openCheck({ sound: "manual" });
     await screen.findByRole("img", { name: "自分のカメラの映り（左右反転）" });

@@ -458,6 +458,11 @@ screens:
       denied_note: アドレスバーの左の鍵のアイコンから、カメラとマイクを「許可」にしてください。許可しなくても、開始時刻から入室できます。
       devices_help: 2 つ以上あるものだけ選べます。選んだものは、このブラウザーの中だけで使います。
       no_camera_note: カメラをつないだら「もう一度確かめる」を押してください。カメラなしでも、開始時刻から入室できます。
+      insecure_context_message: 安全な接続（https）ではないため、カメラとマイクを使えません。
+      insecure_context_note: 機器のつなぎ直しや許可の操作では直りません。カメラとマイクがなくても、開始時刻から入室できます。スピーカーは確かめられます。
+      camera_insecure_title: 安全な接続ではないため、カメラを使えません
+      camera_insecure_small: 入室は開始時刻からできます。
+      mic_insecure: 安全な接続ではないため、マイクを使えず、音の大きさを出せません。
     analytics: 足さない（call.started は今のまま）
     accessibility:
     - 見出しは h1「Rally 管理画面（コーチ）」→ h2「通話への参加」→ h3「入室前チェック」→ h4 の欄
@@ -486,7 +491,7 @@ screens:
     required: true
     component: title と本文（body）
   - name: 端末の知らせ
-    note: 中に button（secondary）「もう一度確かめる」
+    note: 中に button（secondary）「もう一度確かめる」。安全な接続（https）でないときは、この知らせに「もう一度確かめる」を付けない
     source: ブラウザーの許可（Permissions API）と機器の一覧（enumerateDevices）
     content: 許可を断られた・カメラやマイクがないときだけ（more.copy）
     required: false
@@ -539,6 +544,10 @@ screens:
     result: ブラウザーがカメラとマイクの許可を求める。カメラの映りに「カメラとマイクの許可を待っています」
     target: 画面
     condition: 許可を聞いていない
+  - action: 開く（安全でない接続）
+    result: 許可を聞かない。知らせ（insecure_context_message・insecure_context_note）・カメラの枠（camera_insecure_title・camera_insecure_small）・マイクの label（mic_insecure）を出す。もう一度確かめる・切り替え・使う機器は出さない。スピーカーを試すと入室の帯は変えない
+    target: 画面
+    condition: isSecureContext が false か navigator.mediaDevices がない
   - action: 許可しない
     result: 使えないものだけ使えない表示。notice（warning）「カメラとマイクが使えません。ブラウザーの設定で許可すると確かめられます。」と「アドレスバーの左の鍵のアイコンから、カメラとマイクを「許可」にしてください。許可しなくても、開始時刻から入室できます。」。入室の帯は変えない
     target: ブラウザーの許可
