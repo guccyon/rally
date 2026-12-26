@@ -581,7 +581,8 @@ class FakeStudentApi implements StudentApi {
   @override
   Future<MessageThread> markMessageThreadRead(String threadId) => _answer(
     'markMessageThreadRead',
-    () => _updateThread(threadId, unreadCount: 0),
+    // 契約どおり、既読の応答には coach_display_name を載せない
+    () => _updateThread(threadId, unreadCount: 0, keepCoachName: false),
     threadId,
   );
 
@@ -657,7 +658,11 @@ class FakeStudentApi implements StudentApi {
   }
 
   /// スレッドの最後のメッセージ（と未読の数）を今のメッセージに合わせる
-  MessageThread _updateThread(String threadId, {int? unreadCount}) {
+  MessageThread _updateThread(
+    String threadId, {
+    int? unreadCount,
+    bool keepCoachName = true,
+  }) {
     final index = threads.indexWhere((t) => t.threadId == threadId);
     final thread = threads[index];
     return threads[index] = MessageThread(
@@ -667,6 +672,7 @@ class FakeStudentApi implements StudentApi {
       openedAt: thread.openedAt,
       lastMessage: messages.lastOrNull,
       unreadCount: unreadCount ?? thread.unreadCount,
+      coachDisplayName: keepCoachName ? thread.coachDisplayName : null,
     );
   }
 }
