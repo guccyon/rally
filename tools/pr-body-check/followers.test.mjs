@@ -123,7 +123,9 @@ test("CLAUDE.md の見出しの順・名前・数や必須を変えると落ち�
     "名前を変える": [CLAUDE_MD.replace("影響範囲・互換性 / ", "影響範囲 / "), "claude-md:headings_mismatch"],
     "見出しを減らす": [CLAUDE_MD.replace(" / 知見 の見出しで", " の見出しで"), "claude-md:headings_mismatch"],
     "背景・問題を消す": [CLAUDE_MD.replace(" / 背景 / 問題", ""), "claude-md:headings_mismatch"],
-    "必須を足す": [CLAUDE_MD.replace("必須は 概要 と 対応内容。", "必須は 概要 と 対応内容 と 動作確認。"), "claude-md:required_mismatch"],
+    "必須を減らす（動作確認を外す）": [CLAUDE_MD.replace("必須は 概要 と 対応内容 と 動作確認。", "必須は 概要 と 対応内容。"), "claude-md:required_mismatch"],
+    "必須を足す": [CLAUDE_MD.replace("必須は 概要 と 対応内容 と 動作確認。", "必須は 概要 と 対応内容 と 動作確認 と 補足。"), "claude-md:required_mismatch"],
+    "必須の順を入れ替える": [CLAUDE_MD.replace("必須は 概要 と 対応内容 と 動作確認。", "必須は 概要 と 動作確認 と 対応内容。"), "claude-md:required_mismatch"],
   };
   for (const [name, [claude, rule]] of Object.entries(cases)) {
     assert.notEqual(claude, CLAUDE_MD, name);
@@ -139,6 +141,16 @@ test("template.json だけを変えると、合わせる側のすべてが落ち
   const required = parseTemplate({ h2: data.h2.map((t) => ({ ...t, required: t.text === "概要" })) });
   assert.deepEqual(checkFollowers({ template: required, read: texts(CLAUDE_MD, rubric(ALIGNED)) }).map((e) => `${e.follower}:${e.rule}`),
     ["claude-md:required_mismatch"]);
+  // 動作確認が任意の定義（今の template.json）のままなら、「概要 と 対応内容 と 動作確認」の CLAUDE.md は食い違いで落ちる
+  const optional = parseTemplate({ h2: data.h2.map((t) => ({ ...t, required: t.text === "概要" || t.text === "対応内容" })) });
+  assert.deepEqual(checkFollowers({ template: optional, read: texts(CLAUDE_MD, rubric(ALIGNED)) }).map((e) => `${e.follower}:${e.rule}`),
+    ["claude-md:required_mismatch"]);
+});
+
+test("今の CLAUDE.md の必須の一覧は「概要 と 対応内容 と 動作確認」", () => {
+  assert.ok(CLAUDE_MD.includes("（必須は 概要 と 対応内容 と 動作確認。"));
+  const data = JSON.parse(readFileSync(new URL("./template.json", import.meta.url), "utf8"));
+  assert.deepEqual(data.h2.filter((t) => t.required).map((t) => t.text), ["概要", "対応内容", "動作確認"]);
 });
 
 test("一覧を取り出せない合わせる側は、照らさずに SourceError（黙って通さない）", () => {
