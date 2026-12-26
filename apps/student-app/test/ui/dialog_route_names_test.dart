@@ -89,6 +89,9 @@ void main() {
     }
   }
 
+  // SemanticsHandle は、各試験で try / finally で解放する。addTearDown(semantics.dispose) にはしない:
+  // flutter_test は試験の本体の終わり（addTearDown より前）に、開いたままの handle を
+  // 「A SemanticsHandle was active at the end of the test.」として落とす
   Future<String> jaDialogLabel() async =>
       (await GlobalMaterialLocalizations.delegate.load(
         const Locale('ja'),
@@ -98,90 +101,102 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    await pumpScreen(
-      tester,
-      const StudentFlowScreen(),
-      api: FakeStudentApi(),
-      initial: afterSubscription,
-      subscription: subscribed,
-    );
-    await tester.binding.setSurfaceSize(const Size(800, 1600));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.tap(find.byTooltip('自分の予約'));
-    await tester.pumpAndSettle();
-    final button = find.widgetWithText(OutlinedButton, 'この予約をキャンセルする');
-    await tester.ensureVisible(button.first);
-    await tester.tap(button.first);
-    await tester.pumpAndSettle();
+    try {
+      await pumpScreen(
+        tester,
+        const StudentFlowScreen(),
+        api: FakeStudentApi(),
+        initial: afterSubscription,
+        subscription: subscribed,
+      );
+      await tester.binding.setSurfaceSize(const Size(800, 1600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.tap(find.byTooltip('自分の予約'));
+      await tester.pumpAndSettle();
+      final button = find.widgetWithText(OutlinedButton, 'この予約をキャンセルする');
+      await tester.ensureVisible(button.first);
+      await tester.tap(button.first);
+      await tester.pumpAndSettle();
 
-    expect(find.text('予約をキャンセルしますか？'), findsOneWidget);
-    expect(routeNames(tester), contains('予約をキャンセルしますか？'));
-    expect(routeNames(tester).last, '予約をキャンセルしますか？');
-    expectNoEnglishNames(tester);
-    semantics.dispose();
+      expect(find.text('予約をキャンセルしますか？'), findsOneWidget);
+      expect(routeNames(tester), contains('予約をキャンセルしますか？'));
+      expect(routeNames(tester).last, '予約をキャンセルしますか？');
+      expectNoEnglishNames(tester);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('ログアウトの確かめは、route の名前が題「ログアウトしますか？」で、英語の Alert を名乗らない', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    await pumpScreen(
-      tester,
-      const StudentFlowScreen(),
-      api: FakeStudentApi(),
-      initial: atHome,
-    );
-    await tester.tap(find.byTooltip('プロフィール'));
-    await tester.pumpAndSettle();
-    await tapText(tester, 'ログアウトする');
+    try {
+      await pumpScreen(
+        tester,
+        const StudentFlowScreen(),
+        api: FakeStudentApi(),
+        initial: atHome,
+      );
+      await tester.tap(find.byTooltip('プロフィール'));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'ログアウトする');
 
-    expect(find.text('ログアウトしますか？'), findsOneWidget);
-    expect(routeNames(tester).last, 'ログアウトしますか？');
-    expectNoEnglishNames(tester);
-    semantics.dispose();
+      expect(find.text('ログアウトしますか？'), findsOneWidget);
+      expect(routeNames(tester).last, 'ログアウトしますか？');
+      expectNoEnglishNames(tester);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('添削の依頼は、route の名前が題「動画の添削を依頼する」で、英語の Alert を名乗らない', (tester) async {
     final semantics = tester.ensureSemantics();
-    await pumpScreen(
-      tester,
-      const MessagesScreen(),
-      api: FakeStudentApi(),
-      initial: threadOpened,
-      chat: threadChat,
-    );
-    await tapText(tester, '添削を依頼する');
+    try {
+      await pumpScreen(
+        tester,
+        const MessagesScreen(),
+        api: FakeStudentApi(),
+        initial: threadOpened,
+        chat: threadChat,
+      );
+      await tapText(tester, '添削を依頼する');
 
-    expect(find.text('動画の添削を依頼する'), findsOneWidget);
-    expect(routeNames(tester).last, '動画の添削を依頼する');
-    expectNoEnglishNames(tester);
-    semantics.dispose();
+      expect(find.text('動画の添削を依頼する'), findsOneWidget);
+      expect(routeNames(tester).last, '動画の添削を依頼する');
+      expectNoEnglishNames(tester);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('スタンプの選択は、route の名前が日本語の dialogLabel（英語の Dialog でない）で、題が読み上げの木に入っている', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    await pumpScreen(
-      tester,
-      const MessagesScreen(),
-      api: FakeStudentApi(),
-      initial: threadOpened,
-      chat: threadChat,
-    );
-    await tapText(tester, 'スタンプ');
+    try {
+      await pumpScreen(
+        tester,
+        const MessagesScreen(),
+        api: FakeStudentApi(),
+        initial: threadOpened,
+        chat: threadChat,
+      );
+      await tapText(tester, 'スタンプ');
 
-    expect(find.text('送るスタンプを選んでください'), findsOneWidget);
-    final expected = await jaDialogLabel();
-    expect(expected, isNot('Dialog'));
-    expect(routeNames(tester).last, expected);
-    expect(
-      allLabels(tester).any((l) => l.contains('送るスタンプを選んでください')),
-      isTrue,
-      reason: '題が読み上げの木にない',
-    );
-    expectNoEnglishNames(tester);
-    semantics.dispose();
+      expect(find.text('送るスタンプを選んでください'), findsOneWidget);
+      final expected = await jaDialogLabel();
+      expect(expected, isNot('Dialog'));
+      expect(routeNames(tester).last, expected);
+      expect(
+        allLabels(tester).any((l) => l.contains('送るスタンプを選んでください')),
+        isTrue,
+        reason: '題が読み上げの木にない',
+      );
+      expectNoEnglishNames(tester);
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets('StudentApp は locale ja で描かれ、MaterialLocalizations が日本語になる', (tester) async {
