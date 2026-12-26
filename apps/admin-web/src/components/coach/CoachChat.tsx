@@ -48,7 +48,7 @@ function lastMessagePreview(message: Schemas["Message"]) {
 
 /**
  * コーチのチャット。開いたときに自分が当事者のスレッドの一覧（listMessageThreads。API の順＝未返信を上に、その次に最後の出来事の
- * 新しい順。並べ替えない）を、生徒の名前と未返信の印（`unanswered`）と未読の数と最後のメッセージとともに出し、選んだスレッドのメッセージと送信の欄（MessageThreadView）を開く。
+ * 新しい順。並べ替えない）を、生徒の名前と未返信の印（`unanswered`）と未読の数と最後のメッセージとともに出し、選んだスレッドのメッセージと送信の欄（MessageThreadView）を開く。選んだスレッドは、会話を読み終えた後に欄の下端まで画面を送る。
  * `initialThreadId`（対応待ちから移ったときのスレッド）があれば、そのスレッドを選んだ状態で開く。
  */
 export function CoachChat({ api, initialThreadId }: { api: ChatApi; initialThreadId?: string }) {
@@ -94,11 +94,11 @@ export function CoachChat({ api, initialThreadId }: { api: ChatApi; initialThrea
     );
   }, []);
 
-  // スレッドを選んだら、一覧が長くても会話と返事の欄が見える位置まで送る（一覧が出たあと、選んだスレッドの欄ができてから）。
-  const listReady = list.kind === "loaded";
-  useEffect(() => {
-    if (listReady && selectedId) threadViewRef.current?.scrollIntoView?.({ block: "start" });
-  }, [listReady, selectedId]);
+  // スレッドを選んだら、そのスレッドの会話を読み終えた後（読めなかった表示が出た後も）に、選んだスレッドの欄の下端まで送って送信の欄を見える位置に入れる。
+  // 読む前に送ると、あとから会話が伸びて送信の欄が画面の外に残る。取り直し・送信のあとは送り直さない。
+  const onThreadLoaded = useCallback(() => {
+    threadViewRef.current?.scrollIntoView?.({ block: "end" });
+  }, []);
 
   if (list.kind === "loading") return <p className="text-sm text-text-muted">読み込み中…</p>;
   if (list.kind === "failed") return <ResultMessage result={{ ok: false, message: list.message }} />;
@@ -162,6 +162,7 @@ export function CoachChat({ api, initialThreadId }: { api: ChatApi; initialThrea
             studentName={nameOf(selected)}
             onRead={onRead}
             onChanged={reloadThreads}
+            onLoaded={onThreadLoaded}
           />
         </div>
       )}

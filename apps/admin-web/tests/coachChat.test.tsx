@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
@@ -213,16 +213,99 @@ describe("コーチのチャット", () => {
     expect(screen.queryByRole("list", { name: "メッセージ" })).not.toBeInTheDocument();
   });
 
-  test("スレッドを選ぶと、会話と返事の欄が見える位置まで画面を送る", async () => {
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    const { user } = setup();
+  describe("スレッドを選んだあとの画面送り", () => {
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
 
-    await openThread(user, /佐藤さん/);
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" }));
-    expect(scrollIntoView.mock.contexts[0]).toBe(
-      screen.getByRole("list", { name: "メッセージ" }).closest("div.scroll-mt-2"),
-    );
+    function deferredMessages() {
+      let resolve!: (value: Awaited<ReturnType<CoachApi["listMessages"]>>) => void;
+      const promise = new Promise<Awaited<ReturnType<CoachApi["listMessages"]>>>((done) => {
+        resolve = done;
+      });
+      const listMessages = vi.fn<CoachApi["listMessages"]>(() => promise);
+      return { listMessages, resolve };
+    }
+
+    async function pickThread(user: ReturnType<typeof userEvent.setup>) {
+      const list = await screen.findByRole("list", { name: "生徒とのチャット" });
+      await user.click(within(list).getByRole("button", { name: /佐藤さん/ }));
+    }
+
+    function threadBox() {
+      return screen.getByRole("region", { name: "佐藤さんとのチャット" }).closest("div.scroll-mt-2");
+    }
+
+    test("会話を読み込み終えて、メッセージと返事の欄が出てから、選んだスレッドの欄まで画面を送る", async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      const { listMessages, resolve } = deferredMessages();
+      const { user } = setup({ listMessages });
+
+      await pickThread(user);
+      await waitFor(() => expect(listMessages).toHaveBeenCalledWith(THREAD_ID));
+      expect(await screen.findByText("読み込み中…")).toBeInTheDocument();
+      // 読み込みの前は、まだ送らない
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      resolve({ ok: true, data: { thread_id: THREAD_ID, messages: MESSAGES } });
+      expect(await screen.findByRole("list", { name: "メッセージ" })).toBeInTheDocument();
+      const form = await screen.findByRole("form", { name: "メッセージを送る" });
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "end" }));
+      expect(scrollIntoView).not.toHaveBeenCalledWith({ block: "start" });
+      const box = threadBox();
+      expect(box).not.toBeNull();
+      expect(box).toContainElement(form);
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(box);
+    });
+
+    test("会話を読み込めなかったときも、失敗の文が出てから同じ欄まで画面を送る", async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      const { listMessages, resolve } = deferredMessages();
+      const { user } = setup({ listMessages });
+
+      await pickThread(user);
+      await waitFor(() => expect(listMessages).toHaveBeenCalledWith(THREAD_ID));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      resolve({ ok: false, message: "サーバーに接続できません。" });
+      expect(await screen.findByText("サーバーに接続できません。")).toBeInTheDocument();
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "end" }));
+      expect(scrollIntoView.mock.contexts.at(-1)).toBe(threadBox());
+    });
+
+    test("「新しいメッセージを確かめる」での取り直しと、メッセージの送信のあとには送り直さない", async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
+      const sendMessage = vi.fn<CoachApi["sendMessage"]>(async (threadId, body) => ({
+        ok: true,
+        data: message({
+          kind: "text",
+          sender_role: "coach",
+          body: body.body ?? "",
+          thread_id: threadId,
+          sent_at: "2026-11-01T02:00:00Z",
+        }),
+      }));
+      const { api, user } = setup({ sendMessage });
+      const messages = await openThread(user, /佐藤さん/);
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: "end" }));
+      const settled = scrollIntoView.mock.calls.length;
+
+      await user.click(screen.getByRole("button", { name: "新しいメッセージを確かめる" }));
+      await waitFor(() => expect(api.listMessages).toHaveBeenCalledTimes(2));
+      await within(messages).findAllByRole("listitem");
+      expect(screen.queryByText("読み込み中…")).not.toBeInTheDocument();
+      expect(scrollIntoView).toHaveBeenCalledTimes(settled);
+
+      await user.type(screen.getByLabelText("送るメッセージ"), "明日もよろしくお願いします");
+      await user.click(screen.getByRole("button", { name: "送る" }));
+      expect(await screen.findByText("明日もよろしくお願いします")).toBeInTheDocument();
+      // 一覧の取り直しは、開いたとき・「新しいメッセージを確かめる」・送信のあとの 3 回
+      await waitFor(() => expect(api.listMessageThreads).toHaveBeenCalledTimes(3));
+      expect(scrollIntoView).toHaveBeenCalledTimes(settled);
+    });
   });
 
   test("スレッドを開くとメッセージを送った順に出し、既読にして未読の数を消す", async () => {
