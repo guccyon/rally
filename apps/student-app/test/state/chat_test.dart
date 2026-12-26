@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/models.dart';
 import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/state/chat.dart';
+import 'package:rally_student_app/state/next_actions.dart';
 import 'package:rally_student_app/state/student_flow.dart';
 
 import '../support/fake_student_api.dart';
@@ -442,5 +443,71 @@ void main() {
     expect(container.read(studentFlowProvider).step, FlowStep.messages);
     expect(container.read(chatProvider).messages, isNotNull);
     expect(container.read(chatProvider).returnStep, FlowStep.home);
+  });
+
+  group('チャットを閉じてホームに戻ると、次にやることをサーバーから読み直す（#1738）', () {
+    bool hasStartSubscription(ProviderContainer c) =>
+        c
+            .read(nextActionsProvider)
+            .actions
+            ?.any((a) => a.kind == NextActionKind.startSubscription) ??
+        false;
+
+    /// ホームで「月額契約へ進む」が出ている状態から、ホームから開いたチャットにいる
+    Future<(FakeStudentApi, ProviderContainer)> chatOpenedFromHome({
+      FlowStep returnStep = FlowStep.home,
+    }) async {
+      final api = FakeStudentApi(nextActions: [Fixtures.nextStartSubscription]);
+      final container = containerOf(
+        api,
+        flow: home.copyWith(step: FlowStep.messageThreads),
+        chat: ChatState(returnStep: returnStep, threads: [Fixtures.thread]),
+      );
+      await container.read(nextActionsProvider.notifier).load();
+      expect(hasStartSubscription(container), isTrue);
+      api.calls.clear();
+      return (api, container);
+    }
+
+    test('サーバーで消えた「月額契約へ進む」は、読み直して消える（getMyNextActions を 1 回）', () async {
+      final (api, container) = await chatOpenedFromHome();
+      api.nextActions.clear(); // チャットの中で月額契約を始めた
+
+      container.read(chatProvider.notifier).closeChat();
+      await pumpEventQueue();
+
+      expect(api.calls.where((c) => c == 'getMyNextActions'), hasLength(1));
+      expect(container.read(studentFlowProvider).step, FlowStep.home);
+      expect(hasStartSubscription(container), isFalse);
+      expect(container.read(nextActionsProvider).failed, isFalse);
+    });
+
+    test('読み直せなくても、失敗の文言は出さず busy にもせず、次にやることは読めなかった状態になる', () async {
+      final (api, container) = await chatOpenedFromHome();
+      api.failures['getMyNextActions'] = Fixtures.unreachable;
+
+      container.read(chatProvider.notifier).closeChat();
+      await pumpEventQueue();
+
+      expect(api.calls, contains('getMyNextActions'));
+      final flow = container.read(studentFlowProvider);
+      expect(flow.step, FlowStep.home);
+      expect(flow.errorMessage, isNull);
+      expect(flow.busy, isFalse);
+      expect(container.read(nextActionsProvider).failed, isTrue);
+    });
+
+    test('戻り先がホーム以外なら、次にやることを読み直さない', () async {
+      final (api, container) = await chatOpenedFromHome(
+        returnStep: FlowStep.subscription,
+      );
+      api.nextActions.clear();
+
+      container.read(chatProvider.notifier).closeChat();
+      await pumpEventQueue();
+
+      expect(api.calls, isNot(contains('getMyNextActions')));
+      expect(container.read(studentFlowProvider).step, FlowStep.subscription);
+    });
   });
 }
