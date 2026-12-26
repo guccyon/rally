@@ -56,7 +56,7 @@ void main() {
       });
     }
 
-    visit(tester.binding.pipelineOwner.semanticsOwner!.rootSemanticsNode!);
+    visit(tester.binding.rootPipelineOwner.semanticsOwner!.rootSemanticsNode!);
     return nodes;
   }
 
