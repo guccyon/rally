@@ -967,4 +967,41 @@ describe("headquartersApi", () => {
     const result = await api.sendAnnouncementDraft("eeeeeeee-0000-4000-8000-000000000001");
     expect(result).toEqual({ ok: false, code: "not_found", message: "対象が見つかりません（ID を確かめてください）。" });
   });
+
+  describe("registerCoach", () => {
+    const REGISTER_BODY = { email: "new.coach@example.com", display_name: "新田 コーチ", sports: ["tennis", "golf"] as ("tennis" | "golf")[] };
+
+    test("POST /api/coaches に {email, display_name, sports} を送り、201 は ok: true で登録したコーチを返す", async () => {
+      const created = { coach_id: "22222222-2222-4222-8222-000000000009", display_name: "新田 コーチ" };
+      const { api, fetchMock } = setup(json(201, created));
+      const result = await api.registerCoach(REGISTER_BODY);
+      expect(result.ok).toBe(true);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("POST");
+      expect(new URL(request.url).pathname).toBe("/api/coaches");
+      expect(await request.json()).toEqual(REGISTER_BODY);
+    });
+
+    test("409 email_already_registered は ok: false と code と ErrorCode の文言で返す", async () => {
+      const { api } = setup(json(409, { code: "email_already_registered", message: "email exists" }));
+      const result = await api.registerCoach(REGISTER_BODY);
+      expect(result).toEqual({
+        ok: false,
+        code: "email_already_registered",
+        message: "このメールアドレスはすでに登録されています。別のメールアドレスを入れてください。",
+      });
+    });
+
+    test("422 validation_failed は ok: false と code で返し、409 とは code で見分けられる", async () => {
+      const { api } = setup(json(422, { code: "validation_failed", message: "invalid" }));
+      const result = await api.registerCoach({ ...REGISTER_BODY, sports: [] });
+      expect(result).toMatchObject({ ok: false, code: "validation_failed", message: "入力の内容が正しくありません。" });
+
+      const conflict = await setup(json(409, { code: "email_already_registered", message: "x" })).api.registerCoach(REGISTER_BODY);
+      const created = await setup(json(201, { coach_id: "22222222-2222-4222-8222-000000000009" })).api.registerCoach(REGISTER_BODY);
+      const keys = [result, conflict, created].map((r) => (r.ok ? "ok" : r.code));
+      expect(new Set(keys).size).toBe(3);
+    });
+  });
 });

@@ -450,6 +450,32 @@ export const SCREENS: Screen[] = [
   },
   { id: "hq-coaches", title: "本部: コーチの受付", role: "headquarters", path: "/headquarters/coaches" },
   {
+    // 「コーチを登録する」を押してフォームを開いた状態（欄は空）。
+    id: "hq-coach-register",
+    title: "本部: コーチの登録（フォームを開いた状態）",
+    role: "headquarters",
+    path: "/headquarters/coaches",
+    open: async (page) => {
+      await page.getByRole("button", { name: "コーチを登録する" }).click();
+      await page.getByRole("button", { name: "登録する" }).waitFor();
+    },
+  },
+  {
+    // 入れて「登録する」を押したが、メールアドレスがすでにあり 409 で断られた状態（応答は fixtures.ts の POST /coaches）。
+    id: "hq-coach-register-conflict",
+    title: "本部: コーチの登録（メールアドレスの重複で 409）",
+    role: "headquarters",
+    path: "/headquarters/coaches",
+    open: async (page) => {
+      await page.getByRole("button", { name: "コーチを登録する" }).click();
+      await page.getByLabel(/メールアドレス/).fill("suzuki@example.com");
+      await page.getByLabel(/表示名（必須）/).fill("鈴木 コーチ");
+      await page.getByRole("checkbox", { name: "テニス" }).check();
+      await page.getByRole("button", { name: "登録する" }).click();
+      await page.getByRole("alert").waitFor();
+    },
+  },
+  {
     // 表示名で探した状態（URL のクエリ q に残した検索語で開く）。
     id: "hq-coaches-search",
     title: "本部: コーチの受付（表示名で探す）",

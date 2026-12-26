@@ -25,6 +25,7 @@ export function headquartersApi(client: ApiClient) {
         has_overdue_video?: boolean;
       } = {},
     ) => call(() => client.GET("/coaches", { params: { query: filter } })),
+    registerCoach: (body: Schemas["RegisterCoachRequest"]) => call(() => client.POST("/coaches", { body })),
     getCoachReviewSummary: (coachId: string) =>
       call(() =>
         client.GET("/coaches/{coach_id}/review-summary", {
