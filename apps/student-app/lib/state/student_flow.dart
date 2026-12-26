@@ -170,6 +170,7 @@ class StudentFlowState {
     this.homeFailures = const {},
     this.settingsReturnStep,
     this.subscriptionFromChat = false,
+    this.subscriptionFromSlotSearch = false,
     this.subscriptionReturnStep = FlowStep.home,
     this.notificationSettings,
     this.profileReturnStep,
@@ -273,6 +274,11 @@ class StudentFlowState {
   /// true なら、契約を始めたあとに開いていたスレッドへ戻る入口を出す（[ChatNotifier.returnFromSubscription]）
   final bool subscriptionFromChat;
 
+  /// 月額契約の画面をスロットを探す画面（「体験はすでに使っています。…」の下の「月額契約へ進む」）から開いたか。
+  /// true なら、契約を始めたあとにスロットを探す画面へ戻る入口を出す（[StudentFlowNotifier.returnFromSubscriptionToSlotSearch]）。
+  /// ブラウザーの「戻る」（[StudentFlowNotifier.closeSubscription]）はこの印によらずホームへ戻る
+  final bool subscriptionFromSlotSearch;
+
   /// 月額契約の画面で「戻る」を押したときに戻る段。脇の画面（プロフィールなど）から開いたらその画面、
   /// 一周の段（ホーム・レッスンの完了・スロットを探す画面など）から開いたらホーム（[StudentFlowNotifier.closeSubscription]）
   final FlowStep subscriptionReturnStep;
@@ -343,6 +349,7 @@ class StudentFlowState {
     Set<HomeSection>? homeFailures,
     FlowStep? settingsReturnStep,
     bool? subscriptionFromChat,
+    bool? subscriptionFromSlotSearch,
     FlowStep? subscriptionReturnStep,
     NotificationSettings? notificationSettings,
     FlowStep? profileReturnStep,
@@ -383,6 +390,8 @@ class StudentFlowState {
     homeFailures: homeFailures ?? this.homeFailures,
     settingsReturnStep: settingsReturnStep ?? this.settingsReturnStep,
     subscriptionFromChat: subscriptionFromChat ?? this.subscriptionFromChat,
+    subscriptionFromSlotSearch:
+        subscriptionFromSlotSearch ?? this.subscriptionFromSlotSearch,
     subscriptionReturnStep:
         subscriptionReturnStep ?? this.subscriptionReturnStep,
     notificationSettings: notificationSettings ?? this.notificationSettings,
@@ -1118,12 +1127,17 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
   /// 完了したレッスンを評価する画面へ（評価の操作は [LessonReviewNotifier]）
   void goToReview() => state = state.copyWith(step: FlowStep.lessonReview);
 
-  /// 月額契約の画面へ（契約と受講権の操作は [SubscriptionNotifier]）。チャットから開くときは [fromChat] を true にする
-  /// （契約を始めたあとにチャットへ戻る入口を出す。ほかの入口から開いたら出さない）。
+  /// 月額契約の画面へ（契約と受講権の操作は [SubscriptionNotifier]）。チャットから開くときは [fromChat] を、
+  /// スロットを探す画面から開くときは [fromSlotSearch] を true にする
+  /// （契約を始めたあとにチャット・スロットを探す画面へ戻る入口を出す。ほかの入口から開いたら出さない）。
   /// 「戻る」で戻る段（[StudentFlowState.subscriptionReturnStep]）は、脇の画面から開いたらその画面、ほかはホーム
-  void goToSubscription({bool fromChat = false}) => state = state.copyWith(
+  void goToSubscription({
+    bool fromChat = false,
+    bool fromSlotSearch = false,
+  }) => state = state.copyWith(
     step: FlowStep.subscription,
     subscriptionFromChat: fromChat,
+    subscriptionFromSlotSearch: fromSlotSearch,
     subscriptionReturnStep: state.step.isAside ? state.step : FlowStep.home,
   );
 
@@ -1139,6 +1153,11 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     returnTo(step);
     return ref.read(subscriptionProvider.notifier).refreshEntitlement();
   }
+
+  /// 月額契約の画面（スロットを探す画面から開いた）から、スロットを探す画面へ戻る。開く前のスポーツとコーチの絞り込みのまま、
+  /// スロットと自分の予約を読み直す（[goToSlotSearch]）。「体験はすでに使っています。…」の失敗の文言は段を移すときに消える
+  Future<void> returnFromSubscriptionToSlotSearch() =>
+      goToSlotSearch(coach: state.searchCoach);
 
   /// 通知の受け取り設定を開く（`getMyNotificationSettings`）。閉じたら今の段に戻る。
   Future<void> openNotificationSettings() {

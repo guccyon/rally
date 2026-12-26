@@ -74,7 +74,9 @@ class SlotSearchScreen extends ConsumerWidget {
       children: [
         if (notEntitled) ...[
           OutlinedButton(
-            onPressed: state.busy ? null : notifier.goToSubscription,
+            onPressed: state.busy
+                ? null
+                : () => notifier.goToSubscription(fromSlotSearch: true),
             child: const Text('月額契約へ進む'),
           ),
           const SizedBox(height: 8),

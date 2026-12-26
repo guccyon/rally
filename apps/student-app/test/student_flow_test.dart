@@ -549,6 +549,132 @@ void main() {
     expect(find.text('チャットへ戻る'), findsNothing);
   });
 
+  /// 体験を使い終えた（受けたレッスンがある）月額契約の前の生徒として登録し、ホームの「次のレッスンを予約する」でスロットを探す画面を開く。
+  /// 通常の予約は 403 live_lesson_not_entitled（契約の後は [failures] から createBooking を外すと予約できる）
+  Future<(FakeStudentApi, Map<String, StudentApiException>)>
+  openSlotSearchBeforeSubscription(WidgetTester tester) async {
+    final failures = <String, StudentApiException>{
+      'createBooking': const StudentApiException(
+        statusCode: 403,
+        error: ApiError(
+          code: ErrorCode.liveLessonNotEntitled,
+          message: 'not entitled',
+        ),
+      ),
+    };
+    final api = FakeStudentApi(failures: failures);
+    await pumpApp(tester, api);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'メールアドレス'),
+      'yamada@example.com',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, '表示名'), '山田');
+    await tapText(tester, 'テニス');
+    await tapText(tester, '登録する');
+    await tapText(tester, '次のレッスンを予約する');
+    expect(find.text('スロットを探す'), findsOneWidget);
+    return (api, failures);
+  }
+
+  testWidgets(
+    'スロットを探す画面から月額契約を始めると、完了の画面の「スロットを探す画面へ戻る」でスロットに戻り、断りと「月額契約へ進む」が消え、予約に進める（#1783）',
+    (tester) async {
+      final (api, failures) = await openSlotSearchBeforeSubscription(tester);
+      await tapText(tester, '予約する');
+      expect(
+        find.text('体験はすでに使っています。ビデオ通話のレッスンは月額契約を始めると予約できます。'),
+        findsOneWidget,
+      );
+
+      await tapText(tester, '月額契約へ進む');
+      expect(find.text('プランを選んでください'), findsOneWidget);
+      // 契約の前（プランを選ぶ欄）には出さない
+      expect(find.text('スロットを探す画面へ戻る'), findsNothing);
+      await tapText(tester, '月額契約を始める');
+      expect(find.text('月額契約を開始しました'), findsOneWidget);
+      expect(find.text('スロットを探す画面へ戻る'), findsOneWidget);
+      expect(find.text('チャットへ戻る'), findsNothing);
+      failures.remove('createBooking');
+
+      await tapText(tester, 'スロットを探す画面へ戻る');
+      expect(find.text('スロットを探す'), findsOneWidget);
+      expect(find.text('月額契約を開始しました'), findsNothing);
+      expect(
+        find.text('体験はすでに使っています。ビデオ通話のレッスンは月額契約を始めると予約できます。'),
+        findsNothing,
+      );
+      expect(find.text('月額契約へ進む'), findsNothing);
+      // 開く前のスポーツのスロットを開き直している
+      expect(api.requests.whereType<Sport>().last, Sport.tennis);
+      expect(find.text('予約する'), findsOneWidget);
+
+      await tapText(tester, '予約する');
+      final request = api.requests.last as CreateBookingRequest;
+      expect(request.toJson(), {
+        'slot_id': Fixtures.slotId,
+        'is_trial': false,
+      });
+      expect(find.text('予約の確定待ち'), findsOneWidget);
+    },
+  );
+
+  testWidgets('ホームから月額契約を始めたときは「スロットを探す画面へ戻る」を出さない（#1783）', (tester) async {
+    await pumpApp(tester, FakeStudentApi(entitlement: null));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'メールアドレス'),
+      'yamada@example.com',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, '表示名'), '山田');
+    await tapText(tester, 'テニス');
+    await tapText(tester, '登録する');
+    await tapText(tester, '月額契約へ進む');
+    await tapText(tester, '月額契約を始める');
+    expect(find.text('月額契約を開始しました'), findsOneWidget);
+    expect(find.text('スロットを探す画面へ戻る'), findsNothing);
+    expect(find.text('チャットへ戻る'), findsNothing);
+  });
+
+  testWidgets('プロフィールから月額契約を始めたときは「スロットを探す画面へ戻る」を出さない（#1783）', (tester) async {
+    await pumpApp(tester, FakeStudentApi(entitlement: null));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'メールアドレス'),
+      'yamada@example.com',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, '表示名'), '山田');
+    await tapText(tester, 'テニス');
+    await tapText(tester, '登録する');
+    await tester.tap(find.byTooltip('プロフィール'));
+    await tester.pumpAndSettle();
+    await tapText(tester, '月額契約へ進む');
+    await tapText(tester, '月額契約を始める');
+    expect(find.text('月額契約を開始しました'), findsOneWidget);
+    expect(find.text('スロットを探す画面へ戻る'), findsNothing);
+  });
+
+  testWidgets('評価の画面から月額契約を始めたときは「スロットを探す画面へ戻る」を出さない（#1783）', (tester) async {
+    await pumpApp(
+      tester,
+      FakeStudentApi(myBookings: const [], lessonCompletions: const []),
+    );
+    await registerAndBook(tester);
+    await tapText(tester, 'ビデオ通話で受ける');
+    await tapText(tester, '入室する');
+    await tapText(tester, '通話を終了する');
+    await recordAndSubscribe(tester);
+    expect(find.text('スロットを探す画面へ戻る'), findsNothing);
+  });
+
+  testWidgets('チャットから月額契約を始めたときは「チャットへ戻る」だけを出し、「スロットを探す画面へ戻る」は出さない（#1783）', (
+    tester,
+  ) async {
+    await writeBeforeSubscription(tester, 'フォームの相談です');
+    await tapText(tester, '月額契約へ進む');
+    await tapText(tester, '月額契約を始める');
+    expect(find.text('月額契約を開始しました'), findsOneWidget);
+    expect(find.text('チャットへ戻る'), findsOneWidget);
+    expect(find.text('スロットを探す画面へ戻る'), findsNothing);
+  });
+
   testWidgets('月額契約の前の生徒が月額契約の画面を開くと、プランを選べる（#1630）', (tester) async {
     final api = FakeStudentApi(
       myBookings: const [],
