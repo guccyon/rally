@@ -457,7 +457,10 @@ void main() {
     Future<(FakeStudentApi, ProviderContainer)> chatOpenedFromHome({
       FlowStep returnStep = FlowStep.home,
     }) async {
-      final api = FakeStudentApi(nextActions: [Fixtures.nextStartSubscription]);
+      final api = FakeStudentApi(
+        nextActions: [Fixtures.nextStartSubscription],
+        failures: {},
+      );
       final container = containerOf(
         api,
         flow: home.copyWith(step: FlowStep.messageThreads),
