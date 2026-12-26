@@ -150,6 +150,26 @@ void main() {
     });
   });
 
+  group('MessageThread の coach_display_name', () {
+    Map<String, dynamic> json({String? name}) => {
+      'thread_id': 't1',
+      'student_id': 's1',
+      'coach_id': 'c1',
+      'opened_at': '2026-10-26T02:00:00Z',
+      'last_message': null,
+      'unread_count': 0,
+      if (name != null) 'coach_display_name': name,
+    };
+
+    test('あれば読む', () {
+      expect(MessageThread.fromJson(json(name: '佐藤')).coachDisplayName, '佐藤');
+    });
+
+    test('項目ごと無ければ null（引けなかったスレッド・既読の応答）', () {
+      expect(MessageThread.fromJson(json()).coachDisplayName, isNull);
+    });
+  });
+
   test('MessageThreadList.fromJson のスレッドは書き換えられない', () {
     final list = MessageThreadList.fromJson({
       'threads': [

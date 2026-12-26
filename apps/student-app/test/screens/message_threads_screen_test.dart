@@ -42,6 +42,60 @@ void main() {
     expect(chat.messages, hasLength(2));
   });
 
+  MessageThread named(String id, String? name) => MessageThread(
+    threadId: id,
+    studentId: Fixtures.studentId,
+    coachId: Fixtures.coachId,
+    openedAt: Fixtures.now,
+    lastMessage: Fixtures.messages.last,
+    unreadCount: 0,
+    coachDisplayName: name,
+  );
+
+  testWidgets('名前の違う 2 つのスレッドは、それぞれのコーチの名前で別々に出る', (tester) async {
+    final threads = [named('thread-a', '佐藤'), named('thread-b', '鈴木')];
+    await pumpScreen(
+      tester,
+      const MessageThreadsScreen(),
+      api: FakeStudentApi(threads: threads),
+      initial: threadsOpened,
+      chat: chatOf(threads: threads),
+    );
+
+    expect(find.text('佐藤 コーチ'), findsOneWidget);
+    expect(find.text('鈴木 コーチ'), findsOneWidget);
+    expect(find.text('担当コーチ'), findsNothing);
+  });
+
+  testWidgets('名前の無いスレッドは「担当コーチ」と出し、名前のあるスレッドと並んでも混ざらない', (tester) async {
+    final threads = [named('thread-a', '佐藤'), named('thread-b', null)];
+    await pumpScreen(
+      tester,
+      const MessageThreadsScreen(),
+      api: FakeStudentApi(threads: threads),
+      initial: threadsOpened,
+      chat: chatOf(threads: threads),
+    );
+
+    expect(find.text('佐藤 コーチ'), findsOneWidget);
+    expect(find.text('担当コーチ'), findsOneWidget);
+  });
+
+  testWidgets('名前のあるスレッドを開くと、既読の応答に名前が無くても題は名前入りのまま', (tester) async {
+    final threads = [named('thread-a', '佐藤')];
+    await pumpScreen(
+      tester,
+      const StudentFlowScreen(),
+      api: FakeStudentApi(threads: threads),
+      initial: threadsOpened,
+      chat: chatOf(threads: threads),
+    );
+
+    await tapText(tester, '佐藤 コーチ');
+
+    expect(find.text('佐藤 コーチとのチャット'), findsOneWidget);
+  });
+
   testWidgets('開いて既読にすると、一覧に戻ったときに未読の数が消える', (tester) async {
     final api = FakeStudentApi();
     await pumpScreen(
