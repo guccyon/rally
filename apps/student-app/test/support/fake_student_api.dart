@@ -257,12 +257,26 @@ class FakeStudentApi implements StudentApi {
   @override
   Future<Booking> confirmBooking(String bookingId) =>
       _answer('confirmBooking', () {
-        final booking = Fixtures.withLessonMenu(
-          Fixtures.bookingConfirmed,
-          bookingLessonMenu,
-        );
         final index = myBookings.indexWhere(
           (b) => b.booking.bookingId == bookingId,
+        );
+        // 確定しても体験予約か通常の予約かは変わらない（一覧にある予約はその種別を引き継ぐ）
+        final isTrial = index >= 0
+            ? myBookings[index].booking.isTrial
+            : Fixtures.bookingConfirmed.isTrial;
+        final booking = Fixtures.withLessonMenu(
+          Booking(
+            bookingId: Fixtures.bookingConfirmed.bookingId,
+            slotId: Fixtures.bookingConfirmed.slotId,
+            studentId: Fixtures.bookingConfirmed.studentId,
+            coachId: Fixtures.bookingConfirmed.coachId,
+            isTrial: isTrial,
+            status: BookingStatus.confirmed,
+            startsAt: Fixtures.bookingConfirmed.startsAt,
+            createdAt: Fixtures.bookingConfirmed.createdAt,
+            confirmedAt: Fixtures.bookingConfirmed.confirmedAt,
+          ),
+          bookingLessonMenu,
         );
         if (index >= 0) {
           myBookings[index] = MyBooking(

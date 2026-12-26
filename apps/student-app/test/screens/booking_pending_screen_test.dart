@@ -21,7 +21,52 @@ void main() {
     booking: Fixtures.bookingPending,
   );
 
-  testWidgets('確定待ちの予約を確定すると、初回レッスンの受け方を選べる', (tester) async {
+  const chooseHow = 'レッスンの受け方を選んでください。';
+
+  testWidgets('完了したレッスンのある生徒の 2 回目の通常の予約を確定すると、「初回」と出さずにレッスンの受け方を選べる', (
+    tester,
+  ) async {
+    final regular = Booking(
+      bookingId: Fixtures.bookingId,
+      slotId: Fixtures.slotId,
+      studentId: Fixtures.studentId,
+      coachId: Fixtures.coachId,
+      isTrial: false,
+      status: BookingStatus.pending,
+      startsAt: Fixtures.slot.startsAt,
+      createdAt: Fixtures.now,
+      endsAt: Fixtures.slot.endsAt,
+      sport: Sport.tennis,
+      coachDisplayName: '山田 花子',
+    );
+    final api = FakeStudentApi(
+      myBookings: [MyBooking(booking: regular, slot: Fixtures.slot)],
+      lessonCompletions: [
+        Fixtures.lessonCompletion(
+          lessonId: 'lesson-done-1',
+          lessonType: LessonType.liveLesson,
+          completedAgo: const Duration(days: 3),
+        ),
+      ],
+    );
+    await pumpScreen(
+      tester,
+      const BookingPendingScreen(),
+      api: api,
+      initial: pending().copyWith(booking: regular),
+    );
+
+    await tapText(tester, '予約を確定する');
+
+    expect(api.calls, contains('confirmBooking'));
+    expect(find.text('予約が確定しました'), findsOneWidget);
+    expect(find.text(chooseHow), findsOneWidget);
+    expect(find.textContaining('初回'), findsNothing);
+    expect(find.text('ビデオ通話で受ける'), findsOneWidget);
+    expect(find.text('動画を送って添削を受ける'), findsOneWidget);
+  });
+
+  testWidgets('確定待ちの予約を確定すると、「初回」と出さずにレッスンの受け方を選べる', (tester) async {
     final api = FakeStudentApi();
     await pumpScreen(
       tester,
@@ -39,6 +84,8 @@ void main() {
     expect(api.calls, ['confirmBooking']);
     expect(api.requests.single, Fixtures.bookingId);
     expect(find.text('予約が確定しました'), findsOneWidget);
+    expect(find.text(chooseHow), findsOneWidget);
+    expect(find.textContaining('初回'), findsNothing);
     expect(find.text('ビデオ通話で受ける'), findsOneWidget);
     expect(find.text('動画を送って添削を受ける'), findsOneWidget);
   });

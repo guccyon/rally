@@ -15,7 +15,7 @@ import '../ui/labels.dart';
 import '../ui/theme/rally_tokens.dart';
 import '../ui/ticking_now.dart';
 
-/// 予約の確定待ち（`confirmBooking`）。確定したら初回レッスンの受け方を選ぶ。
+/// 予約の確定待ち（`confirmBooking`）。確定したらレッスンの受け方を選ぶ。
 /// 「ビデオ通話で受ける」は開始 5 分前から押せ、押すと入室前チェックを開く（それより早いときは開ける時刻を出す）。
 /// 予約した時点のレッスンメニューの写し（`Booking.lesson_menu`）があれば、その名前と 1 回の時間も出す。
 /// 体験予約の直後のほか、ホームの「次にやること」や自分の予約から予約の ID で開く（`listMyBookings` から読み直す。[StudentFlowState.bookingLookup]）。
@@ -115,7 +115,7 @@ class BookingPendingScreen extends ConsumerWidget {
             onPressed: state.busy ? null : () => _confirmCancel(context, ref),
           ),
         ] else ...[
-          const Text('初回レッスンの受け方を選んでください。'),
+          const Text('レッスンの受け方を選んでください。'),
           const SizedBox(height: 8),
           _LiveLessonEntry(startsAt: booking.startsAt, busy: state.busy),
           const SizedBox(height: 8),
