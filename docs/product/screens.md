@@ -1,12 +1,12 @@
 # 画面と流れの一覧
 
-- アカウント登録画面: メール・表示名（50 文字まで）・習いたいスポーツを入れて登録する
-  - api: registerAccount
+- アカウント登録: メール・表示名（50 字まで）・習いたいスポーツを入れて registerAccount を呼ぶ
+  - apis: registerAccount
   - name: アカウント登録
   - path: apps/student-app/lib/screens/register_screen.dart
-  - role: 生徒の登録
-  - actions: メールに @ が要る・表示名は空不可・スポーツ必須
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/register_screen.dart#L10-L99
+  - role: 生徒の新規登録
+  - actions: 登録
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/screens/register_screen.dart#L18-L59
 - コーチの画面（/coach）: 8 タブ（対応待ち・予約枠・レッスンメニュー・動画の添削・チャット・通話への参加・自分の評価・自己紹介）とお知らせ
   - api: listMyNotifications, loadPendingTasks（coachApi）
   - name: コーチの画面
@@ -20,12 +20,13 @@
   - path: /design
   - role: 部品の見本。画面キャプチャ id design-catalog
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/ui/DesignCatalog.tsx#L5-L42
-- ホーム: 次にやること・これからの予約・今月のビデオ通話の残り・お気に入りコーチ・やり取り・返ってきた添削を欄ごとに別 API で読む
-  - api: getMyNextActions, listMyBookings, getMyEntitlement, listFavoriteCoaches, listMessageThreads, listMyVideos, listMyLessonCompletions
+- ホーム: 登録後に最初に開く画面。次にやること・これからの予約・ビデオ通話の残り・お気に入りコーチ・やり取り・返ってきた添削・受けたレッスンを欄ごとに別 API で読んで並べる
+  - apis: getMyNextActions, listMyBookings, getMyEntitlement, listFavoriteCoaches, listMessageThreads, listMyVideos, listMyLessonCompletions
   - name: ホーム
   - path: apps/student-app/lib/screens/home_screen.dart
-  - role: 登録後の最初の画面
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/home_screen.dart#L26-L69
+  - role: 生徒の入口
+  - actions: 受けたレッスン, ホームを更新する, 次にやることのボタン
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/screens/home_screen.dart#L26-L69
 - ログイン画面（/）: ロール（コーチ／本部）を選びアクセストークンを貼って入る
   - api: getMyAccount (GET /me)
   - name: ログイン
@@ -33,16 +34,13 @@
   - role: トークンの役割を確かめ、選んだロールと合えばセッションに保存してロールの画面へ
   - main_actions: ロール選択, トークン貼り付け, ログイン
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/app/page.tsx#L4-L16, guccyon/rally@e989ed1:apps/admin-web/src/components/LoginForm.tsx#L35-L69
-- 予約の確定待ち画面: 確定・キャンセル（確認ダイアログ）・確定後にビデオ通話か動画添削を選ぶ
-  - api: confirmBooking, cancelBooking, listMyBookings
+- 予約の確定待ち: 確定待ちなら確定・キャンセル、確定後は初回レッスンの受け方（ビデオ通話は開始 5 分前から）を選ぶ
+  - apis: confirmBooking, listMyBookings
   - name: 予約の確定待ち
   - path: apps/student-app/lib/screens/booking_pending_screen.dart
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/booking_pending_screen.dart#L18-L24
-- 月額契約画面: スタンダード既定でプランを選んで開始。決済はモックで料金は請求されない
-  - api: startSubscription, getMyEntitlement, listSubscriptionPlans
-  - name: 月額契約
-  - path: apps/student-app/lib/screens/subscription_screen.dart
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/subscription_screen.dart#L12-L17
+  - role: 予約の確定とキャンセル
+  - actions: 予約を確定する, この予約をキャンセルする, ホームに戻る
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/screens/booking_pending_screen.dart#L18-L24
 - 本部ホーム（/headquarters）: 15 の本部画面への入口の一覧（読むだけ）
   - name: 本部の画面
   - path: /headquarters
@@ -65,15 +63,7 @@
   - name: コーチのお休み
   - steps: /headquarters/coaches（コーチの様子）, /headquarters/coaches/leave?coach_id=, getCoachLeavePreview, ConfirmDialog, startCoachLeave
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/CoachLeaveHome.tsx#L77-L200
-- 体験予約の主な流れ: 登録→ホーム→コーチ探し/紹介→スロット検索で体験予約→予約の確定→ビデオ通話（入室前チェック→通話）か動画添削を選ぶ→完了の記録→評価→月額契約
-  - name: 初回レッスンの流れ
-  - screens: register, home, coachSearch, coachProfile, slotSearch, bookingPending, prejoinCheck, liveLesson, lessonCompletion, lessonReview, subscription
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/booking_pending_screen.dart#L18-L24, guccyon/rally@e989ed1:apps/student-app/lib/screens/slot_search_screen.dart#L13-L15, guccyon/rally@e989ed1:apps/student-app/lib/screens/live_lesson_screen.dart#L11-L15
-- 動画添削の流れ: 予約の確定で「動画を送って添削を受ける」→動画の送付→添削結果→完了の記録→評価
-  - name: 動画添削の流れ
-  - screens: bookingPending, videoSubmit, videoReview, lessonCompletion, lessonReview
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/video_submit_screen.dart#L9-L12, guccyon/rally@e989ed1:apps/student-app/lib/screens/my_videos_screen.dart#L9-L11
-- 生徒アプリの画面遷移は StudentFlowScreen が state.step（FlowStep）だけで出し分ける。URL 単位のページではなく段の切り替え
-  - name: 生徒アプリの画面の出し分け
-  - screens: register, home, coachSearch, coachProfile, slotSearch, bookingPending, prejoinCheck, liveLesson, videoSubmit, videoReview, lessonCompletion, lessonReview, subscription, messageThreads, messages, notificationSettings, notifications, profile, myBookings, myVideos, lessonCompletions
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/student_flow_screen.dart#L55-L83
+- 登録から予約までの流れ: 登録→ホーム→次にやること（予約の確定）→確定待ち→確定→入室前チェック/ビデオ通話
+  - name: 登録〜初回レッスン
+  - screens: register, home, bookingPending, prejoin, liveLesson
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/state/student_flow.dart#L511-L531, guccyon/rally@154445e:apps/student-app/lib/screens/booking_pending_screen.dart#L100-L120

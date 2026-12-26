@@ -6,12 +6,12 @@
   - 主な公開の口: チェック backend, チェック admin-web, チェック student-app, チェック mutation, コミットの状態 画面のキャプチャ / admin-web・student-app, 成果物 mutants-out・screenshots-admin-web・screenshots-student-app
   - 依存するモジュール: apps/backend, apps/admin-web, apps/student-app, tools/screenshots, specs/contracts, specs/analytics, specs/stories, specs/glossary.yaml
   - 出どころ: guccyon/rally@a73092b:.github/workflows/backend.yml#L1-L53, guccyon/rally@a73092b:.github/workflows/admin-web.yml#L1-L59, guccyon/rally@a73092b:.github/workflows/student-app.yml#L1-L51, guccyon/rally@a73092b:.github/workflows/mutation.yml#L1-L73, guccyon/rally@a73092b:.github/workflows/screenshots.yml#L1-L179
-- application の scheduling モジュールの概要
-  - name: application::scheduling
-  - 役割: 枠の公開・取り下げ・予約の作成/確定/キャンセル・コーチのお休みと受付の停止・再開・一覧
-  - 主な公開の口: CreateBooking, ConfirmBooking, CancelBooking, PublishSlot, WithdrawSlot, StartCoachLeave, SuspendCoach, ResumeCoach, SearchSlots, ListMyBookings, GetMyNextActions, SlotRepository, BookingRepository, QuotaGate
-  - 依存するモジュール: domain::scheduling, entitlement(QuotaGate/TrialUsageLookup), catalog(LessonMenuLookup), profile, analytics, clock
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/mod.rs#L1-L137
+- admin-web の api 層は、契約から生成した型の openapi-fetch クライアントを、ロールごとの操作の束（coachApi / headquartersApi）にして Result を返す
+  - name: apps/admin-web/src/api
+  - role: 契約（specs/contracts/api/admin-web/openapi.yaml）から生成した schema.ts の型で API を呼び、call() で Result<T> にする。ErrorCode を日本語の文言にするのは errorMessage.ts だけ
+  - public: createApiClient, Schemas, call, Result, coachApi, headquartersApi, errorCode, errorMessage, clockOffsetMs
+  - depends_on: specs/contracts/api/admin-web/openapi.yaml, openapi-fetch
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/client.ts#L1-L22, guccyon/rally@154445e:apps/admin-web/src/api/call.ts#L10-L31, guccyon/rally@154445e:apps/admin-web/src/api/headquarters.ts#L4-L6
 - application クレートの根のモジュール（横断のポートとインメモリ実装）の役割と口
   - name: application（根のモジュール）
   - role: ユースケースと infra が実装するポート（trait）を置く層。根には横断のポート（Clock・AnalyticsSink・DomainEventPublisher/Subscriber）と、共通のエラー Unavailable、全ポートのインメモリ実装 in_memory を置く
@@ -23,6 +23,36 @@
   - 役割: ユースケースとポート（trait）。domain に依存
   - 依存するモジュール: domain（外部: uuid, time, rand。dev: tokio, serde_yaml）
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/Cargo.toml#L1-L16
+- application/src/messaging は生徒と担当コーチのチャットのユースケースと、BookingConfirmed・添削のイベントを購読する MessageThreadSubscriber を持つ
+  - name: application::messaging
+  - role: スレッドの一覧・メッセージの一覧・送信・既読、本部の返信のないスレッド、profile への未返信数の Lookup 実装
+  - depends_on: domain::messaging, entitlement（ChatGate）, profile（表示名）
+  - entry_points: SendMessage, ListMessageThreads, ListMessages, MarkMessageThreadRead, ListUnansweredMessageThreads, MessageThreadSubscriber
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/messaging/mod.rs#L1-L45
+- application/src/notification はプッシュ通知とお知らせ（Notification）、本部からのお知らせ（Announcement と下書き）、受け取り設定、レッスンのリマインドのユースケースを持つ
+  - name: application::notification
+  - role: 境界間イベントからのプッシュ通知、お知らせの一覧・既読、本部のお知らせの送信・下書き・取り下げ・既読数、受け取り設定、定期のリマインド
+  - depends_on: domain::notification, scheduling（LessonReminderTargetLookup の実装）, profile（AnnouncementRecipientLookup の実装）, PushSender（infra の MockPushSender）
+  - entry_points: PushNotificationSubscriber, SendLessonReminders, SendAnnouncement, WithdrawAnnouncement, ListMyNotifications, MarkMyNotificationsRead, UpdateNotificationSettings
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/mod.rs#L1-L90
+- application/src/profile はコーチの自己紹介・生徒のプロフィールと、本部のコーチ一覧・コーチ 1 人の様子（他コンテキストへの Lookup で集める）を持つ
+  - name: application::profile
+  - role: 自己紹介の読み書き、生徒のプロフィール更新、本部のコーチ一覧・書きかけのプロフィール一覧・コーチの様子、他コンテキストへ表示名・コーチの存在を出す Lookup 実装
+  - depends_on: domain::profile, scheduling・review・messaging・async-lesson（各 Lookup のポート）
+  - entry_points: ListCoaches, GetCoachOverview, ListIncompleteCoachProfiles, UpdateCoachProfile, UpdateStudentProfile, GetCoachProfile
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/mod.rs#L1-L69, guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/get_coach_overview.rs#L19-L32
+- application/src/review はレッスンの評価・返信・本部の低い評価の一覧と対応済みの印を持つ
+  - name: application::review
+  - role: 評価の送信（完了したレッスン 1 件に 1 つ）、コーチの返信、評価の一覧と要約、低い評価の一覧・対応済み、profile・lesson への Lookup 実装
+  - depends_on: domain::review, lesson（CompletedLessonLookup）, profile（表示名）, scheduling::calendar_day
+  - entry_points: SubmitLessonReview, ReplyToLessonReview, ListCoachReviews, ListLowRatedReviews, MarkLowRatedReviewHandled, GetCoachReviewSummary
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/review/mod.rs#L1-L74, guccyon/rally@b3a9062:apps/backend/crates/application/src/review/repository.rs#L12-L16
+- application/src/scheduling は予約・枠・コーチの受付とお休みのユースケースと、他コンテキストへ予約の情報を出す Lookup 実装を持つ
+  - name: application::scheduling
+  - role: 枠の公開・取り下げ、予約の作成・確定・キャンセル、コーチの受付停止・再開・お休み、本部・コーチ・生徒の一覧、次の操作
+  - depends_on: domain::scheduling, entitlement（QuotaGate・TrialUsageLookup）, catalog（LessonMenuLookup）, profile（表示名・コーチの存在）
+  - entry_points: CreateBooking, ConfirmBooking, CancelBooking, PublishSlot, WithdrawSlot, StartCoachLeave, SuspendCoach, GetMyNextActions, ListBookings, SearchSlots
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/mod.rs#L1-L137
 - application::async_lesson は動画の送付・添削の返却・一覧と、コーチの返却待ち件数・返却までの時間を扱う
   - name: application::async_lesson
   - role: 動画添削（非同期レッスン）
@@ -42,19 +72,18 @@
   - entry: npm run dev（localhost:3000）
   - depends_on: backend（/api/* を rewrites で中継）, specs/design/tokens.yaml, specs/design/components.yaml
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/README.md#L1-L14, guccyon/rally@e989ed1:apps/admin-web/package.json#L1-L40
-- apps/admin-web/screenshots は admin-web の画面キャプチャ（PR の前後比較用）
-  - name: apps/admin-web/screenshots
-  - role: 本番ビルド（next start）を Playwright で開き、API を決まった応答で代用して画面ごとに <id>.png と <id>.json を書く
-  - entry: npm run screenshots, screens.ts の SCREENS, fixtures.ts の FIXTURES・NOW, mockApi.ts の mockApi
-  - depends_on: apps/admin-web/src（@/api/client の Schemas、@/session/session の Role）, tools/screenshots/compare.mjs（出力を読む）
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/screenshots/playwright.config.ts#L1-L37, guccyon/rally@e989ed1:apps/admin-web/package.json#L14-L14
-- apps/admin-web/src はコーチと本部の 2 ロールの管理画面（Next.js App Router・全画面クライアント描画）
-  - name: admin-web/src
-  - role: コーチ（枠・メニュー・通話・添削・チャット）と本部（予約・コーチ受付・お知らせ・低評価・需給など）の管理画面
-  - layout: app/（ルートと URL クエリの読み取りだけ）→ components/<role>/<Screen>Home.tsx（API の組み立て）→ <Screen>List/Form.tsx（状態と描画）→ components/ui（部品）・api/（契約の呼び出し）・session/（ログイン状態）
-  - depends_on: specs/contracts/api/admin-web/openapi.yaml, specs/design/*.yaml, backend（/api 経由）
-  - entrypoints: src/app/coach/page.tsx, src/app/headquarters/**/page.tsx, src/app/page.tsx
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/app/headquarters/bookings/page.tsx#L16-L49, guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/BookingListHome.tsx#L56-L107
+- apps/admin-web/screenshots は PR の前後比較用に admin-web の全画面を撮る Playwright の撮影（テストではない）
+  - name: admin-web screenshots
+  - role: 本番ビルド（next start）を固定時刻・固定の API 応答で開き、画面ごとに <id>.png と <id>.json を SCREENSHOT_DIR に書く
+  - public: SCREENS（screens.ts）, FIXTURES / NOW / PREJOIN_* / HQ_BOOKING_DETAIL_STATES（fixtures.ts）, mockApi（mockApi.ts）, npm run screenshots
+  - depends_on: apps/admin-web/src/api/client（Schemas）, apps/admin-web/src/session/session（Role）, tools/screenshots/compare.mjs（出力を読む側）
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/playwright.config.ts#L1-L37, guccyon/rally@154445e:apps/admin-web/screenshots/capture.screens.ts#L10-L43, guccyon/rally@154445e:apps/admin-web/package.json#L14-L14
+- apps/admin-web/tests は admin-web の vitest のテストを平たく置くモジュール
+  - name: apps/admin-web/tests
+  - 役割: admin-web の画面（React Testing Library・jsdom）・API の束（fetch の差し替え）・契約の型・デザインの lint（ソースの走査）のテスト
+  - 主な公開の口: notificationFixtures.ts の noNotifications, lessonStatsFixtures.ts, localMediaFake.ts
+  - 依存するモジュール: apps/admin-web/src（@ の別名）, specs/contracts/api/admin-web/openapi.yaml, specs/design/governance.yaml
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/vitest.config.ts#L1-L15, guccyon/rally@154445e:apps/admin-web/tests/notificationFixtures.ts#L1-L11
 - apps/backend は Rust / axum / PostgreSQL の Cargo ワークスペース（domain・application・infra・interface・server・architecture・seed）
   - name: apps/backend
   - 依存: Postgres 16、S3 互換オブジェクトストア（行動イベントのモック配信先）
@@ -78,12 +107,12 @@
   - 依存: apps/backend（specs/contracts/api/student-app/openapi.yaml）
   - 構成: api（StudentApi・HttpStudentApi・models・server_clock・error_message）／state（Notifier。API を呼ぶのはここだけ）／screens（段ごとの画面）／router（段をブラウザーの履歴に写す）／session（端末に残す登録）／device（カメラ・マイク・スピーカー。Web と iOS の実装）／ui（部品とテーマ・labels）
   - 出どころ: guccyon/rally@0a83752:apps/student-app/lib/state/student_flow.dart#L403-L456, guccyon/rally@0a83752:apps/student-app/README.md#L3-L21
-- apps/student-app/test は生徒アプリ（Flutter）の単体・画面のテストで、層ごとに api/ device/ router/ screens/ session/ state/ ui/ と support/（共通の模擬）に分かれる
-  - name: apps/student-app/test
-  - role: 生徒アプリの単体・ウィジェットのテスト。lib/ と同じ構成でディレクトリを切る
-  - depends_on: apps/student-app/lib, specs/contracts/api/student-app/openapi.yaml
-  - public_entry: support/pump.dart の pumpScreen・tapText・doubleTapInOneFrame, support/fake_student_api.dart の FakeStudentApi・Fixtures, support/fake_local_media.dart, support/fake_browser_history.dart
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/test/support/pump.dart#L22-L90
+- apps/student-app/test/support は全テスト共通の作り物と描画の手伝いを置く所
+  - name: apps/student-app/test/support
+  - role: FakeStudentApi（StudentApi の作り物。呼ばれた操作を calls/requests に残し、failures で失敗させ、*Gate で応答を止める）と Fixtures（固定の ID・時刻・データ）、FakeLocalMedia（端末のカメラ・マイク）、FakeBrowserHistory、pumpScreen/tapText/doubleTapInOneFrame
+  - public: FakeStudentApi, Fixtures, FakeLocalMedia, FakeBrowserHistory, pumpScreen, tapText, doubleTapInOneFrame
+  - depends_on: lib/api, lib/state, lib/device
+  - 出どころ: guccyon/rally@154445e:apps/student-app/test/support/fake_student_api.dart#L6-L120, guccyon/rally@154445e:apps/student-app/test/support/pump.dart#L22-L110
 - architecture クレートは層の依存方向の検査だけを持つテスト専用のクレート
   - name: architecture
   - 役割: cargo metadata --no-deps でワークスペースの依存の辺を読み、層の表に無い辺・層の無いクレート・domain の I/O 依存を落とす
@@ -158,6 +187,12 @@
   - consumers: apps/backend（infra のマッパーとテスト）・apps/admin-web/src/api/schema.ts（生成）
   - depends_on: specs/glossary.yaml・specs/context-map.yaml・specs/analytics/events.yaml
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/README.md#L15-L44
+- specs/design はデザインシステムの正本（コンセプト rally-court）
+  - name: specs/design
+  - role: 原則・トーン・トークン・部品・型・文言・a11y・運用の正本と生成したカタログ
+  - public: tokens.yaml, components.yaml, patterns.yaml, content.yaml, accessibility.yaml, governance.yaml, principles.yaml, concept_tone.yaml, catalog/
+  - used_by: apps/admin-web（src/components/ui・tests/design*）, apps/student-app（lib/ui・test/ui）, tools/design-catalog
+  - 出どころ: guccyon/rally@154445e:specs/design/principles.yaml#L1-L5, guccyon/rally@154445e:tools/design-catalog/README.md#L12-L18
 - student-app/lib/session は登録の結果（トークンと生徒）だけを端末に残すポート SessionStore
   - name: apps/student-app/lib/session
   - 実装: Web は localStorage（session_store_web.dart）、iOS/Android はファイル、テストは MemorySessionStore
@@ -191,26 +226,27 @@
   - used_by: tools/pr-body-check（parseEvents・protection）
   - depends_on: Engine のチェックアウト（engine_harness.py・engine.test.mjs）
   - 出どころ: guccyon/rally@e989ed1:tools/sendback-check/README.md#L7-L16, guccyon/rally@e989ed1:tools/pr-body-check/README.md#L13-L13
-- admin-web の api 層
+- admin-web の API 層（src/api）は契約から生成した型で openapi-fetch を包み、ロールごとの操作を Result にして返す
   - name: admin-web api
-  - role: 契約から生成した型（schema.ts）と openapi-fetch のクライアント、ロールごとの操作（coach.ts・headquarters.ts。operationId と 1 対 1）、Result への変換（call.ts）、ErrorCode の文言（errorMessage.ts）
+  - role: 契約（specs/contracts/api/admin-web/openapi.yaml）から生成した schema.ts の型で API を呼び、call() で Result<T>（失敗は表示用の文言と ErrorCode）にする。coach.ts / headquarters.ts がロールの操作を operationId と 1 対 1 で並べる
   - paths: apps/admin-web/src/api
-  - used_by: apps/admin-web/src/components
-  - may_depend_on: openapi-fetch, schema.ts（生成物）
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/client.ts#L1-L22, guccyon/rally@e989ed1:apps/admin-web/src/api/coach.ts#L1-L10
-- admin-web の画面部品 components（coach/・headquarters/）は @/api を直に呼ぶ
+  - may_depend_on: openapi-fetch, src/api/schema.ts（生成物）
+  - must_not_depend_on: src/components
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/client.ts#L1-L22, guccyon/rally@154445e:apps/admin-web/src/api/call.ts#L10-L31, guccyon/rally@154445e:apps/admin-web/src/api/coach.ts#L1-L10
+- admin-web の components はロール別（coach / headquarters）に分かれ、*Home.tsx が token から API を組み立てて子の部品に props で渡す
   - name: admin-web components
-  - role: ロールごとの画面の部品。*Home.tsx がトークンから createApiClient して操作を呼び、Result の message/code で表示を分ける
+  - role: 画面の部品。*Home.tsx（ロールの画面の入口）が useMemo で coachApi/headquartersApi(createApiClient(token)) を作り、一覧・操作の部品（*List / *Action / *Form）には api を props で渡す。表示の文言の対応は labels.ts
   - paths: apps/admin-web/src/components, apps/admin-web/src/components/coach, apps/admin-web/src/components/headquarters
-  - may_depend_on: @/api, ./ui, labels.ts
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/SlotSupplyReport.tsx#L120-L175, guccyon/rally@e989ed1:apps/admin-web/src/components/LoginForm.tsx#L50-L58
-- admin-web の部品層 components/ui は react と同じディレクトリの部品だけに依存し、@/api を import しない
+  - may_depend_on: src/api, src/components/ui, src/components/labels.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/headquarters/AnnouncementsHome.tsx#L6-L24, guccyon/rally@154445e:apps/admin-web/src/components/coach/CoachHome.tsx#L91-L91
+- admin-web の components/ui はデザインの部品で、API にもロール別の部品にも依存しない
   - name: admin-web components/ui
-  - role: デザインシステムの部品（specs/design/components.yaml の部品）とカタログ（catalog.tsx・DesignCatalog.tsx。/design で表示）
+  - role: specs/design/components.yaml の部品（Button・Notice・JoinBar・DataTable など）と見本（catalog.tsx / DesignCatalog.tsx）
   - paths: apps/admin-web/src/components/ui
-  - may_depend_on: react, 同じ ui の部品・icons・status
-  - must_not_depend_on: @/api, @/session
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/ui/catalog.tsx#L1-L25
+  - checked: components/ui で from "@/api|@/components/(coach|headquarters)" を Grep して 0 件
+  - may_depend_on: components/ui の中だけ
+  - must_not_depend_on: src/api, src/components/coach, src/components/headquarters
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/ui/catalog.tsx#L1-L20, guccyon/rally@154445e:apps/admin-web/src/components/ui/JoinBar.tsx#L1-L15
 - application はユースケースと外部連携のポート（trait）の層で、ワークスペースでは domain だけに依存する
   - name: application
   - role: ユースケース（構造体＋execute）と、infra が実装するポート（*Repository・*Lookup・Clock など）。外部クレートは uuid・time・rand のみ
@@ -233,9 +269,29 @@
   - may_depend_on: domain, application
   - must_not_be_depended_by: interface, application, domain
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0003-backend-layers.md#L10-L22, guccyon/rally@e989ed1:apps/backend/crates/infra/Cargo.toml#L8-L24, guccyon/rally@e989ed1:apps/backend/crates/infra/src/lib.rs#L1-L3
-- student-app の層: api → state（riverpod）→ screens、ui/components は theme のトークンと同じ components だけに依存
-  - layers: {'name': 'api', 'role': 'StudentApi（抽象。operationId と 1 対 1）・HttpStudentApi・手写しの models・error_message・server_clock', 'paths': ['apps/student-app/lib/api']}, {'name': 'state', 'role': 'studentFlowProvider など。API を呼び、失敗を errorMessageOf で文言にして持つ', 'paths': ['apps/student-app/lib/state']}, {'name': 'scre…
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/my_bookings_screen.dart#L1-L22, guccyon/rally@e989ed1:apps/student-app/lib/api/student_api.dart#L1-L6
+- student-app の lib/api は契約の操作の抽象 StudentApi と HTTP の実装・手書きのモデル・エラーの文言を持つ
+  - name: student-app api
+  - role: student_api.dart（StudentApi。メソッドは operationId と 1 対 1、失敗は StudentApiException）、http_student_api.dart（実装）、models.dart（契約の型を手書き）、error_message.dart（ErrorCode → 日本語）、server_clock.dart（Date ヘッダーから時計のずれ）
+  - paths: apps/student-app/lib/api
+  - may_depend_on: package:http, http_parser
+  - must_not_depend_on: lib/state, lib/screens, lib/ui
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/api/student_api.dart#L1-L10, guccyon/rally@154445e:apps/student-app/lib/api/error_message.dart#L14-L50
+- student-app の lib/screens は state（Riverpod の Notifier）経由で API を使い、StudentApi・HTTP の実装を直接 import しない
+  - name: student-app screens
+  - role: 1 画面 1 ファイル（*_screen.dart）。操作は state/student_flow.dart などの Notifier を呼ぶ
+  - paths: apps/student-app/lib/screens
+  - checked: lib/screens の import を Grep。api から import するのは models.dart（多数）と error_message.dart（slot_search_screen・messages_screen の 2 本）だけ
+  - may_depend_on: lib/state, lib/ui, lib/ui/components, lib/api/models.dart, lib/api/error_message.dart（文言の定数だけ）, lib/device
+  - must_not_depend_on: lib/api/student_api.dart, lib/api/http_student_api.dart
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/screens/home_screen.dart#L5-L24, guccyon/rally@154445e:apps/student-app/lib/screens/messages_screen.dart#L6-L15
+- student-app の lib/ui/components はデザインの部品で api・state に依存しない（lib/ui 直下の部品は models・state に依存してよい）
+  - name: student-app ui/components
+  - role: components/ は specs/design/components.yaml の部品（join_bar・notice・rally_button など）。ui 直下は業務の型を使う表示の部品（labels.dart・lesson_menu_picker.dart・flow_scaffold.dart など）
+  - paths: apps/student-app/lib/ui/components, apps/student-app/lib/ui
+  - checked: lib/ui を ../(api|state|screens|session|router|device)/ で Grep。components/ 配下は 0 件、ヒットは ui 直下の 8 本だけ
+  - may_depend_on: ui/theme, ui 直下の countdown など
+  - must_not_depend_on: lib/api, lib/state, lib/screens
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/ui/components/join_bar.dart#L1-L6, guccyon/rally@154445e:apps/student-app/lib/ui/flow_scaffold.dart#L4-L6
 - GET /version は認証なし・契約（OpenAPI）に載せない運用の口で、APP_VERSION が無いか空なら "unknown" を返す。応答の Date ヘッダーはサーバーの時計（進めた時計を含む）で付け、画面はこれでサーバーの時刻に合わせる
   - header: Date
   - endpoint: GET /version
@@ -259,10 +315,14 @@
   - source: ADR 0002 Q3
   - decision: admin-web は本部とコーチの両方が使い、役割で認可を分ける
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/auth.rs#L1-L6, guccyon/rally@e989ed1:apps/backend/crates/interface/src/message.rs#L14-L21
-- admin-web はブラウザから同じオリジンの /api を呼び、next.config.ts の rewrites がバックエンドへ中継する
-  - where: apps/admin-web/src/api/client.ts・apps/admin-web/next.config.ts
+- admin-web はブラウザから同じオリジンの /api を呼び、next.config.ts の rewrites が RALLY_API_URL（既定 127.0.0.1:8080）のバックエンドへ中継する（CORS を要らなくするため）
+  - env: RALLY_API_URL
   - base_url: /api
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/client.ts#L10-L11, guccyon/rally@e989ed1:apps/admin-web/next.config.ts#L8-L10
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/client.ts#L10-L11, guccyon/rally@154445e:apps/admin-web/next.config.ts#L3-L11
+- admin-web はブラウザから同じオリジンの /api を呼び、next.config.ts の rewrites がバックエンドへ中継する（トークンは Authorization: Bearer）
+  - place: apps/admin-web/src/api/client.ts
+  - decision: API_BASE_URL = "/api"
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/client.ts#L10-L22
 - backend の結合テストはクレートごとに 1 つのバイナリ it にまとめ、tests/it/main.rs に mod を足す（足さないとビルドされない）。絞り込みは --test it とモジュール名で行う
   - source: apps/backend/README.md 結合テストの置き方
   - 理由: ファイルごとのバイナリはリンク時間と target の容量がかさむ（Issue #1634）
@@ -288,11 +348,6 @@
   - gen1_core: identity, scheduling, entitlement
   - supporting: review, entitlement, billing
   - 出どころ: guccyon/rally@e989ed1:specs/context-map.yaml#L5-L21, guccyon/rally@e989ed1:specs/product-context.md#L21-L26
-- デザインの部品の段階は proposed・trial・stable・deprecated。components の既定は trial で、stable への昇格は 3 画面以上で使いデザイン検査役の指摘が 2 回続けてないこと
-  - stages: proposed, trial, stable, deprecated
-  - default: trial
-  - promote_to_stable: 3 画面以上で使用・指摘が 2 回続けてない
-  - 出どころ: guccyon/rally@e989ed1:specs/design/governance.yaml#L7-L13, guccyon/rally@e989ed1:specs/design/components.yaml#L6-L6
 - ドメインの区分: コア = catalog・matching・scheduling・live-lesson・async-lesson・messaging・profile、支援 = review・entitlement・billing、汎用 = identity・notification・analytics・license（license は Gen1 では entitlement の中に小さく置く）
   - adr: docs/adr/0009-subdomain-types.md
   - approved_by: オーナー 2026-10-29
@@ -303,17 +358,17 @@
   - what: 体験予約の可否は listMyBookings の trial_available だけで決め、断りは 409 trial_already_used / 403 video_review_not_entitled に従う
   - when: 2026-11-15（#1659、親 #1653）
   - 出どころ: guccyon/rally@31cc8f0, guccyon/rally@0005c3a:docs/adr/0014-trial-defined-by-trial-available.md#L1-L29
-- 体験予約できるかはサーバーの trial_available で決め、クライアントは予約の一覧から数え直さない
-  - why: 体験の使用をクライアントが一覧から数えると、キャンセル済みでも受け終えた体験を見落とすため。createBooking の 409 trial_already_used と同じ条件の否定に寄せる
-  - what: listMyBookings に trial_available を載せ、受け終えた体験予約をキャンセルしても完了したレッスンが残れば使用済みとする
-  - when: 2026-11（#1518 の t1, cc29cc9a）
-  - 出どころ: guccyon/rally@cc29cc9, guccyon/rally@e989ed1:specs/contracts/api/student-app/openapi.yaml#L156-L215
 - 列挙値は Postgres の enum 型ではなく text と CHECK で持つ。CHECK の値を足すだけの付け直しは expand に書け、減らすのは contract（migration_conventions.rs が形で判定）
   - rule: enum は text + CHECK
   - check: apps/backend/crates/infra/tests/it/migration_conventions.rs
   - source: docs/adr/0004-schema-expand-contract.md
   - relax_marker: -- relax: 理由
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0004-schema-expand-contract.md#L28-L34, guccyon/rally@0005c3a:docs/adr/0004-schema-expand-contract.md#L67-L67
+- 受講権のない間に作った無料の体験予約は、月額契約の後でもキャンセルで回数を消費しない
+  - why: 体験予約は月額の回数を使って取った予約でないため。月額契約の後にキャンセルすると今月の回数が 1 回減る QA の不具合が出た
+  - what: 体験予約のキャンセルは常に consumes_quota: false（確定で使った枠があれば戻す。判定は CancellationPolicy）
+  - when: #1798（コミット 3b539057）
+  - 出どころ: guccyon/rally@3b53905, guccyon/rally@154445e:docs/adr/0005-live-lesson-quota-consumption.md#L25-L25
 - 古い工場の設定（.factory-config）・変更履歴の断片（changelog.d）・関連ワークフローを外し、変更履歴は CHANGELOG.md に直接書く形に戻した
   - why: 古い工場（factory-engine）から新しい工場への引き継ぎで、古い工場に頼る設定と検査が不要になったため
   - what: .factory-config・changelog.d・docs/plans と contract-compat/diagnose/knowledge-check/quality/rule-eval のワークフローを削除。CHANGELOG.md の [Unreleased] を直接編集する。docs/adr は残す
@@ -346,11 +401,6 @@
   - what: .factory-config（manifest・ship・quality_policy・continuation・overlay の OV ルール・evals・knowledge・engine.lock）と changelog.d・docs/plans・5 つのワークフローを削除。変更履歴は CHANGELOG.md の [Unreleased] に直接書く
   - when: 2026-12-14（#1813）
   - 出どころ: guccyon/rally@e989ed1
-- 月額契約の前に作った体験予約は、あとで月額契約してもいつキャンセルしても回数を消費しない
-  - why: 体験予約は受講権のない間にしか作れない無料の予約で、月額の回数を使って取った予約でないため
-  - what: 体験予約（is_trial）のキャンセルは consumes_quota: false。確定で使った枠があれば戻る
-  - when: 2026-12（#1798, 3b539057）
-  - 出どころ: guccyon/rally@3b53905, guccyon/rally@e989ed1:docs/adr/0005-live-lesson-quota-consumption.md#L25-L25
 - 知見の記入状態は check.py の出力を正本にし、README の手書き一覧をやめた（D-0154、Issue #1369）
   - why: 担保の PR どうしが README の同じ行で毎回衝突したため
   - what: README に記入済み・未記入の知見の一覧を書かず、test_check.py は手書き一覧の復活を落とす

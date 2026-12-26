@@ -20,6 +20,11 @@
   - word: notification
   - meaning: コンテキスト＝プッシュ・メール配信、用語＝受け取った人があとで一覧で見るお知らせの記録
   - 出どころ: guccyon/rally@e989ed1:specs/glossary.yaml#L115-L123, guccyon/rally@e989ed1:specs/context-map.yaml#L20-L20
+- prejoin_check（入室前チェック）は、開始 5 分前から開けるカメラ・マイク・スピーカーの確認で、admin-web のコードでは PrejoinCheck / PREJOIN_CHECK_LEAD_MINUTES
+  - code: PrejoinCheck, PREJOIN_CHECK_LEAD_MINUTES, prejoinWindow.ts
+  - word: 入室前チェック
+  - meaning: 同期レッスンの開始 5 分前から開け、映りと音を確かめる。入室（通話の開始）は開始時刻から
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/coach/prejoinWindow.ts#L5-L19
 - sendback（差し戻し）・review_fix（続きのジョブ）・body_fix（本文だけの直し）は旧工場の後続の種類
   - word: 差し戻し / 続きのジョブ / 本文の直し
   - meaning: 採用された欠陥を直すための後続。マージ後は sendback、マージ前は review_fix、PR 本文だけの指摘は body_fix
@@ -29,10 +34,6 @@
   - term: 低い評価
   - definition: 直近 30 日の★2 以下。未対応の件数を別に持つ
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/StudentActivity.tsx#L94-L96
-- 「次にやること」の種類は 5 つ（確定待ち・ビデオ通話で受ける・添削中・完了の記録・月額契約へ）で、サーバーが返した順のまま出す
-  - name: 次にやること
-  - kinds: confirmBooking, joinLiveLesson, videoReviewInProgress, recordLessonCompletion, startSubscription
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/lib/screens/home_screen.dart#L98-L152
 - 「返事のないメッセージ」は返事を待って 24 時間以上たったスレッド
   - term: 返事を待っているメッセージ
   - definition: 返信のないまま 24 時間以上たったやり取り（スレッド）の数
@@ -41,11 +42,6 @@
   - term: 本部のキャンセル
   - definition: コーチのお休み開始時に本部がまとめて取り消した予約。キャンセルされた予約の一覧で cancelled_by で絞れる
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/CancelledBookingsHome.tsx#L59-L63
-- ストーリーの利用者の種類は student・coach・headquarters・cs の 4 つで、CS は Gen1 では専用ロールがなく本部のロールで本部の画面を使う
-  - word: actors
-  - 意味: 生徒・コーチ・本部（運営）・CS
-  - コードの名前: specs/stories/actors.yaml の id（student, coach, headquarters, cs）
-  - 出どころ: guccyon/rally@e989ed1:specs/stories/actors.yaml#L5-L30
 - 受講権（entitlement）は契約種別（月額 / ワンショット）と利用権の総称で、コードでは Entitlement
   - word: 受講権
   - meaning: 契約種別と利用権の総称。月額は元の契約と通話の暦月の枠、ワンショットは残りの添削回数を持つ
