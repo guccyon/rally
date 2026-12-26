@@ -94,6 +94,49 @@ void main() {
     messages: Fixtures.messages,
   );
 
+  ChatState namedChat(String? name) {
+    final thread = MessageThread(
+      threadId: Fixtures.threadId,
+      studentId: Fixtures.studentId,
+      coachId: Fixtures.coachId,
+      openedAt: Fixtures.now,
+      lastMessage: Fixtures.messages.last,
+      unreadCount: 0,
+      coachDisplayName: name,
+    );
+    return ChatState(
+      returnStep: FlowStep.subscription,
+      threads: [thread],
+      thread: thread,
+      messages: Fixtures.messages,
+    );
+  }
+
+  testWidgets('コーチの名前があるスレッドの題は「<名前> コーチとのチャット」', (tester) async {
+    await pumpScreen(
+      tester,
+      const MessagesScreen(),
+      api: FakeStudentApi(),
+      initial: threadOpened(),
+      chat: namedChat('佐藤'),
+    );
+
+    expect(find.text('佐藤 コーチとのチャット'), findsOneWidget);
+    expect(find.text('担当コーチとのチャット'), findsNothing);
+  });
+
+  testWidgets('コーチの名前が無いスレッドの題は「担当コーチとのチャット」', (tester) async {
+    await pumpScreen(
+      tester,
+      const MessagesScreen(),
+      api: FakeStudentApi(),
+      initial: threadOpened(),
+      chat: namedChat(null),
+    );
+
+    expect(find.text('担当コーチとのチャット'), findsOneWidget);
+  });
+
   testWidgets('メッセージを送った順に出し、自分が送ったものにだけ既読・未読を出す', (tester) async {
     await pumpScreen(
       tester,

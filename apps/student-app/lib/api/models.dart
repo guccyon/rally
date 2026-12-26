@@ -1767,11 +1767,15 @@ class MessageThread {
     required this.openedAt,
     required this.unreadCount,
     this.lastMessage,
+    this.coachDisplayName,
   });
 
   final String threadId;
   final String studentId;
   final String coachId;
+
+  /// 担当コーチの表示名。引けないときや、既読の応答のように載らない応答では null
+  final String? coachDisplayName;
 
   /// スレッドを開いた時刻（その生徒とコーチの最初の予約が確定した時刻）
   final DateTime openedAt;
@@ -1791,6 +1795,7 @@ class MessageThread {
         ? null
         : Message.fromJson(json['last_message'] as Map<String, dynamic>),
     unreadCount: json['unread_count'] as int,
+    coachDisplayName: json['coach_display_name'] as String?,
   );
 }
 

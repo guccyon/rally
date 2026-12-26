@@ -215,6 +215,26 @@ void main() {
     expect(propertiesOf('MyLessonCompletionList'), ['lesson_completions']);
   });
 
+  test('スレッドの項目が契約と一致し、コーチの表示名だけが任意の項目である（listMessageThreads）', () {
+    // MessageThread.fromJson が読む項目
+    expect(propertiesOf('MessageThread'), [
+      'thread_id',
+      'student_id',
+      'coach_id',
+      'opened_at',
+      'last_message',
+      'unread_count',
+      'coach_display_name',
+    ]);
+    final required =
+        ((schemas['MessageThread'] as YamlMap)['required'] as YamlList)
+            .cast<String>();
+    expect(
+      propertiesOf('MessageThread').where((p) => !required.contains(p)),
+      ['last_message', 'coach_display_name'],
+    );
+  });
+
   test('CoachProfile の項目が契約と一致する（getCoachProfile）', () {
     // CoachProfile.fromJson が読む項目
     expect(propertiesOf('CoachProfile'), [

@@ -192,6 +192,18 @@ class ChatNotifier extends Notifier<ChatState> {
       // 既読にできなくても開く（未読のまま残し、次に確かめたときにもう一度既読にする）
     }
     final list = await _api.listMessages(thread.threadId);
+    // 既読の応答にはコーチの名前が載らないので、開いたスレッドの名前を引き継ぐ
+    if (read != null && read.coachDisplayName == null) {
+      read = MessageThread(
+        threadId: read.threadId,
+        studentId: read.studentId,
+        coachId: read.coachId,
+        openedAt: read.openedAt,
+        lastMessage: read.lastMessage,
+        unreadCount: read.unreadCount,
+        coachDisplayName: thread.coachDisplayName,
+      );
+    }
     state = state.copyWith(
       thread: read ?? thread,
       messages: list.messages,
