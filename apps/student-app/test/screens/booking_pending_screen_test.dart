@@ -23,7 +23,7 @@ void main() {
 
   const chooseHow = 'レッスンの受け方を選んでください。';
 
-  testWidgets('完了したレッスンのある生徒の 2 回目の通常の予約を確定すると、「初回」と出さずにレッスンの受け方を選べる', (
+  testWidgets('完了したレッスンのある生徒の体験でない予約を確定すると、「初回」も受け方を選ぶ文も動画の送付も出さず、ビデオ通話で受けるだけを出す', (
     tester,
   ) async {
     final regular = Booking(
@@ -60,13 +60,13 @@ void main() {
 
     expect(api.calls, contains('confirmBooking'));
     expect(find.text('予約が確定しました'), findsOneWidget);
-    expect(find.text(chooseHow), findsOneWidget);
+    expect(find.text(chooseHow), findsNothing);
     expect(find.textContaining('初回'), findsNothing);
     expect(find.text('ビデオ通話で受ける'), findsOneWidget);
-    expect(find.text('動画を送って添削を受ける'), findsOneWidget);
+    expect(find.text('動画を送って添削を受ける'), findsNothing);
   });
 
-  testWidgets('確定待ちの予約を確定すると、「初回」と出さずにレッスンの受け方を選べる', (tester) async {
+  testWidgets('体験予約を確定すると、「初回」と出さずにレッスンの受け方を選べる', (tester) async {
     final api = FakeStudentApi();
     await pumpScreen(
       tester,
@@ -355,6 +355,39 @@ void main() {
 
       expect(find.text('予約を読み込んでいます…'), findsOneWidget);
       expect(find.text('予約が確定しました'), findsNothing);
+    });
+
+    testWidgets('体験でない確定済みの予約を ID で開くと、確定・日時・メニュー・ビデオ通話で受けるだけを出す', (
+      tester,
+    ) async {
+      final item = mine(BookingStatus.confirmed);
+      final api = FakeStudentApi(
+        myBookings: [
+          MyBooking(
+            booking: Fixtures.withLessonMenu(
+              item.booking,
+              Fixtures.bookingLessonMenu,
+            ),
+            slot: item.slot,
+          ),
+        ],
+        bookingLessonMenu: Fixtures.bookingLessonMenu,
+      );
+      await openById(tester, api);
+
+      expect(find.text('予約が確定しました'), findsOneWidget);
+      expect(
+        find.text(formatTimeRange(item.slot.startsAt, item.slot.endsAt)),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('メニュー: フォアハンドの基礎（1 回 60 分）'),
+        findsOneWidget,
+      );
+      expect(find.text('ビデオ通話で受ける'), findsOneWidget);
+      expect(find.text(chooseHow), findsNothing);
+      expect(find.textContaining('初回'), findsNothing);
+      expect(find.text('動画を送って添削を受ける'), findsNothing);
     });
 
     testWidgets('もう確定済みなら「予約が確定しました」に切り替える', (tester) async {
