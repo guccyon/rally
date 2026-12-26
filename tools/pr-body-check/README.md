@@ -28,7 +28,7 @@ npm test
 
 ## 見出しの定義（`template.json`）
 
-PR 本文の `## ` 見出しの順と、必須かどうかの 1 つの定義。順は `概要 / 背景 / 問題 / 対応内容 / 影響範囲・互換性 / 動作確認 / 補足 / 仮決め / 知見`。該当しない見出しは省くので、必須は `概要` と `対応内容` だけ。
+PR 本文の `## ` 見出しの順と、必須かどうかの 1 つの定義。順は `概要 / 背景 / 問題 / 対応内容 / 影響範囲・互換性 / 動作確認 / 補足 / 仮決め / 知見`。該当しない見出しは省くので、必須は `概要`・`対応内容`・`動作確認` の 3 つだけ。
 
 見出しの正はこのファイルに置く（知見 `K-0005` の線でオーナーが決めた。Issue #936）。CLAUDE.md の「書き方」の「PR の説明は … の見出しで」は同じ順にそろえてあり、`check.test.mjs` が両者の一致を確かめる。Engine の rubric の `PR-002`（`core-gates/rubric.yaml`）の見出しの列（概要・背景・問題・対応内容・影響範囲・動作確認・補足）は同じ順だが、`影響範囲` の名前と `仮決め`・`知見` がない点がまだ食い違う。Engine は別のリポジトリなので、建設者がこの定義に合わせる。Engine の実装役の報告の型（`orchestrator/worker/entrypoint.sh` の「最後の出力を次の見出しだけで構成する」の見出しの列）も、`背景`・`問題` がない点がまだ食い違う。正本とそれに合わせる側は `followers.json` に書き、`followers.mjs` が照らす（下の「正本に合わせる側の照合」）。
 
@@ -181,6 +181,8 @@ jobs:
 なお、Engine の `orchestrator/worker/entrypoint.sh` は今、続きのジョブの報告を `## 工場の記録` の後ろに `## 続きのジョブの記録` として足すので、そのままでは `outside_factory_record`・`continuation_outside_record` で外れる。必須チェックにする前に、Engine 側でその見出しを `### ` に下げる（K-0001 の線。Engine への作用なので人の承認が要る）。下げる直しは `engine/pr-body-gate.patch` に入れてある。
 
 このワークフローとブランチ保護の必須チェックは、ワーカーの権限の外なので建設者が入れる。`ci/pr-body-check.yml` を `.github/workflows/pr-body-check.yml` にそのまま写し（道と `name:` を変えると Engine の supervisor が待たない・待ち続ける）、`pr-body-check` を必須のチェックにする。
+
+`ci/pr-body-check.yml` は `.github/workflows/pr-body-check.yml` に 1 字も変えずに写してある（議決の特権のラインのチケット t-219）。あわせて `template.json` の `動作確認` を必須にし、CLAUDE.md の必須の一覧も `概要 と 対応内容 と 動作確認` にした。ブランチ保護の必須チェックの設定は人が行う。
 
 写して必須のチェックにし、下の差分を Engine に入れて `ENGINE_REF`（`.github/workflows/pr-body-engine.yml`）を上げたら、同じ変更セットで知見 `K-0012` の issue 1122・1196 の解決策と、同じ `check.mjs` を使う `K-0006` の issue 906 の解決策を `wired: true` にする（議決 `D-0100`（起票時の番号は `D-0071`）、Issue #1196）。`wired_by` には 3 つとも `{workflow: .github/workflows/pr-body-check.yml, job: pr-body-check, runs: tools/pr-body-check/check.mjs}` を、`K-0012` の 2 つにはさらに `{workflow: .github/workflows/pr-body-engine.yml, job: engine-test, runs: tools/pr-body-check/engine.test.mjs}`（(12) が `merge_step` の待ちを確かめる）を書く。書かないと `tools/knowledge-enforcement-check/check.py` が落とす（その解決策の `requires_check` に書いた検査とワークフロー。議決 `D-0077`（起票時の番号は `D-0075`）、Issue #1216）。`ci/pr-body-engine.yml` を写して `pr-body-engine-test` を必須のチェックにしたら、`K-0012` の issue 1197（test）の解決策も `wired: true` にし、`wired_by` に `{workflow: .github/workflows/pr-body-engine.yml, job: engine-test, runs: …}` を `runs` が `tools/pr-body-check/recheck.test.mjs`・`tools/pr-body-check/engine.test.mjs`・`tools/pr-body-check/ci.test.mjs` の 3 つで書く（議決 `D-0100`（起票時の番号は `D-0071`）、Issue #1197。1 つでも欠けると `check.py` が落とす）。Engine の `merge_step` の道は `wired_by` の形では書けないので、`check.py` が `ENGINE_REF` の Engine の `orchestrator/dispatcher/supervisor.py` で `merge_step` が `body_recheck_pending` を呼んでいるかを照らし、差分を入れる前に `wired: true` にすると `engine_unwired` で落とす。呼んでいても、その版の Engine のチェックアウトで (12) が通らなければ `engine_wait_failed` で落とす（`REQUIRED_ENGINE_WAIT`。議決 `D-0105`、Issue #1281。`tools/knowledge-enforcement-check/README.md` の「Engine の merge_step の照合」）。
 
