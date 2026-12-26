@@ -27,6 +27,15 @@ class LessonCompletionScreen extends ConsumerWidget {
           ),
           const Text('レッスンを受け終えたら、完了を記録してください。'),
           const SizedBox(height: 16),
+          if (state.completing case AsyncLessonCompletion(:final videoId)) ...[
+            FilledButton.tonal(
+              onPressed: state.busy
+                  ? null
+                  : () => notifier.openMyVideoReview(videoId),
+              child: const Text('添削結果を見る'),
+            ),
+            const SizedBox(height: 16),
+          ],
           FilledButton(
             onPressed: state.busy ? null : notifier.recordCompletion,
             child: const Text('完了を記録する'),
