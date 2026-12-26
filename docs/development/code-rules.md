@@ -1,12 +1,16 @@
 # コードを書くルール（人とどの開発部にも向けて）
 
+- API の操作の関数・メソッドは契約の operationId と 1 対 1 で、名前も operationId にそろえる（admin-web の coachApi/headquartersApi、student-app の StudentApi）
+  - rule: 新しい API を呼ぶときは、まず specs/contracts/api/<app>/openapi.yaml に operationId を足し、同じ名前で api 層に 1 つ足す
+  - places: apps/admin-web/src/api/coach.ts, apps/admin-web/src/api/headquarters.ts, apps/student-app/lib/api/student_api.dart
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/coach.ts#L4-L10, guccyon/rally@154445e:apps/student-app/lib/api/student_api.dart#L3-L10
+- BookingRepository の書き込みは reserve / update のクロージャに domain の判定を渡す形で、保存先は判定せず読み取りから保存までを直列にする。予約とスロットは一緒に保存する
+  - port: scheduling/booking_repository.rs
+  - methods: reserve, update
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/booking_repository.rs#L16-L72
 - OpenAPI のスキーマ名は glossary の id をパスカルケースにし（booking → Booking）、廃止は deprecated: true と x-deprecated-at: YYYY-MM-DD を付ける（役割の一部廃止は x-deprecated-roles）
   - files: specs/contracts/api/*/openapi.yaml
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/README.md#L31-L51, guccyon/rally@e989ed1:specs/contracts/api/admin-web/openapi.yaml#L645-L652
-- StudentApi が使う操作は contract_test の operationId の一覧に載せる。新しい API を呼ぶときは一覧に足し、契約にその operationId があることを確かめる
-  - test: StudentApi が使う操作が契約にある
-  - count: 37
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/test/api/contract_test.dart#L95-L143
 - `POST /accounts` と `GET /healthz` 以外は認証必須で、ハンドラーは引数に AuthenticatedAccount を取る（無い・無効なトークンは 401 と WWW-Authenticate: Bearer、役割違いは 403）。AuthenticatedAccount は抽出子でしか作れない（compile_fail の doctest で守る）
   - file: apps/backend/crates/interface/src/auth.rs
   - rule: 認証は AuthenticatedAccount 抽出子、認可は require_role の route_layer
@@ -20,6 +24,26 @@
   - generator: openapi-typescript
   - error_text: src/api/errorMessage.ts の 1 か所
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/README.md#L36-L40, guccyon/rally@e989ed1:apps/admin-web/package.json#L6-L15
+- admin-web の src/ の .tsx に MediaRecorder・captureStream・toBlob・toDataURL・RTCPeerConnection の語を書くとテストが落ちる（media-no-record。カメラとマイクを録画・録音・外へ送らない）
+  - note: 通話を足すときは入室前チェックの画面と部品に絞って検査を直す
+  - rule: media-no-record
+  - test: apps/admin-web/tests/designShapeLint.test.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/designShapeLint.test.ts#L47-L54
+- admin-web のロール別の部品の間で、入力・表示の小さな関数は相手のロールのディレクトリから import している（headquarters → coach/lessonMenuInput・coach/bookingLessonMenu・coach/LessonStats、coach → headquarters/bookingPeriod）
+  - checked: components/headquarters で @/(api/coach|components/coach)、components/coach で @/(api/headquarters|components/headquarters) を Grep
+  - observed: 共通の置き場（components 直下や ui）に移さず、最初に作ったロールのディレクトリに置いたまま共有している。API（api/coach と api/headquarters）はまたいでいない
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/headquarters/BookingList.tsx#L11-L11, guccyon/rally@154445e:apps/admin-web/src/components/coach/PublishSlotForm.tsx#L11-L11, guccyon/rally@154445e:apps/admin-web/src/components/headquarters/CoachOverview.tsx#L10-L10
+- admin-web の画面のたどった流れ: AnnouncementsHome（token → headquartersApi）→ Announcements（api.withdrawAnnouncement を呼び、Result を ResultMessage で出し、行を応答で置き換える）→ AnnouncementWithdrawAction（行の中で確かめて onWithdraw を呼ぶだけ）→ api/headquarters.ts → call() → /api（rewrites でバックエンドへ）
+  - rule: 送る処理と結果の表示は親が持ち、操作の部品は確かめの UI と props のコールバックだけを持つ。確かめはブラウザの confirm を使わず行の中で出す
+  - places: apps/admin-web/src/components/headquarters/AnnouncementsHome.tsx, apps/admin-web/src/components/headquarters/Announcements.tsx, apps/admin-web/src/components/headquarters/AnnouncementWithdrawAction.tsx, apps/admin-web/src/components/ui/ResultMessage.tsx
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/headquarters/AnnouncementWithdrawAction.tsx#L13-L27, guccyon/rally@154445e:apps/admin-web/src/components/headquarters/Announcements.tsx#L295-L295
+- admin-web はサーバーの応答の Date ヘッダーと送受信の時刻の中間から端末の時計のずれ（clockOffsetMs）を出し、Date が無い・読めないときは端末の時計のまま使う
+  - test: apps/admin-web/tests/serverClock.test.ts
+  - function: src/api/serverClock の clockOffsetMs
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/serverClock.test.ts#L5-L21
+- application のユースケースは「誰が呼べるか（役割）」を確かめない。入力の account_id / student_id は認証済みとして受け、役割の確認は interface、当事者かどうか等の不変条件は domain が確かめる
+  - examples: scheduling/cancel_booking.rs:17, messaging/send_message.rs:15, profile/list_coaches.rs:42, review/mark_low_rated_review_handled.rs:9
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/cancel_booking.rs#L17-L22, guccyon/rally@b3a9062:apps/backend/crates/application/src/messaging/send_message.rs#L15-L16
 - backend の cargo test は層の依存方向の検査（crates/architecture/tests/dependency_direction.rs、ADR 0003）を含み、CI のテストのステップ名もそれを明記している
   - adr: docs/adr/0003-backend-layers.md
   - rule: 層の依存方向の違反は cargo test で落ちる
@@ -69,10 +93,15 @@
   - rule: 1 ファイル 1 公開型。mod は private、mod.rs の pub use で公開。mod.rs 冒頭の //! にコンテキストの説明と『判定は X の 1 か所』の索引を書く
   - example: apps/backend/crates/domain/src/scheduling/mod.rs
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/scheduling/mod.rs#L1-L93, guccyon/rally@e989ed1:apps/backend/crates/domain/src/lib.rs#L6-L22
-- fixtures の ID は固定の UUID（コーチ 2222…2222/2223、生徒 1111…1111/1112）と id(prefix, n) で作る。表示名は山田 花子・佐藤 一郎・鈴木 コーチ・高橋 コーチで、screens.ts の待つ文言がこれに依存する
-  - file: apps/admin-web/screenshots/fixtures.ts
-  - lines: 8-22, 112-113, 430-431
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/screenshots/fixtures.ts#L8-L22, guccyon/rally@e989ed1:apps/admin-web/screenshots/fixtures.ts#L112-L113
+- fixtures の応答の型は契約から生成した Schemas だけを使い satisfies で縛る。契約が変わると typecheck で fixture の古さに気づく
+  - rule: body: {...} satisfies Schemas["<契約の型名>"]
+  - source: @/api/client の Schemas
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/fixtures.ts#L1-L4, guccyon/rally@154445e:apps/admin-web/screenshots/fixtures.ts#L548-L600
+- governance.yaml の lint は決定論の検査に移すデザインの基準の一覧（token-only-color・button-shape・date-field-only・select-only・media-no-record など）で、最初は警告、must の基準だけを違反を直し終えてからマージを止める検査にする
+  - key: lint / lint_rollout
+  - file: specs/design/governance.yaml
+  - must_blocking: media-no-record は最初からマージを止める
+  - 出どころ: guccyon/rally@154445e:specs/design/governance.yaml#L28-L83
 - infra のファイル名は実装の種類を接頭辞にする: Postgres は pg_<集約>_repository.rs（型 Pg<集約>Repository）、モックは mock_<対象>.rs（Mock<対象>）、DB/契約の文字列の対応表は <コンテキスト>_values.rs（pub mod）、1 ファイル 1 公開型で lib.rs が pub use する
   - patterns: src/pg_*_repository.rs → Pg*Repository, src/mock_*.rs → Mock*, src/<context>_values.rs (pub mod, 関数だけ), src/pg_support.rs (pub(crate) 共有ヘルパー), lib.rs: mod は非公開、型は pub use で再公開
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/lib.rs#L5-L84
@@ -86,6 +115,17 @@
 - sendback-check の判定の線: 後続を起こすのは、直っていない採用欠陥（verdict adopt・defect 非 null・shadow でない）か未適用の replace があるときだけ。defect: null の adopt（仮決めの承認）は何件でも起こさない。マージ済みかは見ない
   - file: tools/sendback-check/check.mjs
   - 出どころ: guccyon/rally@e989ed1:tools/sendback-check/README.md#L20-L27
+- student-app の API の失敗は StudentFlowNotifier.run を通して busy と errorMessage にする（チャット・評価・契約の Notifier も同じ run を通す）
+  - rule: 画面から API を呼ぶ操作は Notifier のメソッドにし、run(action, messageOf:) で包む。文言を変える操作だけ messageOf を差し替える（例: profileErrorMessageOf）
+  - places: apps/student-app/lib/state/student_flow.dart
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/state/student_flow.dart#L1410-L1427
+- student-app の画面のたどった流れ: screens/*_screen.dart → state の Notifier（StudentFlowNotifier など）→ run() → StudentApi（本番は HttpStudentApi、テストは FakeStudentApi）→ 失敗は StudentApiException → errorMessageOf で errorMessage に入り、画面はそれを出す
+  - places: apps/student-app/lib/screens, apps/student-app/lib/state/student_flow.dart, apps/student-app/lib/api/student_api.dart, apps/student-app/lib/api/http_student_api.dart, apps/student-app/lib/api/error_message.dart
+  - 出どころ: guccyon/rally@154445e:apps/student-app/lib/state/student_flow.dart#L1410-L1427, guccyon/rally@154445e:apps/student-app/lib/api/student_api.dart#L3-L6
+- student-app の画面のテストは test/support/fake_student_api.dart の FakeStudentApi と pumpScreen で画面を立て、api.calls に呼ばれた operationId の順を確かめる
+  - rule: 画面のテストは test/screens/<画面>_screen_test.dart。StudentApi をフェイクに差し替え、HTTP は使わない
+  - places: apps/student-app/test/screens, apps/student-app/test/support
+  - 出どころ: guccyon/rally@154445e:apps/student-app/test/screens/register_screen_test.dart#L1-L40
 - student-app の確かめは flutter analyze（警告 0）と flutter test まで。iOS のビルドは Mac ランナー、Android は P0〜P1 の対象外
   - rule: 手元とワーカーは flutter analyze（警告 0・flutter_lints）と flutter test まで。CI の student-app.yml は apps/student-app か specs/contracts/api/student-app に変更がある PR だけ検査し、ほかは成功で終える
   - 出どころ: guccyon/rally@e989ed1:apps/student-app/README.md#L3-L13, guccyon/rally@e989ed1:.github/workflows/student-app.yml#L27-L51
@@ -128,19 +168,13 @@
   - accessor: テスト用にポートの参照を返す fn menus(&self) を持つことがある
   - time_source: crate::clock::Clock（テストは in_memory::FixedClock）
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/catalog/unpublish_lesson_menu.rs#L16-L48
-- ロールの API は headquartersApi(client)/coachApi(client) が契約の operationId と 1 対 1 のメソッドを返し、各呼び出しを call() で Result<T>（ok/data か ok:false/message/code）に包む。例外は投げず、接続失敗は「サーバーに接続できません。」
-  - rule: 新しい API は operationId 名でロールの API に足し、call() で包む
-  - files: src/api/headquarters.ts, src/api/coach.ts, src/api/call.ts
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/headquarters.ts#L4-L16, guccyon/rally@e989ed1:apps/admin-web/src/api/call.ts#L14-L31
-- 一覧の読み込みは State の判別共用体（loading/loaded/failed）で持ち、期間などを続けて変えたときは latestRequest の番号で遅れて返った古い応答を捨てる
-  - example: src/components/headquarters/BookingList.tsx
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/BookingList.tsx#L25-L122
-- 両アプリの API の操作は契約の operationId と 1 対 1 で名前をそろえ、doc コメントに operationId とメソッド・パスを書く
-  - rule: 新しい操作は admin-web は coachApi/headquartersApi に call で包んだ client 呼び出しを、student-app は StudentApi に抽象メソッドと HttpStudentApi の実装を足す。画面のテストは StudentApi をモックに差し替える
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/api/coach.ts#L4-L10, guccyon/rally@e989ed1:apps/student-app/lib/api/student_api.dart#L3-L20
-- 保存先のポート（SlotRepository::add_to_calendar / update、BookingRepository::reserve）は判定をクロージャで受け取り、不変条件の判定は domain だけが行い、保存先は同じコーチ・同じスロットへの読み取りから保存までを直列にする
-  - rule: 判定は domain のクロージャ、直列化は保存先
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/repository.rs#L15-L45
+- ユースケースは保存が成功したあとにだけ境界間イベント（DomainEventPublisher）と行動イベント（AnalyticsSink）を 1 回ずつ出し、拒否・保存の失敗では出さない
+  - examples: scheduling/cancel_booking.rs, scheduling/confirm_booking.rs, messaging/send_message.rs, review/submit_lesson_review.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/cancel_booking.rs#L98-L125, guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/confirm_booking.rs#L33-L43
+- ログインの状態は localStorage の rally.admin-web.session に {role, token} で持ち、トークンの中身は解釈しない。読むのは session.ts の readSession/useSession、画面のロールの出し分けは RoleGate で行う
+  - roles: coach, headquarters
+  - storage_key: rally.admin-web.session
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/session/session.ts#L15-L62, guccyon/rally@154445e:apps/admin-web/src/components/RoleGate.tsx#L23-L78
 - 合成シードは SQL を直接書かず、application のユースケースを Postgres の保存先で組み立てて書く（不変条件と行動イベントの発火を迂回しない）。例外は動画の送付の門で、FixedVideoReviewGate で常に受け付ける（門ができる前の振る舞いを合成した計画を変えずに書くため）
   - rule: seed はユースケース経由で書く
   - exception: EntitlementVideoReviewGate の代わりに FixedVideoReviewGate
@@ -153,24 +187,35 @@
   - type: Unavailable
   - where: apps/backend/crates/application/src/unavailable.rs
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/unavailable.rs#L1-L30
-- 契約の enum の値→画面の日本語は components/labels.ts の Record<Schemas[...], string> にまとめ、画面ごとに書かない（呼び名は glossary・student-app とそろえる）
-  - file: src/components/labels.ts
-  - examples: SPORT_LABELS, BOOKING_STATUS_LABELS, COACH_ACCEPTANCE_STATUS_LABELS, CONTRACT_TYPE_LABELS, STAMPS
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/labels.ts#L1-L99
+- 契約の date-time の表示と日付への変換は components/labels.ts の関数（日本時間 Asia/Tokyo 固定）を通す
+  - rule: formatDateTime / formatShortDateTime / formatTime / formatDate / toJstDate / formatDay を使い、端末のタイムゾーンで表示しない
+  - where: apps/admin-web/src/components/labels.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/labels.ts#L101-L179
+- 契約の enum の値 → 画面の日本語の変換は、admin-web は src/components/labels.ts、student-app は lib/ui/labels.dart の 1 か所に置く（ErrorCode の文言だけは api 層の errorMessage）
+  - places: apps/admin-web/src/components/labels.ts, apps/student-app/lib/ui/labels.dart, apps/student-app/test/ui/labels_test.dart
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/labels.ts#L1-L3, guccyon/rally@154445e:apps/student-app/lib/ui/labels.dart#L1-L3
+- 契約の型の形（Message の kind・sender_role・StampId など）は expectTypeOf のテストで固定しているが、これは vitest の実行ではなく npm run typecheck（tsc）でだけ効く
+  - test: apps/admin-web/tests/messageSchema.test.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/messageSchema.test.ts#L1-L35
 - 層をまたぐ流れの例: admin-web の unpublishLessonMenu → interface/lesson_menu_publications.rs（ID を lesson_menu_id_uuid::parse、UUID でなければ 404、理由を domain の値に）→ application の UnpublishLessonMenu::execute → LessonMenuRepository::change_publication（domain の unpublish_by_headquarters を渡す）→ infra の pg_lesson_menu_repository（FOR UPDATE のトランザクション）。誰が呼べるか（本部だけ）は interface が確かめる
   - path: apps/backend/crates/interface/src/lesson_menu_publications.rs, apps/backend/crates/application/src/catalog/unpublish_lesson_menu.rs, apps/backend/crates/application/src/catalog/repository.rs, apps/backend/crates/infra/src/pg_lesson_menu_repository.rs
   - authorization: interface
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/interface/src/lesson_menu_publications.rs#L55-L114, guccyon/rally@a73092b:apps/backend/crates/application/src/catalog/unpublish_lesson_menu.rs#L9-L43
-- 文言の決まり（content.yaml）: ボタンは動詞で終える、誤りは何が起きたかとどうすればよいかの 2 文、サーバーの文言は書き換えずに notice で出す、日時は「10/28（水）12:00〜12:30」、名前が無いときは「（名前を表示できません）」、値が無い項目は「—」
-  - file: specs/design/content.yaml
-  - 出どころ: guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L770-L772, guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L331-L336
+- 撮影は開発サーバーでなく next build 後の next start を撮る（開発用の印が写るため）。SCREENSHOT_BASE_URL を渡すとサーバーを立てずその先を撮る
+  - env: SCREENSHOT_PORT（既定 3100）, SCREENSHOT_BASE_URL, SCREENSHOT_DIR（既定 screenshots/out）, PLAYWRIGHT_CHROMIUM_PATH
+  - retries: 1
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/playwright.config.ts#L3-L36
 - 日時は契約で RFC 3339 の文字列で、contract.rs の date_time_to_contract / date_time_from_contract を通す。年月は year_month_to_contract（YYYY-MM）、日付は date_from_contract
   - file: apps/backend/crates/interface/src/contract.rs
   - functions: date_time_to_contract, date_time_from_contract, date_from_contract, year_month_to_contract
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/contract.rs#L334-L380
-- 書体は同梱の Noto Sans CJK JP と、日時と回数の数字だけ同梱の Barlow Condensed。Web フォント・外部の画像や CDN を読まない（lint font-family で検査）
-  - files: specs/design/principles.yaml, specs/design/governance.yaml
-  - 出どころ: guccyon/rally@e989ed1:specs/design/principles.yaml#L60-L60, guccyon/rally@e989ed1:specs/design/governance.yaml#L38-L40
+- 時刻は Clock ポート（crate::clock::Clock）からだけ読み、ユースケースで SystemTime::now を直接呼ばない（定期処理のリマインドも Clock。触れる環境の CLOCK_OFFSET_SECONDS で時刻をずらせる）
+  - examples: notification/send_lesson_reminders.rs:10, scheduling/cancel_booking.rs:72, notification/push_notification_subscriber.rs:83
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/send_lesson_reminders.rs#L10-L12, guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/cancel_booking.rs#L68-L72
+- 本部の画面（src/components/headquarters/*.tsx）には手書きの <button> もピル型の角丸も置かず、ボタンは Button 部品を使う（headquartersButtonShape.test.ts が直下の .tsx を検査）
+  - rule: button-shape（#1001）
+  - test: apps/admin-web/tests/headquartersButtonShape.test.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/headquartersButtonShape.test.ts#L1-L23
 - 生徒アプリで API を呼ぶのは state の Notifier だけ（段の操作は StudentFlowNotifier、チャットは ChatNotifier、評価は LessonReviewNotifier、契約・受講権は SubscriptionNotifier）。画面は state を表示してメソッドを呼ぶ
   - file: apps/student-app/lib/state/student_flow.dart
   - rule: 段の移動と busy・失敗の文言は moveTo と run を使う
@@ -179,19 +224,14 @@
   - file: apps/student-app/lib/api/http_student_api.dart
   - rule: パスの id は Uri.encodeComponent。null の query は ?key で落とす
   - 出どころ: guccyon/rally@0a83752:apps/student-app/lib/api/http_student_api.dart#L288-L364
-- 画面の色・余白・角丸・影・書体はデザインのトークンの段だけを使う（lint の token-only-color・token-only-spacing・token-only-radius・no-shadow・font-family。対象は student-app の lib/ と admin-web の src/）
-  - radius: 6, 12, 999
-  - source: specs/design/governance.yaml の lint
-  - spacing: 4, 8, 16, 24, 40
-  - 出どころ: guccyon/rally@e989ed1:specs/design/governance.yaml#L28-L44
-- 端末とサーバーの時計のずれは clockOffsetMs（src/api/serverClock）で応答の Date ヘッダーと往復の中間時刻から出し、Date が無い・読めないときは端末の時計のまま
-  - file: apps/admin-web/src/api/serverClock.ts
-  - function: clockOffsetMs
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/tests/serverClock.test.ts#L1-L22
-- 端末とサーバーの時計のずれは、応答の Date ヘッダーの時刻から、送った時刻と受け取った時刻の中間を引いて求める。Date が無い・読めないときは null（合わせ直さない）
-  - class: ServerClock.adjustedTo
-  - function: clockOffsetOf
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/test/api/server_clock_test.dart#L8-L47
+- 画面の文言は content.yaml に従う: 数字と和文の間に半角スペース、日付は「10/28（水）」・時刻は 24 時間、ボタンは動詞で終える（OK・はい/いいえは不可）、誤りは何が起きたかと次の操作の 2 文、admin-web では感嘆符を使わない、画面の語は glossary の ja（glossary_mapping）
+  - file: specs/design/content.yaml
+  - keys: notation, actions.verbs, errors, address, glossary_mapping
+  - 出どころ: guccyon/rally@154445e:specs/design/content.yaml#L6-L113
+- 画面は失敗の種類で振る舞いを変えるとき、Result の message（文言）ではなく code（契約の ErrorCode）で見分ける
+  - rule: 失敗の出し分けは Result.code で。接続できない・未知のコードのときは code がない
+  - where: apps/admin-web/src/api/call.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/call.ts#L5-L12
 - 許される層の依存: domain→なし、application→domain、infra/interface→domain・application、server→全層、seed→domain・application・infra、architecture→なし
   - rule: 層の依存方向の表
   - source: apps/backend/crates/architecture/tests/dependency_direction.rs LAYERS
@@ -205,6 +245,10 @@
   - sections: 文脈, 決定, 結果, 選ばなかった案
   - status_values: 提案, 提案（工場）, 承認, 見送り
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0016-require-access-token-signing-key.md#L1-L22, guccyon/rally@0005c3a:docs/adr/0009-subdomain-types.md#L1-L4, guccyon/rally@0005c3a:docs/adr/0008-backoffice-separation.md#L3-L3
+- API の束（coachApi など）のテストは createApiClient(トークン, { baseUrl: "http://localhost/api", fetch }) に vi.fn の fetch を渡し、Request の method・パス・Authorization: Bearer・本文と、Result（{ok, data}／文言にした ErrorCode）を確かめる
+  - example: apps/admin-web/tests/coachApi.test.ts
+  - why_absolute_url: Node の Request は相対 URL を解決しない（ブラウザでは既定の /api）
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/coachApi.test.ts#L6-L60
 - AnalyticsEvent は events.yaml の name に、DomainEvent は AsyncAPI のメッセージに 1 対 1 で対応し、属性は required と同じ。共通の任意属性（release_id・app_version）は変種に持たせず配信先が付け、JSON の文字列表現は境界のアダプタが決める
   - where: apps/backend/crates/application/src/analytics.rs, apps/backend/crates/application/src/domain_event.rs
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L185-L190, guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L19-L21
@@ -219,23 +263,21 @@
   - env: ENGINE_DIR（無ければ ../engine）
   - pattern: isLegacyInput / isLegacyRubric で todo
   - 出どころ: guccyon/rally@e989ed1:tools/continue-input-check/README.md#L36-L44, guccyon/rally@e989ed1:tools/judge-input-check/README.md#L30-L38
-- ID の uuid 変換は各モジュールの <entity>_id_uuid.rs（pub mod）に 1 か所ずつ置く（booking_id_uuid・slot_id_uuid・message_id_uuid・announcement_id_uuid・lesson_review_id_uuid など）
-  - convention: <entity>_id_uuid.rs
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/mod.rs#L5-L63, guccyon/rally@e989ed1:apps/backend/crates/application/src/messaging/mod.rs#L9-L10
+- ID と UUID の変換は各モジュールの <名前>_id_uuid.rs（to_uuid / from_uuid / format / parse。parse は crate::uuid_text::parse_hyphenated）に置き、境界のアダプタはそこだけを通す
+  - pattern: <entity>_id_uuid.rs
+  - examples: messaging/message_id_uuid.rs, scheduling/booking_id_uuid.rs, notification/announcement_id_uuid.rs, review/lesson_review_id_uuid.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/messaging/message_id_uuid.rs#L1-L32
 - Postgres を使う server の結合テストは既定では走らない（#[ignore]）。DATABASE_URL を設定して cargo test -p server --test it <mod>:: -- --include-ignored で走らせ、テストごとに #[sqlx::test] が作る DB に向ける
   - command: cargo test -p server --test it startup:: -- --include-ignored
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/tests/it/startup.rs#L6-L8
-- Screen の id はファイル名と前後比較の突き合わせに使うので変えない。命名は login/not-found/design-catalog、coach-<画面>、hq-<画面>-<状態>（-empty・-period・-by-coach・-invalid-* など）
-  - file: apps/admin-web/screenshots/screens.ts
-  - id_prefixes: coach-, hq-
-  - state_suffixes: -empty, -period, -search, -by-coach, -by-student, -by-sport, -lesson-menu, -invalid-coach, -invalid-student, -confirm
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L7-L9, guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L112-L1296
-- admin-web のテストの置き場所と名前
-  - name: <ロール or 領域><画面名>.test.tsx（headquarters*・coach*・design*）、API は <role>Api.test.ts、ソース走査は // @vitest-environment node の .test.ts
-  - place: apps/admin-web/tests/ に平置き（src と鏡にしない）
-  - setup: vitest.setup.ts が各テスト後に cleanup と localStorage.clear（node 環境では飛ばす）。jsdom・globals・@ エイリアス=src
-  - shared_fixtures: notificationFixtures.ts（noNotifications）・lessonStatsFixtures.ts（EMPTY_LESSON_STATS）・localMediaFake.ts（fakeLocalMedia）
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/vitest.config.ts#L1-L15, guccyon/rally@e989ed1:apps/admin-web/vitest.setup.ts#L1-L10
+- RoleGate の width は読む画面が reading（最大 768px）、本部の一覧（data_table が主役）が wide（最大 1280px、表の外の文は 40em まで）で、specs/design/tokens.yaml の spacing.content_width_px に合わせる
+  - wide: max-w-[1280px]
+  - reading: max-w-[768px]
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/RoleGate.tsx#L12-L21
+- application のテストは各ファイル末尾の #[cfg(test)] mod tests に置き、crate::in_memory のインメモリ実装（FixedClock・RecordingPushSender・InMemory*Repository）で組み、障害の経路はテスト内に Broken* / Flaky* / Vanishing* の自前のポート実装を書いて試す
+  - helpers: apps/backend/crates/application/src/in_memory.rs
+  - examples: notification/send_announcement.rs:189 BrokenAnnouncements, notification/push_notification_subscriber.rs:779 FlakyNotifications, messaging/message_thread_subscriber.rs:352 VanishingThreads
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/send_announcement.rs#L126-L149, guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/push_notification_subscriber.rs#L779-L790
 - backend に新しい API を足すときは interface の機能モジュール（<機能>_router をハンドラーと同じモジュールに）と server の src/features/<機能>.rs を足し、interface の lib.rs と server の features.rs の並びに名前の順で足す
   - source: apps/backend/README.md 構成
   - 運用の口: GET /healthz・GET /version は契約に載せない
@@ -251,6 +293,9 @@
   - file: specs/change-scenarios.yaml
   - fields: id, title, description, expected_contexts, rationale, status, decision
   - 出どころ: guccyon/rally@e989ed1:specs/change-scenarios.yaml#L1-L19, guccyon/rally@e989ed1:specs/product-context.md#L8-L8, guccyon/rally@e989ed1:apps/backend/crates/infra/migrations/20261028000003_expand_swimming.sql#L1-L1
+- components.yaml の部品は id・ja・lifecycle・use・not_for・parts・variants・style・states・behavior・a11y・rules（level・statement・why・check）・examples・preview の形で書き、値は tokens.yaml の名前で書く。新しい部品は lifecycle trial から
+  - file: specs/design/components.yaml
+  - 出どころ: guccyon/rally@154445e:specs/design/components.yaml#L1-L48
 - compose で必須のイメージ指定は `${VAR:?理由}`、任意の設定は `${VAR:-既定}` で書き、値（秘密を含む）はファイルに置かず shipper の環境変数で受ける
   - optional: POSTGRES_IMAGE, APP_VERSION, RELEASE_ID, CLOCK_OFFSET_SECONDS, BIND_HOST, WEB_BIND_HOST, BACKEND_PORT, ADMIN_WEB_PORT, STUDENT_WEB_PORT
   - required: BACKEND_IMAGE, ADMIN_WEB_IMAGE, STUDENT_WEB_IMAGE, ACCESS_TOKEN_SIGNING_KEY
@@ -265,11 +310,6 @@
   - optional: code, note, states
   - required: id, ja, definition, context|contexts
   - 出どころ: guccyon/rally@e989ed1:specs/glossary.yaml#L1-L8, guccyon/rally@e989ed1:specs/README.md#L7-L8
-- governance.yaml の requests は、画面のタスクで求められたがまだ正本に足していない部品・書き足しの待ち行列（id・from の Issue・stage（保留・次の版・試用・別のタスク）・note）で、字数の上限で一部だけ書いた残りもここに積む
-  - key: requests
-  - file: specs/design/governance.yaml
-  - stages: 保留, 次の版, 試用, 別のタスク
-  - 出どころ: guccyon/rally@e989ed1:specs/design/governance.yaml#L85-L122
 - infra のファイル名と型の名前: Postgres 実装は pg_<集約>_repository.rs の Pg<集約>Repository、外部連携のモックは mock_<名前>.rs の Mock<名前>、DB・契約の文字列の対応表は <コンテキスト>_values.rs（pub mod）、Pg 実装の共有の変換とロックは pg_support.rs（pub(crate)）。lib.rs で mod と pub use を名前の順に並べる
   - crate: apps/backend/crates/infra
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/lib.rs#L5-L84
@@ -277,9 +317,11 @@
   - file: apps/backend/crates/infra/build.rs
   - static: infra::MIGRATOR
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/build.rs#L1-L4, guccyon/rally@e989ed1:apps/backend/crates/infra/src/lib.rs#L86-L89
-- selectOption で選ぶ欄は選択肢の一覧を読むまで使えないので selectOption の自動待ちに任せる。同じラベルが複数の欄にある画面は getByRole('region', {name, exact}) で範囲を絞って探す
-  - file: apps/admin-web/screenshots/screens.ts
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L285-L286, guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L1051-L1056
+- screens.ts の画面の id は <ロール接頭辞>-<画面>[-<状態>]（coach-・hq-・接頭辞なしは未ログイン/共通）、title は「コーチ: …」「本部: …（状態）」。ログインは role を書くと localStorage の rally.admin-web.session に模擬トークンを入れる
+  - token: mock.<role>.screenshot
+  - prefixes: {'hq': '本部（role: headquarters）', 'coach': 'コーチ'}
+  - session_key: rally.admin-web.session
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/screens.ts#L112-L120, guccyon/rally@154445e:apps/admin-web/screenshots/capture.screens.ts#L14-L29
 - serve.mjs のキャッシュは .html と flutter_bootstrap.js が no-cache、それ以外は max-age=3600
   - file: apps/student-app/deploy/serve.mjs
   - rule: 版を替えたら index.html と起動スクリプトはすぐ効かせる
@@ -287,10 +329,9 @@
 - server の起動の設定は環境変数で渡す: BIND_ADDR（既定 127.0.0.1:8080）・ANALYTICS_SINK（既定 memory）・VIDEO_CALL_PROVIDER（既定 twilio）・ACCESS_TOKEN_SIGNING_KEY・ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK・DATABASE_URL（無ければインメモリ）・APP_VERSION（GET /version）・CLOCK_OFFSET_SECONDS（staging で工場の shipper だけが渡す。本番は渡さない）
   - vars: BIND_ADDR, ANALYTICS_SINK, VIDEO_CALL_PROVIDER, ACCESS_TOKEN_SIGNING_KEY, ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK, DATABASE_URL, APP_VERSION, CLOCK_OFFSET_SECONDS
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/src/main.rs#L1-L21
-- specs/ux/issue-<番号>.yaml は 1 チケットの画面設計の成果物で、prd・notes・states・changes（before/after/screen）・screens（id・route・elements・behaviors・transitions・contract_needs）・judgments・rationale（rejected・requirement_map）・user_flow・open_questions・design_system_gaps/constraints・variant（frames）・brand_impact の欄を持つ。画面の id は studentHome など（capture の画面の id と同じ系）
-  - path: specs/ux/issue-<n>.yaml
-  - files: issue-381, issue-455, issue-992, issue-1030, issue-1040, issue-1405, issue-1436
-  - 出どころ: guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L1-L120, guccyon/rally@e989ed1:specs/ux/issue-1436.yaml#L616-L817
+- specs/stories は 1 本 1 ファイル <id>.yaml（type: UserStory）で、actor・reader・steps[].by は actors.yaml の id、touches は context-map・glossary・<app>.<operationId>・analytics の name だけ。README の表に 1 行足す
+  - dir: specs/stories
+  - 出どころ: guccyon/rally@154445e:specs/stories/README.md#L5-L25
 - sqlx のタプルの FromRow は 16 列までなので、列の多い行は小さなタプルを束ねた構造体（BookingRow など）に FromRow を手で実装し、列の位置で読む。共有する SELECT の列は macro_rules!（slot_columns!・select_bookings!）の文字列リテラルにして concat! で組み立てる
   - files: pg_booking_repository.rs, pg_slot_repository.rs, pg_live_lesson_session_repository.rs
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/pg_booking_repository.rs#L72-L114, guccyon/rally@e989ed1:apps/backend/crates/infra/src/pg_slot_repository.rs#L60-L85
@@ -310,29 +351,44 @@
 - インメモリの保存先は Arc<Mutex<..>> で持ち、複製（Clone）は同じ中身を共有する。ID は UUID v4 を *_id_uuid::from_uuid で型付き ID にする。テスト準備用の with_* コンストラクタは domain の検査（重なりなど）を通さない
   - where: apps/backend/crates/application/src/in_memory.rs
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/in_memory.rs#L274-L307
+- カメラ・マイクを使う画面（入室前チェック）は fakeMedia で getUserMedia・enumerateDevices を作り物に差し替え、止まった絵と無音で毎回同じ映りにする。開始時刻をまたぐ画面は page.clock.setFixedTime で時刻を進める
+  - errors: NotAllowedError（許可を断った）, NotFoundError（機器がない）
+  - helpers: fakeMedia({camera, mic, many}), openPrejoinCheck, waitForCamera, reachStartTime
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/screens.ts#L40-L110
 - コンテキストの mod.rs は子モジュールを非公開の mod にして pub use で型を再公開し、先頭の //! にコンテキストの役割と『判定は X の 1 か所』という置き場所を書く
   - example: apps/backend/crates/domain/src/scheduling/mod.rs
   - pattern: mod x; pub use x::X; と //! のコンテキスト説明
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/scheduling/mod.rs#L1-L93
-- テストの名前は日本語で、ふるまいを 1 文で書き、直した不具合のチケット番号を（#1606）のように末尾に添える
-  - examples: student_flow_test.dart:175, slot_search_screen_test.dart:177, logout_test.dart:112
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/test/student_flow_test.dart#L175-L175, guccyon/rally@e989ed1:apps/student-app/test/screens/slot_search_screen_test.dart#L177-L177
+- テストのファイルは tests/ 直下に平たく置き、名前はロールや領域の接頭辞（coach*・headquarters*・design*）＋画面・機能名＋ .test.ts(x)。共通の作り物は *Fixtures.ts / *Fake.ts
+  - place: apps/admin-web/tests/
+  - naming: coachXxx.test.tsx / headquartersXxx.test.tsx / designXxx.test.tsx / xxxFixtures.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/headquartersBookings.test.tsx#L1-L20, guccyon/rally@154445e:apps/admin-web/tests/notificationFixtures.ts#L1-L11
 - テストの時刻は FixedClock / ManualClock に固定値（NOW = 2026-10-26T00:00:00Z の UNIX 秒）を入れ、ID は AccountId::from_u128 / SlotId::from_u128 の小さな数で作る
   - ID: from_u128(1) 生徒, from_u128(9) コーチ, from_u128(900) 本部 など
   - NOW: Duration::from_secs(1_792_972_800)
   - 時計: application::in_memory::FixedClock（固定）・ManualClock（set で進める）
   - 記録: RecordingAnalyticsSink・RecordingDomainEventPublisher で行動イベントと境界間イベントを確かめる
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/bookings.rs#L66-L128, guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/student_login.rs#L28-L34
+- テストの配置は lib と同じ構成（test/api・screens・state・session・device・router・ui）で、ファイル名は <lib のファイル名>_test.dart。一周の画面遷移は test/student_flow_test.dart。テスト名は日本語の文で、直した不具合の Issue 番号を（#1513）のように末尾に添える
+  - names: 日本語の文 + (#Issue番号)
+  - layout: test/<lib と同じディレクトリ>/<name>_test.dart
+  - 出どころ: guccyon/rally@154445e:apps/student-app/test/student_flow_test.dart#L175-L175, guccyon/rally@154445e:apps/student-app/test/screens/slot_search_screen_test.dart#L47-L47
 - パスの ID が UUID でないとき、契約にその操作の 422 が無ければ 404 `not_found`（無い対象と同じ）にし、本文の ID なら 422 `validation_failed` にする
   - where: 各ハンドラーの `*_id_uuid::parse(...).map_err(...)`
   - example: bookings.rs の confirm_booking / cancel_booking
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/bookings.rs#L109-L116, guccyon/rally@e989ed1:apps/backend/crates/interface/src/bookings.rs#L145-L146
-- ユースケースは成功して保存した後に限り行動イベント（booking.created など）を 1 回 emit し、拒否・保存の失敗では出さない。境界間イベントも同じ
-  - convention: 保存の後でイベントを出す
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/create_booking.rs#L60-L62, guccyon/rally@e989ed1:apps/backend/crates/application/src/scheduling/confirm_booking.rs#L37-L39
 - ワーカーは .github/workflows/ を変えられないので、CI の定義は tools/<道具>/ci/*.yml にひな形として置き、建設者（特権）が .github/workflows/ にそのまま写す。ci.test.mjs がひな形と写しのずれを見張る
   - applies: tools/pr-body-check/ci, tools/sendback-check/ci
   - 出どころ: guccyon/rally@e989ed1:tools/sendback-check/README.md#L112-L116, guccyon/rally@e989ed1:CLAUDE.md#L33-L33
+- 一覧のユースケースが他コンテキストに問い合わせる Lookup は ID の集合をまとめて渡す複数形（find_coach_acceptances(&ids)・find_coach_display_names(&ids)・CoachUnansweredMessageThreadCountsLookup）で、1 件の照会用の単数形のポート（CoachUnansweredMessageThreadCountLookup）と別ファイルに並ぶ
+  - batch_examples: profile/coach_unanswered_message_thread_counts_lookup.rs, profile/list_coaches.rs:104, review/list_low_rated_reviews.rs:162
+  - single_examples: profile/coach_unanswered_message_thread_count_lookup.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/list_coaches.rs#L100-L106, guccyon/rally@b3a9062:apps/backend/crates/application/src/review/list_low_rated_reviews.rs#L160-L168
+- 他コンテキストのデータを読むときは、読む側のモジュールが <Thing>Lookup のポート（1 ファイル 1 トレイト）を定義し、持ち主のモジュールが <持ち主の名前><Thing>Lookup（例: SchedulingCoachRecentCancelledBookingCountLookup）として自分のディレクトリに実装し、server が組み立てる
+  - wiring: apps/backend/crates/server/src/features/coach_overviews.rs
+  - impl_example: scheduling/scheduling_coach_recent_cancelled_booking_count_lookup.rs
+  - port_example: profile/coach_recent_cancelled_booking_count_lookup.rs
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/profile/coach_recent_cancelled_booking_count_lookup.rs#L7-L17, guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/scheduling_coach_recent_cancelled_booking_count_lookup.rs#L1-L38
 - 偽のトークン検証器 FakeTokens は support に共通化せず、49 のテストファイルがそれぞれ自前で定義する（多くは `<役割>:<ID の数値>` の形を通す）
   - 形: student:1 / coach:9 / headquarters:900 → Role と AccountId::from_u128
   - 場所: apps/backend/crates/interface/tests/it/*.rs
@@ -370,28 +426,41 @@
   - rule: 1 イベント 1 チャネル、address はチャネル名と同じ、x-publisher/x-subscribers は context id の配列、ペイロードは event_id・occurred_at・関係する id・購読側の判断に要る事実だけ、メッセージ基盤は選定しない
   - event_id: 購読側の重複排除に使う
   - 出どころ: guccyon/rally@e989ed1:specs/contracts/events/README.md#L12-L16, guccyon/rally@e989ed1:specs/contracts/events/asyncapi.yaml#L135-L141
-- 画面のテストは pumpScreen で全 Provider を模擬に差し替え、今の時刻は Fixtures.now（2026-10-26T03:00Z）に固定する。時刻を進めるなら clock、端末とサーバーの時計のずれを試すなら serverClock と FakeStudentApi.clockOffset を渡す
+- 契約の enum の値 → 画面の日本語は components/labels.ts に Record<Schemas[...], string> の *_LABELS として 1 か所に置く
+  - where: apps/admin-web/src/components/labels.ts
+  - convention: SPORT_LABELS・BOOKING_STATUS_LABELS などを labels.ts に置き、型を契約の enum にして値の漏れを型で止める
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/labels.ts#L1-L77
+- 契約の新しい版の値（未知の ErrorCode・未知の StampId）が来ても落ちないよう、Object.hasOwn で既知かを確かめてから引き、知らなければ汎用の文言・undefined にする
+  - examples: errorCode(), knownStamp()
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/errorMessage.ts#L35-L44, guccyon/rally@154445e:apps/admin-web/src/components/labels.ts#L94-L99
+- 撮影の時刻は NOW（2026-10-26 12:00 JST）に固定し、fixtures の時刻は at(hours) で NOW からの相対で作る。ブラウザは ja-JP・Asia/Tokyo・1280x800・ライト
+  - now: 2026-10-26T03:00:00Z
+  - helper: at(hours)
+  - locale: ja-JP
+  - timezone: Asia/Tokyo
+  - viewport: 1280x800
+  - id_helper: id(prefix, n) で UUID 形の固定 ID
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/fixtures.ts#L3-L22, guccyon/rally@154445e:apps/admin-web/screenshots/playwright.config.ts#L16-L23, guccyon/rally@154445e:apps/admin-web/screenshots/capture.screens.ts#L24-L24
+- 時刻に依るテストは vi.useFakeTimers({ toFake: ["Date"] }) で Date だけを止め（waitFor などのタイマーは本物のまま）、今を日本時間で決めて UTC の ISO 文字列で書く
+  - examples: headquartersBookings.test.tsx, headquartersBookingDetail.test.tsx, headquartersLiveSessionRecords.test.tsx, headquartersAnnouncements.test.tsx, coachApi.test.ts
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/headquartersBookings.test.tsx#L23-L36
+- 画面のテストは API の関数を props で差し込み（getAccount・HeadquartersApi の関数を vi.fn で）、next/navigation の useRouter を vi.mock で置き換え、saveSession でセッションを作ってから RoleGate ごと描く
+  - examples: apps/admin-web/tests/loginAndRoles.test.tsx, apps/admin-web/tests/headquartersBookings.test.tsx
+  - shared_default: コーチのホームを開くテストは notificationFixtures の noNotifications を既定に使う（見出しの未読数が呼ぶ）
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/loginAndRoles.test.tsx#L11-L44, guccyon/rally@154445e:apps/admin-web/tests/headquartersBookings.test.tsx#L5-L21, guccyon/rally@154445e:apps/admin-web/tests/notificationFixtures.ts#L5-L11
+- 画面のテストは pumpScreen で ProviderScope を組み、各 Notifier の初期状態を名前つき引数で渡し、今の時刻は既定で Fixtures.now（2026-10-26T03:00Z）に固定する。新しい状態の Provider を足したら pumpScreen に上書きを足す
+  - clock: Fixtures.now 固定。進めるなら clock、サーバー時刻のずれは serverClock と FakeStudentApi.clockOffset
   - helper: pumpScreen
-  - options: initial, chat, review, subscription, coachSearch, coachProfile, favoriteCoaches, notifications, lessonCompletions, nextActions, prejoin, media, now, clock, serverClock
-  - default_now: Fixtures.now = 2026-10-26T03:00:00Z
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/test/support/pump.dart#L22-L90, guccyon/rally@e989ed1:apps/student-app/test/support/fake_student_api.dart#L176-L198
-- 画面のページ（app/**/page.tsx）は RoleGate role=... で囲み session.token を <Screen>Home に渡すだけ。URL のクエリを読むページは useSearchParams のため Suspense で包む。本部の一覧は width="wide"
-  - home: src/components/<role>/<Screen>Home.tsx
-  - list: src/components/<role>/<Screen>List.tsx
-  - page: src/app/<role>/<path>/page.tsx
-  - query_constants: BOOKINGS_*_QUERY のように Home/paths ファイルから export
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/app/headquarters/bookings/page.tsx#L16-L49, guccyon/rally@e989ed1:apps/admin-web/src/components/RoleGate.tsx#L12-L35
-- 画面固有の応答の差し替えは Screen.prepare で page.route を足す（後から足した route が mockApi より先に効き、route.fallback で既定に戻す）。カメラ・マイクは fakeMedia で getUserMedia・enumerateDevices を作り物に差し替える
-  - file: apps/admin-web/screenshots/screens.ts
-  - examples: coach-live-in-call, coach-prejoin-check*
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L48-L92, guccyon/rally@e989ed1:apps/admin-web/screenshots/screens.ts#L224-L244
+  - 出どころ: guccyon/rally@154445e:apps/student-app/test/support/pump.dart#L22-L90, guccyon/rally@154445e:apps/student-app/test/support/fake_student_api.dart#L176-L178, guccyon/rally@154445e:apps/student-app/test/support/fake_student_api.dart#L708-L708
+- 画面の引数（絞り込み・詳細の ID）は動的ルートではなく URL のクエリ（?coach_id= ?booking_id= ?from=&to=）で受け、名前は *_QUERY 定数と *Path() 関数で共有する。useSearchParams を使う page は Suspense で囲む
+  - example: headquarters/bookings/detail?booking_id=…、bookingsPath({coachId, studentId, lessonMenuId})
+  - why_suspense: useSearchParams がビルド時の静的な描画で中断するため（page のコメント）
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/app/headquarters/bookings/detail/page.tsx#L16-L43, guccyon/rally@154445e:apps/admin-web/src/components/headquarters/BookingListHome.tsx#L13-L46
+- 画面は app/<role>/<画面>/page.tsx が RoleGate でロールを確かめ、components/<role>/*Home.tsx に token を渡し、Home が useMemo で coachApi/headquartersApi を作って子の部品に api を渡す
+  - layers: app/<role>/**/page.tsx（"use client"、RoleGate、URL の値の読み取り）, components/<role>/*Home.tsx（api を作る）, components/<role>/*.tsx（api を props で受け取る。テストで差し替えやすい）
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/app/headquarters/bookings/page.tsx#L16-L49, guccyon/rally@154445e:apps/admin-web/src/components/headquarters/BookingListHome.tsx#L56-L107
 - 行動イベントの名前と各項目の形
   - name: <対象>.<出来事>
   - fields: name・ja・context（複数なら contexts）・actor（student|coach|system）・required（occurred_at と student_id/coach_id のどちらかを必ず含む）・kpi（kpi.yaml の ja か null）
   - common_optional: release_id・app_version（分かるときだけ付け、required に入れない）
   - 出どころ: guccyon/rally@e989ed1:specs/analytics/events.yaml#L1-L19
-- 読み込み中の表示を試すときは FakeStudentApi の *Gate（Completer）を入れて応答を止め、失敗は failures に operationId と StudentApiException を入れる。呼ばれた操作は calls、送った本文は requests に残る
-  - gates: notificationsGate, myBookingsGate, lessonCompletionsGate, coachReviewsGate, slotsGate, coachListingsGate, favoriteCoachesGate, nextActionsGate, entitlementGate, profileSaveGate
-  - record: calls, requests
-  - failure: failures[operationId]
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/test/support/fake_student_api.dart#L6-L198

@@ -18,6 +18,16 @@
   - relations: sessions FK、identity.accounts FK、booking_id は外部キーなし
   - constraints: PK(session_id,booking_id), UNIQUE(booking_id), UNIQUE(session_id,student_id), UNIQUE(session_id,position)
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/migrations/20261028000007_expand_live_lesson_session_bookings.sql#L9-L25
+- notification.notifications はお知らせの表で、同じプッシュ通知は 1 行（notifications_one_per_push）、既読は作った時刻以後（notifications_read_after_created）
+  - name: notification.notifications
+  - owner: application::notification（NotificationRepository / infra::PgNotificationRepository）
+  - key_columns: recipient, push の中身（種類と対象）, created_at, read_at
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/README.md#L486-L492, guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/notification_repository.rs#L10-L25
+- review.lesson_reviews はレッスンの評価の表で、完了したレッスン 1 件につき 1 行（lesson_reviews_lesson_id_key）。返信と本部の対応済みの印も持つ
+  - name: review.lesson_reviews
+  - owner: application::review（LessonReviewRepository / infra::PgLessonReviewRepository）
+  - key_columns: lesson_id（一意）, coach_id, student_id, 点・一言, 返信, 対応済みの印
+  - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/review/repository.rs#L12-L50
 - scheduling.bookings は予約の表で、PgBookingRepository が持ち主（スロットの状態の更新も同じトランザクションで行う）
   - name: scheduling.bookings
   - owner: PgBookingRepository
