@@ -101,7 +101,9 @@ mod tests {
     };
 
     use super::*;
-    use crate::in_memory::InMemoryMessageThreadRepository;
+    use crate::{
+        in_memory::InMemoryMessageThreadRepository, messaging::ThreadCoachDisplayNameLookup,
+    };
 
     const STUDENT: AccountId = AccountId::from_u128(1);
     const OTHER_STUDENT: AccountId = AccountId::from_u128(2);
@@ -122,6 +124,37 @@ mod tests {
                 .filter(|id| **id == STUDENT)
                 .map(|id| (*id, DisplayName::new("あおき").unwrap()))
                 .collect())
+        }
+    }
+
+    /// `COACH` の表示名だけを知っている（`OTHER_COACH` のアカウントは引けない）。
+    #[derive(Clone, Copy)]
+    struct CoachNames;
+
+    impl ThreadCoachDisplayNameLookup for CoachNames {
+        async fn find_coach_display_names(
+            &self,
+            coach_ids: &BTreeSet<AccountId>,
+        ) -> Result<BTreeMap<AccountId, DisplayName>, Unavailable> {
+            Ok(coach_ids
+                .iter()
+                .filter(|id| **id == COACH)
+                .map(|id| (*id, DisplayName::new("たなか").unwrap()))
+                .collect())
+        }
+    }
+
+    /// 引かれたかどうかを数える（コーチが呼んだときに引かないことを確かめる）。
+    #[derive(Clone, Default)]
+    struct CountingCoachNames(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl ThreadCoachDisplayNameLookup for CountingCoachNames {
+        async fn find_coach_display_names(
+            &self,
+            coach_ids: &BTreeSet<AccountId>,
+        ) -> Result<BTreeMap<AccountId, DisplayName>, Unavailable> {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            CoachNames.find_coach_display_names(coach_ids).await
         }
     }
 
@@ -169,6 +202,7 @@ mod tests {
                 thread(13, OTHER_STUDENT, OTHER_COACH, 40),
             ]),
             Names,
+            CoachNames,
         );
         let list = |account_id| use_case.execute(ListMessageThreadsQuery { account_id });
 
@@ -176,9 +210,20 @@ mod tests {
         assert_eq!(ids(&as_student), [10, 11]);
         // 生徒が呼んだときは表示名を引かない
         assert!(as_student.student_display_names.is_empty());
+        // 生徒が呼んだとき、アカウントの引けるコーチ（COACH）のスレッドだけ表示名が載る（OTHER_COACH は引けず載せない）
+        assert_eq!(
+            as_student
+                .coach_display_names
+                .iter()
+                .map(|(id, name)| (*id, name.as_str()))
+                .collect::<Vec<_>>(),
+            [(COACH, "たなか")]
+        );
         // 最後の出来事が同じなら ID の順
         let as_coach = list(COACH).await.unwrap();
         assert_eq!(ids(&as_coach), [10, 12]);
+        // コーチが呼んだときはコーチの表示名を載せない
+        assert!(as_coach.coach_display_names.is_empty());
         // 引けない生徒（OTHER_STUDENT）は載せない
         assert_eq!(
             as_coach
@@ -194,6 +239,47 @@ mod tests {
                 .unwrap()
                 .threads
                 .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_student_gets_only_the_coach_names_that_resolve_and_a_coach_triggers_no_lookup() {
+        let repository = InMemoryMessageThreadRepository::with_threads([
+            thread(10, STUDENT, COACH, 0),
+            thread(11, STUDENT, OTHER_COACH, 5),
+            thread(12, OTHER_STUDENT, COACH, 0),
+        ]);
+        let lookups = CountingCoachNames::default();
+        let use_case = ListMessageThreads::new(repository, Names, lookups.clone());
+
+        let as_student = use_case
+            .execute(ListMessageThreadsQuery {
+                account_id: STUDENT,
+            })
+            .await
+            .unwrap();
+        assert_eq!(ids(&as_student), [11, 10]);
+        assert_eq!(
+            as_student
+                .coach_display_names
+                .iter()
+                .map(|(id, name)| (*id, name.as_str()))
+                .collect::<Vec<_>>(),
+            [(COACH, "たなか")]
+        );
+        assert!(!as_student.coach_display_names.contains_key(&OTHER_COACH));
+        let after_student = lookups.0.load(std::sync::atomic::Ordering::SeqCst);
+
+        let as_coach = use_case
+            .execute(ListMessageThreadsQuery { account_id: COACH })
+            .await
+            .unwrap();
+        assert_eq!(ids(&as_coach), [10, 12]);
+        assert!(as_coach.coach_display_names.is_empty());
+        assert_eq!(
+            lookups.0.load(std::sync::atomic::Ordering::SeqCst),
+            after_student,
+            "コーチが呼んだときはコーチの表示名を引かない"
         );
     }
 
@@ -222,7 +308,7 @@ mod tests {
             quiet,
             others,
         ]);
-        let use_case = ListMessageThreads::new(repository.clone(), Names);
+        let use_case = ListMessageThreads::new(repository.clone(), Names, CoachNames);
         let list = |account_id| use_case.execute(ListMessageThreadsQuery { account_id });
 
         let threads = list(COACH).await.unwrap();
