@@ -128,9 +128,21 @@ function useLocalTrack(media: LocalMedia, kind: MediaKind) {
   return { track, start, toggle, select };
 }
 
+const INSECURE_MESSAGE = "安全な接続（https）ではないため、カメラとマイクを使えません。";
+const INSECURE_NOTE =
+  "機器のつなぎ直しや許可の操作では直りません。カメラとマイクがなくても、開始時刻から入室できます。スピーカーは確かめられます。";
+const CAMERA_INSECURE = {
+  title: "安全な接続ではないため、カメラを使えません",
+  detail: "入室は開始時刻からできます。",
+};
+
 /** 許可を断った・ない・使えないときの知らせ（文言は specs/ux/issue-1040.yaml の coachPrejoinCheck の more.copy）。 */
 function deviceNotices(camera: TrackStatus, mic: TrackStatus): { message: string; note: string }[] {
   const notices: { message: string; note: string }[] = [];
+  if (camera === "insecure" || mic === "insecure") {
+    // 安全でない接続（http）。機器のつなぎ直しや許可では直らないので、ほかの理由とは分けて 1 つだけ出す
+    return [{ message: INSECURE_MESSAGE, note: INSECURE_NOTE }];
+  }
   const both = (status: TrackStatus) => camera === status && mic === status;
   const one = (status: TrackStatus): MediaKind | null =>
     camera === status ? "camera" : mic === status ? "mic" : null;
@@ -185,6 +197,7 @@ const MIC_LABELS: Record<Exclude<TrackStatus, "live">, string> = {
   denied: "マイクが使えないため、音の大きさを出せません。ブラウザーの設定で許可すると確かめられます。",
   none: "マイクが見つからないため、音の大きさを出せません。",
   busy: "マイクを使えないため、音の大きさを出せません。",
+  insecure: "安全な接続ではないため、マイクを使えず、音の大きさを出せません。",
 };
 
 /** 音が途切れてから「まだ音が届いていません」に戻すまで（読み上げがちらつかないように）。 */
@@ -296,7 +309,7 @@ export function PrejoinCheck({
               } else if (ended) {
                 void start("");
               }
-            } else if (track.status !== "off" && track.status !== "waiting") {
+            } else if (track.status !== "off" && track.status !== "waiting" && track.status !== "insecure") {
               void start("");
             }
           }
@@ -309,8 +322,8 @@ export function PrejoinCheck({
     if (rechecking) return;
     setRechecking(true);
     const waits: Promise<void>[] = [];
-    if (!["live", "off", "waiting"].includes(camera.track.status)) waits.push(startCamera(""));
-    if (!["live", "off", "waiting"].includes(mic.track.status)) waits.push(startMic(""));
+    if (!["live", "off", "waiting", "insecure"].includes(camera.track.status)) waits.push(startCamera(""));
+    if (!["live", "off", "waiting", "insecure"].includes(mic.track.status)) waits.push(startMic(""));
     await Promise.all(waits);
     await refreshDevices();
     if (aliveRef.current) setRechecking(false);
@@ -350,6 +363,7 @@ export function PrejoinCheck({
     if (error) setJoinError(error);
   }
 
+  const insecure = camera.track.status === "insecure" || mic.track.status === "insecure";
   const notices = deviceNotices(camera.track.status, mic.track.status);
   const remaining = secondsUntilStart(booking.slot.starts_at, now);
   const studentName = booking.student_display_name ?? "（名前を表示できません）";
@@ -382,15 +396,18 @@ export function PrejoinCheck({
               <p className="text-sm text-text-muted">{notice.note}</p>
             </div>
           ))}
-          <Button variant="secondary" loading={rechecking} onClick={() => void recheck()}>
-            もう一度確かめる
-          </Button>
+          {!insecure && (
+            <Button variant="secondary" loading={rechecking} onClick={() => void recheck()}>
+              もう一度確かめる
+            </Button>
+          )}
         </div>
       )}
 
       <div className="space-y-2">
         <CameraPreview
-          state={camera.track.status === "busy" ? "denied" : camera.track.status}
+          state={camera.track.status === "busy" || camera.track.status === "insecure" ? "denied" : camera.track.status}
+          placeholder={camera.track.status === "insecure" ? CAMERA_INSECURE : undefined}
           stream={camera.track.stream}
         />
         {(showMicToggle || showCameraToggle) && (
