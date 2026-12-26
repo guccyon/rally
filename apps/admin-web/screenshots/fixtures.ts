@@ -587,6 +587,13 @@ export const FIXTURES: Fixture[] = [
     body: { code: "slot_not_started", message: "予約したスロットの開始時刻より前です" } satisfies Schemas["Error"],
   },
   {
+    // 本部のコーチの登録で、すでにあるメールアドレスを入れたとき（hq-coach-register-conflict）
+    method: "POST",
+    path: "/coaches",
+    status: 409,
+    body: { code: "email_already_registered", message: "email already registered" } satisfies Schemas["Error"],
+  },
+  {
     // 予約枠の「枠を公開」で過去の開始を入れたとき（coach-slots-publish-past）。サーバーは 422 で断る
     method: "POST",
     path: "/slots",

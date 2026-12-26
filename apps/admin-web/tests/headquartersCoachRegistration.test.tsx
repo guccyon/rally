@@ -50,7 +50,8 @@ async function openForm(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const emailField = () => screen.getByLabelText(/メールアドレス/);
-const nameField = () => screen.getByLabelText(/表示名/);
+// 一覧の絞り込みの欄「表示名」と区別するため、登録フォームの欄は「（必須）」まで含めて探す。
+const nameField = () => screen.getByLabelText(/表示名（必須）/);
 
 async function fill(
   user: ReturnType<typeof userEvent.setup>,

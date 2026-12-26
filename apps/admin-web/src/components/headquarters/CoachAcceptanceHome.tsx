@@ -2,13 +2,21 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { createApiClient } from "@/api/client";
 import { headquartersApi } from "@/api/headquarters";
+import { Notice } from "@/components/ui/Notice";
 import { Section } from "@/components/ui/Section";
 
-import { ACCEPTANCE_STATUSES, type CoachAcceptanceFilter, CoachAcceptanceList, SPORTS } from "./CoachAcceptanceList";
+import {
+  ACCEPTANCE_STATUSES,
+  type CoachAcceptanceFilter,
+  CoachAcceptanceList,
+  type CoachListReloadRequest,
+  SPORTS,
+} from "./CoachAcceptanceList";
+import { CoachRegistration } from "./CoachRegistration";
 
 /** 「コーチの受付」の画面の URL。 */
 export const COACH_ACCEPTANCE_PATH = "/headquarters/coaches";
@@ -72,6 +80,21 @@ export function CoachAcceptanceHome({
     (filter: CoachAcceptanceFilter) => router.replace(coachAcceptancePath(filter), { scroll: false }),
     [router],
   );
+  // 登録のあとに今の絞り込みのまま一覧を読み直す頼みと、成功の知らせ（絞り込みで出ないときは一言足す）。
+  const [reloadRequest, setReloadRequest] = useState<CoachListReloadRequest | undefined>();
+  const [registered, setRegistered] = useState<string | null>(null);
+  const afterRegistered = useCallback(({ coachId, displayName }: { coachId: string; displayName: string }) => {
+    const message = `コーチ「${displayName}」を登録しました。一覧を読み直しました。`;
+    setRegistered(message);
+    setReloadRequest((current) => ({
+      id: (current?.id ?? 0) + 1,
+      onLoaded: (coaches) => {
+        if (coaches !== null && !coaches.some((coach) => coach.coach_id === coachId)) {
+          setRegistered(`${message}今の絞り込みには出ていません。絞り込みを外すと見えます。`);
+        }
+      },
+    }));
+  }, []);
   return (
     <>
       <p className="mb-4 text-sm">
@@ -79,8 +102,19 @@ export function CoachAcceptanceHome({
           本部の画面へ戻る
         </Link>
       </p>
+      <CoachRegistration api={api} onRegistered={afterRegistered} />
       <Section title="コーチの受付">
-        <CoachAcceptanceList api={api} initialFilter={initialFilter} onFilterChange={keepInUrl} />
+        {registered && (
+          <div className="mb-4">
+            <Notice status="success" message={registered} />
+          </div>
+        )}
+        <CoachAcceptanceList
+          api={api}
+          initialFilter={initialFilter}
+          onFilterChange={keepInUrl}
+          reloadRequest={reloadRequest}
+        />
       </Section>
     </>
   );

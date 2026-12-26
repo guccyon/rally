@@ -42,6 +42,9 @@ export type CoachAcceptanceFilter = {
 };
 type Filter = CoachAcceptanceFilter;
 
+/** 一覧への「今の絞り込みで読み直して」の頼み。 */
+export type CoachListReloadRequest = { id: number; onLoaded: (coaches: Coach[] | null) => void };
+
 const NO_FILTER: Filter = {
   acceptanceStatus: "",
   sport: "",
@@ -147,10 +150,13 @@ export function CoachAcceptanceList({
   api,
   initialFilter = NO_FILTER,
   onFilterChange,
+  reloadRequest,
 }: {
   api: Pick<HeadquartersApi, "listCoaches" | "suspendCoach" | "resumeCoach">;
   initialFilter?: Filter;
   onFilterChange?: (filter: Filter) => void;
+  /** id が変わるたびに、今の絞り込みのまま読み直す（登録のあとなど）。読み終えたら `onLoaded` に読めた一覧（読めなければ null）を渡す。 */
+  reloadRequest?: CoachListReloadRequest;
 }) {
   const [filter, setFilter] = useState<Filter>(initialFilter);
   // 検索欄の入力中の値。確定する（探す・Enter）までは一覧を読み直さない。
@@ -226,6 +232,21 @@ export function CoachAcceptanceList({
     initialHasUnanswered,
     initialHasOverdueVideo,
   ]);
+
+  // 呼ぶ側の頼み（reloadRequest）を 1 回ずつ受ける。読み込み中を経て、今の絞り込みで読み直す。
+  const handledReload = useRef(0);
+  useEffect(() => {
+    if (reloadRequest === undefined || reloadRequest.id === handledReload.current) return;
+    handledReload.current = reloadRequest.id;
+    const request = ++latestRequest.current;
+    setResult(null);
+    setState({ kind: "loading" });
+    void fetchCoaches(filter).then((next) => {
+      if (request !== latestRequest.current) return;
+      setState(next);
+      reloadRequest.onLoaded(next.kind === "loaded" ? next.coaches : null);
+    });
+  }, [reloadRequest, filter, fetchCoaches]);
 
   async function changeFilter(next: Filter) {
     setFilter(next);
