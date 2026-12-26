@@ -2,6 +2,7 @@
 
 同じ主題の文書:
 
+- guccyon/rally の docs/adr/0007-messaging-minimal.md
 - guccyon/rally の docs/adr/0014-trial-usage-single-rule.md
 
 ここには、上の文書に書かれていない点だけを書く。
@@ -32,3 +33,13 @@
 
 - 生徒がチャット（本文・スタンプ）を送れるのは月額の受講権がある間だけ（送り放題・回数を消費しない）。受講権のない生徒・ワンショットの生徒は 403 chat_not_entitled。コーチの送信は生徒の契約に左右されない
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0007-messaging-minimal.md#L8-L8, guccyon/rally@e989ed1:apps/backend/crates/application/src/messaging/chat_gate.rs#L1-L18
+
+## チャットのメッセージ
+
+- チャットのメッセージは種類（文・動画の添削の依頼・添削の返却・スタンプ）を持ち、送り手は生徒・コーチ・システムの 3 つ。スタンプは決まった 8 種類（thanks・good・got_it・lets_go・nice_shot・tired・question・ok）で、送るときは本文かスタンプのどちらかが要る（API が 422 で守る）
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/messageSchema.test.ts#L14-L35
+
+## 本部の返信のないスレッド
+
+- 本部の返信のないスレッドの一覧は、コーチの最後の発言のあとの最初の生徒の発言から経過を数える（生徒が催促しても経過はリセットしない。2026-11-02 の人の判断）。既定 24 時間・1〜168 時間。本部は本文を読まない
+  - 出どころ: guccyon/rally@b3a9062:docs/adr/0007-messaging-minimal.md#L44-L50

@@ -20,3 +20,13 @@
 
 - コーチのお休みは日本時間の日付で始まりと終わりを含み 31 日まで・明日以降。期間に始まる有効な予約をすべて本部のキャンセルにし（回数を消費しない）、期間の枠を取り下げ、全部か何もしないか。重なるお休みは 409 で断る
   - 出どころ: guccyon/rally@e989ed1:specs/glossary.yaml#L276-L287
+
+## コーチの対応待ち
+
+- コーチの「対応待ち」は、添削中（review_status=in_progress）の動画・確定待ち（pending）で終了時刻がまだ来ていない予約・未読のあるスレッドの合計。終わった予約は対応できないので数えず、読めなかった一覧は 0 件として数えて残りは出す
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/coach/pendingTasks.ts#L14-L66
+
+## 管理画面の利用者と画面
+
+- 管理画面（admin-web）の利用者はコーチと本部の 2 ロール。コーチは枠の公開・レッスンメニュー・動画の添削・チャット・通話への参加・自分の評価・自己紹介を 1 画面のタブで扱い、本部は予約・コーチの受付と休み・レッスンメニューの公開・お知らせ・生徒の様子・低評価・未返信などを一覧の画面で見回る
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/coach/CoachHome.tsx#L32-L41, guccyon/rally@154445e:apps/admin-web/src/session/session.ts#L5-L11

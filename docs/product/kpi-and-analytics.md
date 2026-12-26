@@ -16,6 +16,11 @@
 - 行動イベントが入力になる KPI: コーチの予約枠充足率（slot.published・slot.withdrawn・booking.confirmed・booking.cancelled）、初回レッスンまでの日数（booking.created・lesson.completed）、添削の返却リードタイム（video_review.returned の occurred_at − submitted_at）、通話品質スコア（call.ended）、north star の初回レッスン後の 1 ヶ月継続率（lesson.completed の is_first_lesson と subscription.started）
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/analytics.rs#L31-L133
 
+## KPI と行動イベント
+
+- 行動イベントは KPI の入力として定義されている: 予約枠充足率（slot.published/withdrawn・booking.confirmed/cancelled。取り下げた枠は分母から除く）、初回レッスンまでの日数（booking.created・lesson.completed）、通話品質スコア（call.ended）、添削の返却リードタイム（video.submitted・video_review.returned）、north star の初回レッスン後 1 ヶ月継続率（lesson.completed の is_first_lesson と subscription.started）
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L197-L299
+
 ## 合成シードの規模と継続の分布
 
 - 合成シードは本部 1・コーチ 30・生徒 1000・直近 30 日に活動する生徒 100・12 ヶ月の履歴を作り、生徒の離脱は初回レッスン後 30 日以内が最多の分布（NoLesson / 30 日以内 / 31〜90 / 91〜180 / 181 日以降 / Active）。月額の解約は Gen1 の行動イベントに無いので離脱は「以後の出来事が無い」で表す

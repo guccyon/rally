@@ -31,7 +31,17 @@
 - 月額の生徒のビデオ通話は暦月に standard 2 回・plus 4 回まで。暦月は日本時間（UTC+9）で区切り、どの月の枠かはレッスンの開始日ではなく確定・キャンセルの出来事の時刻で決まる。上限を超える予約は作成（pending）では止めず確定で 409 live_lesson_quota_exceeded。開始 24 時間前以降のキャンセルは回数を消費し、無料の体験予約のキャンセルはいつでも消費しない
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0005-live-lesson-quota-consumption.md#L14-L25
 
+## ビデオ通話の暦月の枠
+
+- 月額の生徒のビデオ通話は暦月にプランの live_lessons_per_month 回まで（standard 2・plus 4）。暦月は日本時間で区切り、どの月の枠かはレッスン開始時刻ではなく確定・キャンセルの出来事の時刻で決める。開始 24 時間前以降のキャンセルは回数を消費する。受講権のない生徒・ワンショット・体験予約のキャンセルは消費しない。上限超えは予約の作成ではなく確定で 409 live_lesson_quota_exceeded
+  - 出どころ: guccyon/rally@b3a9062:docs/adr/0005-live-lesson-quota-consumption.md#L12-L31
+
 ## キャンセルの記録
 
 - booking.cancelled の hours_before_start は、キャンセルした時刻から開始時刻までを時間単位で切り捨てた値で、開始後のキャンセルは負になる
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/analytics.rs#L64-L72
+
+## キャンセル
+
+- 予約のキャンセルは生徒によるものと本部によるもの（コーチのお休み）がある。回数（暦月のビデオ通話の枠）を消費するかはキャンセル規定で scheduling が判定し、消費は entitlement が行う。本部のキャンセルは予約した生徒に通知する。hours_before_start は時間単位の切り捨てで開始後のキャンセルは負
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L23-L48, guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L228-L238

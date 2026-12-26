@@ -35,3 +35,23 @@
 
 - コーチは coach-app（モバイル、メールアドレスと確認コード）にログインするが、予約枠の登録・添削の返却・通話・チャットなどが coach-app に移るまでは admin-web の /coach/login（PC）を移行中だけ使う（ADR 0011）
   - 出どころ: guccyon/rally@e989ed1:specs/stories/actors.yaml#L11-L16, guccyon/rally@e989ed1:docs/adr/0011-entrance-split-coach-app-admin-web.md#L1-L1
+
+## 生徒のログアウト
+
+- 生徒のログアウトは端末に残した登録の結果を消すだけで、サーバーのトークンは失効させない（失効の API が無い）。ログインの画面も無いので、ログアウトした生徒は同じアカウントに戻れない。そのため確かめを必ず出し、確定待ちの予約はキャンセルしてからログアウトする
+  - 出どころ: guccyon/rally@154445e:specs/stories/student-logs-out.yaml#L19-L24, guccyon/rally@154445e:specs/stories/student-logs-out.yaml#L58-L61
+
+## admin-web のログインとロール
+
+- admin-web はコーチと本部が使う。ログインではロールを選びアクセストークンを入れ、トークンの役割が選んだロールと違えば、どのロールのトークンかを出して入れない。合えばトークンとロールを保存し /coach か /headquarters へ移る。本部以外のトークンの 403 は「権限がないためアクセスできません。」
+  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/tests/loginAndRoles.test.tsx#L34-L70, guccyon/rally@e989ed1:apps/admin-web/tests/headquartersApi.test.ts#L76-L80
+
+## 管理画面の認証（Gen1）
+
+- Gen1 の管理画面には本物の認証がなく、モックのアクセストークンを貼り付けてロール（コーチ／本部）を選ぶ。保存前に /me（getMyAccount）でトークンの役割と選んだロールが合うかを確かめ、生徒のトークンでは入れない
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/src/session/session.ts#L1-L13, guccyon/rally@154445e:apps/admin-web/src/components/LoginForm.tsx#L12-L69
+
+## 管理画面のログイン
+
+- 管理画面（admin-web）はアクセストークンとロール（コーチ／本部）を選んで入り、トークンの持ち主のロールと選んだロールが違うと「このトークンはコーチのものです…」と出して入れない。入れたらロールの画面（/coach・/headquarters）へ移る。トークンの前後の空白は除く
+  - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/loginAndRoles.test.tsx#L34-L70
