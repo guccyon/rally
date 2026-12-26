@@ -2876,7 +2876,9 @@ components:
           minLength: 1
           maxLength: 50
           description: |
-            スレッドの担当コーチのアカウントの今の表示名。生徒が呼んだときだけ載せ、コーチのアカウントが引けないときは載せない。
+            スレッドの担当コーチのアカウントの今の表示名。`listMessageThreads`（`GET /message-threads`）を生徒が呼んだときだけ、
+            担当コーチのアカウントが引けたスレッドに載せる（引けないときは項目ごと載せない）。
+            `markMessageThreadRead` の応答と、コーチが呼んだ応答には載せない。
             後から足した項目
 
     MessageThreadList:

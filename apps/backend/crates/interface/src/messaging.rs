@@ -97,7 +97,8 @@ pub struct MessageJson {
 /// student-app・admin-web の `MessageThread`。`unread_count` は呼んだアカウントにとっての未読の数。
 /// `unanswered`（admin-web だけの項目）は呼んだのが担当コーチのときだけ出す（student-app の契約は変えない）。
 /// `student_display_name`（admin-web だけの項目）は一覧を担当コーチが呼び、生徒のアカウントが引けたときだけ出す。
-/// `coach_display_name`（student-app だけの項目）は一覧を生徒が呼び、担当コーチのアカウントが引けたときだけ出す。
+/// `coach_display_name`（student-app だけの項目）は `listMessageThreads` を生徒が呼び、担当コーチのアカウントが引けたときだけ出す
+/// （`markMessageThreadRead` の応答と、コーチが呼んだ応答には出さない）。
 #[derive(Serialize)]
 pub struct MessageThreadJson {
     thread_id: String,
