@@ -587,3 +587,98 @@ async fn lesson_reminders_round_trip_and_are_kept_once_per_booking_timing_and_re
         "コーチへのリマインドはコーチへの変種で読む"
     );
 }
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn a_suppressed_reminder_holds_the_unique_slot_and_stays_out_of_the_list_and_unread(
+    pool: PgPool,
+) {
+    let notifications = PgNotificationRepository::new(pool.clone());
+    let (student, coach) = (support::student(&pool).await, support::coach(&pool).await);
+    let booking = BookingId::from_u128(1);
+    let [hour_to_student, hour_to_coach] = PushNotification::lesson_reminders(
+        student,
+        coach,
+        booking,
+        LessonReminderTiming::HourBefore,
+    );
+    let [_, day_to_coach] = PushNotification::lesson_reminders(
+        student,
+        coach,
+        booking,
+        LessonReminderTiming::DayBefore,
+    );
+
+    // 切っていた間に見送った生徒宛の行（見送りの印 suppressed 付き）。コーチ宛は普通に残る
+    let suppressed_id = notifications.next_id();
+    assert!(
+        notifications
+            .insert(Notification::suppressed(
+                suppressed_id,
+                hour_to_student,
+                at(2)
+            ))
+            .await
+            .unwrap()
+    );
+    let stored: bool =
+        sqlx::query_scalar("SELECT suppressed FROM notification.notifications WHERE id = $1")
+            .bind(uuid::Uuid::from_u128(suppressed_id.as_u128()))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(stored, "見送りの印が DB に残る");
+    let to_coach = Notification::new(notifications.next_id(), hour_to_coach, at(2));
+    assert!(notifications.insert(to_coach).await.unwrap());
+
+    // あとでオンに戻して同じ (予約, 時点, 宛先) を残そうとしても、一意に当たって残さない
+    assert!(
+        !notifications
+            .insert(Notification::new(
+                notifications.next_id(),
+                hour_to_student,
+                at(3)
+            ))
+            .await
+            .unwrap(),
+        "見送りの行が同じ (予約, 時点, 宛先) の枠を持っている"
+    );
+
+    assert!(
+        notifications
+            .find_by_recipient(student)
+            .await
+            .unwrap()
+            .is_empty(),
+        "見送りの行は受け取る人の一覧に出さない"
+    );
+    assert_eq!(
+        notifications.find_by_recipient(coach).await.unwrap(),
+        [to_coach],
+        "コーチ宛は一覧に出る"
+    );
+
+    // 別の時点（前日のコーチ宛）は別の枠
+    assert!(
+        notifications
+            .insert(Notification::new(
+                notifications.next_id(),
+                day_to_coach,
+                at(1)
+            ))
+            .await
+            .unwrap()
+    );
+
+    // すべて既読の対象にも入らない（読んだことにならず、未読として数えない）
+    notifications.mark_all_read(student, at(5)).await.unwrap();
+    let unread_suppressed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification.notifications \
+         WHERE recipient_id = $1 AND suppressed AND read_at IS NULL",
+    )
+    .bind(uuid::Uuid::from_u128(student.as_u128()))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unread_suppressed, 1, "見送りの行は既読にする操作の対象外");
+}

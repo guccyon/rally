@@ -9,12 +9,17 @@ use crate::identity::AccountId;
 /// 受け取り設定（[`super::NotificationSettings`]）でその種類をオフにしていても作る（オフが止めるのはプッシュ通知だけ）。
 /// 生徒へのレッスンのリマインドだけは例外で、オフなら作らない（[`super::NotificationSettings::records`]）。
 /// 表示する本文は境界のアダプタがプッシュ通知の中身から決める。
+///
+/// 見送りの印（[`Self::is_suppressed`]）が付いたお知らせは、受け取り設定でオフにしていたために作らなかった生徒宛の
+/// リマインドが、保存先の (予約, 時点, 宛先) の一意の枠を占めておくためのもの。受け取る人には見せず、あとでオンに戻しても
+/// 同じリマインドを作り直させない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Notification {
     id: NotificationId,
     push: PushNotification,
     created_at: SystemTime,
     read_at: Option<SystemTime>,
+    suppressed: bool,
 }
 
 impl Notification {
@@ -25,6 +30,16 @@ impl Notification {
             push,
             created_at,
             read_at: None,
+            suppressed: false,
+        }
+    }
+
+    /// 時刻 `created_at` に作った、見送りの印を付けたお知らせ。受け取る人には見せない
+    /// （[`Self::is_suppressed`]）。
+    pub fn suppressed(id: NotificationId, push: PushNotification, created_at: SystemTime) -> Self {
+        Self {
+            suppressed: true,
+            ..Self::new(id, push, created_at)
         }
     }
 
@@ -44,6 +59,7 @@ impl Notification {
             push,
             created_at,
             read_at,
+            suppressed: false,
         })
     }
 
@@ -72,6 +88,12 @@ impl Notification {
 
     pub fn read_at(&self) -> Option<SystemTime> {
         self.read_at
+    }
+
+    /// 見送りの印が付いているか（付いていれば受け取る人には見せない）。保存先から読む一覧には見せる行だけが入るので、
+    /// [`Self::restore`] で組み立てたものは付いていない。
+    pub fn is_suppressed(&self) -> bool {
+        self.suppressed
     }
 
     pub fn is_read(&self) -> bool {
@@ -129,6 +151,16 @@ mod tests {
         assert_eq!(notification.created_at(), at(10));
         assert_eq!(notification.read_at(), None);
         assert!(!notification.is_read());
+    }
+
+    #[test]
+    fn a_suppressed_notification_follows_its_push_and_is_marked() {
+        let shown = confirmed();
+        let suppressed = Notification::suppressed(shown.id(), shown.push(), shown.created_at());
+        assert!(suppressed.is_suppressed());
+        assert!(!shown.is_suppressed());
+        assert_eq!(suppressed.push(), shown.push());
+        assert_eq!(suppressed.read_at(), None);
     }
 
     #[test]

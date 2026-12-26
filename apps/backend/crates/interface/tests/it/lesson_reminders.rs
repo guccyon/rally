@@ -430,3 +430,82 @@ async fn advancing_the_clock_delivers_one_reminder_per_window_to_the_student_and
     assert_eq!(f.run_at(start()).await, 0);
     assert_eq!(f.run_at(start() + HOUR).await, 0);
 }
+
+async fn set_reminder_setting(f: &Fixture, token: &str, enabled: bool) {
+    let (status, body) = send(
+        &f.router,
+        "PUT",
+        "/notification-settings/me",
+        token,
+        Some(json!({"lesson_reminder": enabled})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["lesson_reminder"], json!(enabled));
+}
+
+#[tokio::test]
+async fn turning_reminders_back_on_inside_the_window_does_not_recreate_the_skipped_reminder() {
+    let f = fixture().await;
+    let mine = f.booking_id(STUDENT);
+    let opted_out = f.booking_id(OPTED_OUT_STUDENT);
+    let minute = Duration::from_secs(60);
+
+    // 切ってから予約が確定済みで、1 時間前の窓の中に入って 1 分以上待つ（前日の窓は過ぎている）
+    set_reminder_setting(&f, OPTED_OUT_STUDENT, false).await;
+    f.run_at(start() - HOUR + minute).await;
+    f.run_at(start() - HOUR + minute * 2).await;
+    assert!(f.reminders_of(OPTED_OUT_STUDENT).await.is_empty());
+
+    // 窓の中のまま、オンに戻して待つ
+    set_reminder_setting(&f, OPTED_OUT_STUDENT, true).await;
+    for minutes in [3, 4, 30] {
+        assert_eq!(f.run_at(start() - HOUR + minute * minutes).await, 0);
+    }
+    assert!(
+        !f.reminders_of(OPTED_OUT_STUDENT)
+            .await
+            .iter()
+            .any(|(kind, _, booking)| kind == "lesson_reminder" && booking == &opted_out),
+        "切っていた間に届くはずだったリマインドは、オンに戻しても作り直さない"
+    );
+    assert!(f.reminders_of(OPTED_OUT_STUDENT).await.is_empty());
+
+    // ずっとオンの生徒は 1 時間前が 1 件、コーチには切った生徒の予約の分も 1 件だけ
+    assert_eq!(
+        f.reminders_of(STUDENT).await,
+        [reminder(STUDENT_HOUR_BEFORE, &mine)]
+    );
+    let coach_for_opted_out = f
+        .reminders_of(COACH)
+        .await
+        .into_iter()
+        .filter(|r| r == &reminder(COACH_HOUR_BEFORE, &opted_out))
+        .count();
+    assert_eq!(coach_for_opted_out, 1);
+}
+
+#[tokio::test]
+async fn turning_reminders_back_on_before_the_next_window_opens_gets_that_window_reminder() {
+    let f = fixture().await;
+    let opted_out = f.booking_id(OPTED_OUT_STUDENT);
+    let minute = Duration::from_secs(60);
+
+    // 前日の窓の中は切っていて、前日の分は作られない
+    set_reminder_setting(&f, OPTED_OUT_STUDENT, false).await;
+    f.run_at(start() - HOUR * 24 + minute).await;
+    assert!(f.reminders_of(OPTED_OUT_STUDENT).await.is_empty());
+
+    // 1 時間前の窓が開く前にオンに戻す。前日の分は戻ってこない
+    set_reminder_setting(&f, OPTED_OUT_STUDENT, true).await;
+    f.run_at(start() - HOUR * 12).await;
+    assert!(f.reminders_of(OPTED_OUT_STUDENT).await.is_empty());
+
+    // 1 時間前の窓が開いたら、その分は作る
+    f.run_at(start() - HOUR).await;
+    assert_eq!(
+        f.reminders_of(OPTED_OUT_STUDENT).await,
+        [reminder(STUDENT_HOUR_BEFORE, &opted_out)]
+    );
+    assert_eq!(f.run_at(start() - HOUR + minute).await, 0, "増えない");
+}

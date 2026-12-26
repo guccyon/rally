@@ -1934,9 +1934,15 @@ impl InMemoryNotificationRepository {
         }
     }
 
-    /// 残したお知らせ（残した順）。
+    /// 受け取る人に見せるお知らせ（残した順。見送りの印が付いた行は含めない）。
     pub fn all(&self) -> Vec<Notification> {
-        self.notifications.lock().unwrap().clone()
+        self.notifications
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|n| !n.is_suppressed())
+            .copied()
+            .collect()
     }
 }
 
@@ -1967,7 +1973,7 @@ impl NotificationRepository for InMemoryNotificationRepository {
             .unwrap()
             .iter()
             .rev()
-            .filter(|n| n.recipient() == recipient)
+            .filter(|n| n.recipient() == recipient && !n.is_suppressed())
             .copied()
             .collect();
         // 後に残したものから並べてあるので、安定な並べ替えで同じ時刻は後に残したものが先になる
@@ -1990,7 +1996,7 @@ impl NotificationRepository for InMemoryNotificationRepository {
 
     async fn mark_all_read(&self, recipient: AccountId, at: SystemTime) -> Result<(), Unavailable> {
         for notification in self.notifications.lock().unwrap().iter_mut() {
-            if notification.recipient() == recipient {
+            if notification.recipient() == recipient && !notification.is_suppressed() {
                 notification.mark_read(at);
             }
         }
