@@ -610,24 +610,24 @@ async fn a_suppressed_reminder_holds_the_unique_slot_and_stays_out_of_the_list_a
     );
 
     // 切っていた間に見送った生徒宛の行（見送りの印 suppressed 付き）。コーチ宛は普通に残る
+    let suppressed_id = notifications.next_id();
     assert!(
         notifications
-            .insert(Notification::new(
-                notifications.next_id(),
+            .insert(Notification::suppressed(
+                suppressed_id,
                 hour_to_student,
                 at(2)
             ))
             .await
             .unwrap()
     );
-    sqlx::query(
-        "UPDATE notification.notifications SET suppressed = true \
-         WHERE recipient_id = $1 AND kind = 'lesson_reminder'",
-    )
-    .bind(uuid::Uuid::from_u128(student.as_u128()))
-    .execute(&pool)
-    .await
-    .unwrap();
+    let stored: bool =
+        sqlx::query_scalar("SELECT suppressed FROM notification.notifications WHERE id = $1")
+            .bind(uuid::Uuid::from_u128(suppressed_id.as_u128()))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(stored, "見送りの印が DB に残る");
     let to_coach = Notification::new(notifications.next_id(), hour_to_coach, at(2));
     assert!(notifications.insert(to_coach).await.unwrap());
 
