@@ -1420,10 +1420,13 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
   void moveTo(FlowStep step) => state = state.copyWith(step: step);
 
   /// 脇の画面（自分の予約・自分の動画・チャット・お知らせ・通知の受け取り設定・プロフィール）を閉じて、開いた段 [step] に戻る。
-  /// 予約の確定待ちの画面に戻るときは、脇の画面でキャンセル・確定していても合うよう予約を読み直す（読み直すあいだはボタンを押せない）
+  /// 予約の確定待ちの画面に戻るときは、脇の画面でキャンセル・確定していても合うよう予約を読み直す（読み直すあいだはボタンを押せない）。
+  /// ホームに戻るときは、脇の画面で契約などをしていても合うよう「次にやること」を読み直す
+  /// （busy にせず、失敗の文言も出さない。[refreshOnResume] と同じ扱い。ADR 0010・#1738）
   void returnTo(FlowStep step) {
     state = state.copyWith(step: step);
     if (step == FlowStep.bookingPending) refreshBooking();
+    if (step == FlowStep.home) ref.read(nextActionsProvider.notifier).load();
   }
 
   /// [action] を busy にして走らせ、API の失敗を [StudentFlowState.errorMessage] にする。busy の間は何もしない。
