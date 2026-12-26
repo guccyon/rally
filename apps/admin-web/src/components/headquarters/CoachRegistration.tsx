@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import type { HeadquartersApi } from "@/api/headquarters";
 import { lengthOf } from "@/components/coach/lessonMenuInput";
@@ -22,6 +22,8 @@ import {
 } from "./coachRegistrationInput";
 import { SPORTS } from "./CoachAcceptanceList";
 
+type FocusTarget = "email" | "name" | "sports";
+
 /**
  * 本部がコーチを登録する入口とフォーム（メール・表示名・提供スポーツ）。閉じているときは説明と開くボタンだけ。
  * 送る前に欄を確かめ、409（メールの重複）・422・通信の失敗は画面の上の知らせと（分かる欄には）欄の下に出して、入れた値は残す。
@@ -40,6 +42,7 @@ export function CoachRegistration({
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+  const [pendingFocus, setPendingFocus] = useState<FocusTarget | null>(null);
   const form = useRef<HTMLFormElement>(null);
 
   const hasInput = input.email !== "" || input.name !== "" || input.sports.length > 0;
@@ -52,18 +55,30 @@ export function CoachRegistration({
     setConfirmingDiscard(false);
   }
 
-  function focusFirst(next: CoachRegistrationErrors) {
-    const first = next.email ? "email" : next.name ? "name" : next.sports ? "sports" : null;
-    if (first === null) return;
+  function firstInvalid(next: CoachRegistrationErrors): FocusTarget | null {
+    return next.email ? "email" : next.name ? "name" : next.sports ? "sports" : null;
+  }
+
+  function focusField(first: FocusTarget) {
     const target = form.current?.elements.namedItem(first);
     const element = target instanceof RadioNodeList ? target[0] : target;
     if (element instanceof HTMLElement) element.focus();
   }
 
-  function showErrors(next: CoachRegistrationErrors) {
+
+  // 送信中は欄が押せない（disabled）ので、フォーカスは押せる状態に戻って描き直したあとに移す。
+  useEffect(() => {
+    if (submitting || pendingFocus === null) return;
+    focusField(pendingFocus);
+  }, [submitting, pendingFocus]);
+
+  function showErrors(next: CoachRegistrationErrors, deferFocus = false) {
     setErrors(next);
     setNotice(`入力に ${Object.keys(next).length} 件の誤りがあります。下の欄を直してください。`);
-    focusFirst(next);
+    const first = firstInvalid(next);
+    if (first === null) return;
+    if (deferFocus) setPendingFocus(first);
+    else focusField(first);
   }
 
   async function submit(event: FormEvent) {
@@ -75,6 +90,7 @@ export function CoachRegistration({
     }
     setErrors({});
     setNotice(null);
+    setPendingFocus(null);
     setSubmitting(true);
     const response = await api.registerCoach({
       email: input.email,
@@ -92,12 +108,15 @@ export function CoachRegistration({
       // 文言は ErrorCode の対応（api/errorMessage.ts）の 1 か所。メールの欄と画面の上の両方に出す。
       setErrors({ email: response.message });
       setNotice(response.message);
-      focusFirst({ email: response.message });
+      setPendingFocus("email");
     } else if (response.code === "validation_failed") {
       // 送る前の確かめをすり抜けたとき。欄が特定できれば欄に、できなければ 3 欄の直し方を出す。
       const again = validateRegistration(input);
-      if (Object.keys(again).length > 0) showErrors(again);
-      else setNotice(REGISTER_INVALID);
+      if (Object.keys(again).length > 0) showErrors(again, true);
+      else {
+        setNotice(REGISTER_INVALID);
+        setPendingFocus("email");
+      }
     } else {
       setNotice(response.message);
     }

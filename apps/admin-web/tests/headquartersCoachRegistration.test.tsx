@@ -167,6 +167,34 @@ describe("コーチの登録フォーム", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  test("409 のあと、押せる状態に戻ったメールの欄にフォーカスが移る", async () => {
+    const user = userEvent.setup();
+    const registerCoach = vi.fn<Register>(async () => ({
+      ok: false,
+      code: "email_already_registered",
+      message: CONFLICT_TEXT,
+    }));
+    setup({ registerCoach });
+    await openForm(user);
+    await fill(user, { email: "dup@example.com", name: "重複 コーチ", sports: ["野球"] });
+    await submit(user);
+    await waitFor(() => expect(screen.getByLabelText(/メールアドレス（必須）/)).toHaveFocus());
+  });
+
+  test("422 のあと、入力が正しく見えるときはメールの欄にフォーカスが移る", async () => {
+    const user = userEvent.setup();
+    const registerCoach = vi.fn<Register>(async () => ({
+      ok: false,
+      code: "validation_failed",
+      message: "入力の内容が正しくありません。",
+    }));
+    setup({ registerCoach });
+    await openForm(user);
+    await fill(user, { email: "a@example.com", name: "鈴木", sports: ["テニス"] });
+    await submit(user);
+    await waitFor(() => expect(screen.getByLabelText(/メールアドレス（必須）/)).toHaveFocus());
+  });
+
   test("通信の失敗などは返ってきた文言を画面に出し、値を残す", async () => {
     const user = userEvent.setup();
     const registerCoach = vi.fn<Register>(async () => ({ ok: false, code: "network_error", message: "通信できませんでした。" }) as never);
