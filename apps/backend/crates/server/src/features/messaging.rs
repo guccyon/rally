@@ -4,7 +4,7 @@
 use application::{
     entitlement::EntitlementChatGate,
     messaging::{ListMessageThreads, ListMessages, MarkMessageThreadRead, SendMessage},
-    profile::ProfileStudentDisplayNameLookup,
+    profile::{ProfileCoachDisplayNameLookup, ProfileStudentDisplayNameLookup},
 };
 use axum::Router;
 
@@ -15,6 +15,7 @@ pub(super) fn router<P: Ports>(ports: &P) -> Router {
         ListMessageThreads::new(
             ports.threads(),
             ProfileStudentDisplayNameLookup::new(ports.accounts()),
+            ProfileCoachDisplayNameLookup::new(ports.accounts()),
         ),
         ListMessages::new(ports.threads()),
         SendMessage::new(

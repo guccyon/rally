@@ -5,7 +5,10 @@ use std::{
 
 use domain::{identity::AccountId, messaging::MessageThread};
 
-use super::{MessageThreadList, MessageThreadRepository, ThreadStudentDisplayNameLookup};
+use super::{
+    MessageThreadList, MessageThreadRepository, ThreadCoachDisplayNameLookup,
+    ThreadStudentDisplayNameLookup,
+};
 use crate::Unavailable;
 
 /// スレッドの一覧の入力。`account_id` は認証したアカウント。
@@ -33,20 +36,26 @@ pub enum ListMessageThreadsError {
 ///
 /// 担当コーチとして呼んだとき（コーチ側のスレッドがあるとき）だけ、そのスレッドの生徒の表示名
 /// （[`ThreadStudentDisplayNameLookup`]）を引いて添える。アカウントが引けない生徒は載せない。生徒が呼んだときは引かない。
-pub struct ListMessageThreads<T, S> {
+///
+/// 生徒として呼んだとき（生徒側のスレッドがあるとき）だけ、そのスレッドの担当コーチの表示名
+/// （[`ThreadCoachDisplayNameLookup`]）を引いて添える。アカウントが引けないコーチは載せない。担当コーチが呼んだときは引かない。
+pub struct ListMessageThreads<T, S, C> {
     threads: T,
     student_names: S,
+    coach_names: C,
 }
 
-impl<T, S> ListMessageThreads<T, S>
+impl<T, S, C> ListMessageThreads<T, S, C>
 where
     T: MessageThreadRepository,
     S: ThreadStudentDisplayNameLookup,
+    C: ThreadCoachDisplayNameLookup,
 {
-    pub fn new(threads: T, student_names: S) -> Self {
+    pub fn new(threads: T, student_names: S, coach_names: C) -> Self {
         Self {
             threads,
             student_names,
+            coach_names,
         }
     }
 
@@ -84,9 +93,23 @@ where
                 .await
                 .map_err(ListMessageThreadsError::Unavailable)?
         };
+        let coach_ids: BTreeSet<AccountId> = threads
+            .iter()
+            .filter(|thread| thread.student_id() == query.account_id)
+            .map(MessageThread::coach_id)
+            .collect();
+        let coach_display_names = if coach_ids.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.coach_names
+                .find_coach_display_names(&coach_ids)
+                .await
+                .map_err(ListMessageThreadsError::Unavailable)?
+        };
         Ok(MessageThreadList {
             threads,
             student_display_names,
+            coach_display_names,
         })
     }
 }
