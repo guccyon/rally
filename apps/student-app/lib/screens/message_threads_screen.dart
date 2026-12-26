@@ -29,7 +29,7 @@ class MessageThreadsScreen extends ConsumerWidget {
         for (final thread in threads ?? const [])
           Card(
             child: ListTile(
-              title: const Text('担当コーチ'),
+              title: Text(coachNameLabel(thread.coachDisplayName)),
               subtitle: Text(
                 thread.lastMessage == null
                     ? 'まだメッセージはありません'

@@ -144,7 +144,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       }
     }
     return FlowScaffold(
-      title: '担当コーチとのチャット',
+      title: '${coachNameLabel(state.thread?.coachDisplayName)}とのチャット',
       leading: IconButton(
         tooltip: 'スレッドの一覧へ戻る',
         icon: const Icon(Icons.arrow_back),
