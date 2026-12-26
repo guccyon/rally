@@ -56,7 +56,18 @@ void main() {
       });
     }
 
-    visit(tester.binding.rootPipelineOwner.semanticsOwner!.rootSemanticsNode!);
+    // rootPipelineOwner は描画の木を持たず semanticsOwner が null になる。
+    // 描画の木（RenderView）が属する PipelineOwner から取る
+    final owner = tester.binding.renderViews.first.owner;
+    final semanticsOwner = owner?.semanticsOwner;
+    if (semanticsOwner == null) {
+      fail('semanticsOwner が無い。tester.ensureSemantics() で semantics を有効にしてから読む');
+    }
+    final root = semanticsOwner.rootSemanticsNode;
+    if (root == null) {
+      fail('セマンティクスの木の根が無い。pump のあとに読む');
+    }
+    visit(root);
     return nodes;
   }
 
