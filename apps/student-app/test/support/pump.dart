@@ -16,6 +16,8 @@ import 'package:rally_student_app/state/prejoin_check.dart';
 import 'package:rally_student_app/state/student_flow.dart';
 import 'package:rally_student_app/state/subscription.dart';
 
+import 'package:rally_student_app/ui/rally_localizations.dart';
+
 import 'fake_local_media.dart';
 import 'fake_student_api.dart';
 
@@ -83,7 +85,12 @@ Future<ProviderContainer> pumpScreen(
         else
           clockProvider.overrideWithValue(clock ?? () => now ?? Fixtures.now),
       ],
-      child: MaterialApp(home: screen),
+      child: MaterialApp(
+        locale: rallyLocale,
+        supportedLocales: rallySupportedLocales,
+        localizationsDelegates: rallyLocalizationsDelegates,
+        home: screen,
+      ),
     ),
   );
   return ProviderScope.containerOf(tester.element(find.byWidget(screen)));

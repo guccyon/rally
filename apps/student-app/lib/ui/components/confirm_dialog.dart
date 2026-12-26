@@ -6,7 +6,7 @@ import 'rally_button.dart';
 
 /// 確認のダイアログ（components.yaml の confirm_dialog）を開き、確定したら true を返す。
 /// 題は疑問の文、本文に対象と結果と条件を省かずに書く。cancel（「やめる」、secondary）を左、confirm を右に置き、
-/// 外を押す・戻るは cancel と同じ。[danger] は取り消せない操作の確認。
+/// 外を押す・戻るは cancel と同じ。読み上げの名前は題。[danger] は取り消せない操作の確認。
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -26,6 +26,7 @@ Future<bool> showConfirmDialog(
         RallySpacing.lg,
         RallySpacing.lg,
       ),
+      semanticLabel: title,
       title: Text(title),
       content: Text(body),
       actions: [
