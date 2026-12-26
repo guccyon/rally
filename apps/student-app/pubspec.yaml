@@ -9,6 +9,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # 読み上げに渡るダイアログの名前などを日本語にする（lib/ui/rally_localizations.dart。#1699）
+  flutter_localizations:
+    sdk: flutter
   flutter_riverpod: ^3.4.3
   http: ^1.6.0
   # 応答の Date ヘッダーを読む（lib/api/server_clock.dart。http が使っているもの）
