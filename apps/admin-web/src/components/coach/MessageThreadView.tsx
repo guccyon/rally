@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
@@ -76,6 +76,7 @@ export function MessageThreadView({
   studentName,
   onRead,
   onChanged,
+  onLoaded,
 }: {
   api: Pick<
     CoachApi,
@@ -85,6 +86,8 @@ export function MessageThreadView({
   studentName: string;
   onRead: (thread: Schemas["MessageThread"]) => void;
   onChanged: () => void | Promise<void>;
+  // 開いたときの読み込みが終わり、読めた状態か読めなかった状態が描かれたあとに 1 回だけ呼ぶ（取り直し・送信のあとは呼ばない）。
+  onLoaded?: () => void;
 }) {
   const [state, setState] = useState<ThreadState>({ kind: "loading" });
   const [reviewingVideoId, setReviewingVideoId] = useState<string | null>(null);
@@ -123,6 +126,19 @@ export function MessageThreadView({
       active = false;
     };
   }, [fetchThread]);
+
+  // 開いたときの読み込みの結果（loaded か failed）が描かれたら、このスレッドで 1 回だけ知らせる。
+  const onLoadedRef = useRef(onLoaded);
+  // 描画の途中で ref を書き換えない（react-hooks/refs）。下の知らせの effect より先に走るので、知らせは最新の onLoaded を呼ぶ。
+  useEffect(() => {
+    onLoadedRef.current = onLoaded;
+  }, [onLoaded]);
+  const notified = useRef(false);
+  useEffect(() => {
+    if (state.kind === "loading" || notified.current) return;
+    notified.current = true;
+    onLoadedRef.current?.();
+  }, [state.kind]);
 
   // 生徒から届いたメッセージでスレッドの一覧（最後のメッセージ・未読の数）も変わるので、一覧も取り直させる。
   async function onReload() {
