@@ -7,8 +7,7 @@ import type { LocalMedia, MediaDevice, MediaKind, OpenFailure } from "@/componen
 
 export type FakeStream = MediaStream & { kind: MediaKind; deviceId: string; stopped: boolean };
 
-// insecure は安全でない接続（http）で開けない理由（OpenFailure に加わる）
-type Outcome = "ok" | OpenFailure | "insecure";
+type Outcome = "ok" | OpenFailure;
 
 export type FakeMediaOptions = {
   camera?: Outcome;
