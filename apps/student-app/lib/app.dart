@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'router/student_route_delegate.dart';
 import 'screens/student_flow_screen.dart';
+import 'ui/rally_localizations.dart';
 import 'ui/theme/rally_theme.dart';
 
 /// 生徒アプリ。段の移動をブラウザーの履歴に写し（[StudentRouterDelegate]）、「戻る」でアプリから抜けないようにする
@@ -34,6 +35,9 @@ class _StudentAppState extends State<StudentApp> {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'Rally',
+      locale: rallyLocale,
+      supportedLocales: rallySupportedLocales,
+      localizationsDelegates: rallyLocalizationsDelegates,
       theme: buildRallyTheme(),
       // 明るい配色だけ（specs/design/tokens.yaml の color.dark_mode.gen1）
       themeMode: ThemeMode.light,

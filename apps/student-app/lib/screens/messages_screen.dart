@@ -324,6 +324,7 @@ class _VideoReviewRequestDialogState
       selected: _lessonMenuId,
     );
     return AlertDialog(
+      semanticLabel: '動画の添削を依頼する',
       title: const Text('動画の添削を依頼する'),
       content: SingleChildScrollView(
         child: Column(

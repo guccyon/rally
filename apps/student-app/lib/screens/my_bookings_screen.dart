@@ -99,6 +99,7 @@ class MyBookingsScreen extends ConsumerWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        semanticLabel: '予約をキャンセルしますか？',
         title: const Text('予約をキャンセルしますか？'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
