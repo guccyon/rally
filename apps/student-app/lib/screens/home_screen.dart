@@ -297,7 +297,8 @@ class _NextActionCard extends ConsumerWidget {
 }
 
 /// 次にやることの「ビデオ通話で受ける」（開始 5 分前から押せる。入室前チェックの決まり [prejoinCheckLeadTime] のまま）と、その下の案内。
-/// 開いたまま 5 分前になったら押せるようにし、読み上げで 1 回伝える
+/// 開いたまま 5 分前になったら押せるようにし、読み上げで 1 回伝える。
+/// 案内は開始時刻ちょうどから（[canJoinLiveLesson]）「過ぎています」の文に替え、開始前を思わせる文は出さない
 class _NextLiveLessonEntry extends StatefulWidget {
   const _NextLiveLessonEntry({
     super.key,
@@ -341,7 +342,9 @@ class _NextLiveLessonEntryState extends State<_NextLiveLessonEntry> {
               onPressed: open ? widget.onPressed : null,
             ),
             Text(
-              open
+              canJoinLiveLesson(widget.startsAt, now)
+                  ? '開始時刻 ${formatClock(widget.startsAt)} を過ぎています。まだ入室していなければ、入室前チェックから入室できます。'
+                  : open
                   ? '入室前チェックでカメラとマイクを確かめてから、開始時刻 ${formatClock(widget.startsAt)} に入室します。'
                   : '${formatDayClock(prejoinCheckOpensAt(widget.startsAt))} から入室前チェックができます'
                         '（開始 ${prejoinCheckLeadTime.inMinutes} 分前から）。',

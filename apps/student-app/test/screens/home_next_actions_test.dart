@@ -451,4 +451,75 @@ void main() {
       isFalse,
     );
   });
+
+  group('join_live_lesson の案内文は開始時刻を境に替わる（#1789）', () {
+    final startsAt = Fixtures.slot.startsAt;
+    final clock = formatClock(startsAt);
+    final beforeStartText =
+        '入室前チェックでカメラとマイクを確かめてから、開始時刻 $clock に入室します。';
+    final afterStartText = '開始時刻 $clock を過ぎています。まだ入室していなければ、入室前チェックから入室できます。';
+
+    Future<void> pumpAt(WidgetTester tester, DateTime Function() clockFn) async {
+      final api = FakeStudentApi(
+        myBookings: [pendingTrial(status: BookingStatus.confirmed)],
+        nextActions: [Fixtures.nextJoinLiveLesson],
+      );
+      await pumpHome(tester, api, clock: clockFn);
+    }
+
+    RallyButton callButton(WidgetTester tester) => tester.widget<RallyButton>(
+      find.widgetWithText(RallyButton, 'ビデオ通話で受ける'),
+    );
+
+    testWidgets('開始 5 分前より前は、入室前チェックが開く時刻の案内でボタンは押せない', (tester) async {
+      final now = prejoinCheckOpensAt(startsAt).subtract(const Duration(seconds: 1));
+      await pumpAt(tester, () => now);
+
+      expect(find.textContaining('から入室前チェックができます（開始 5 分前から）。'), findsOneWidget);
+      expect(find.text(beforeStartText), findsNothing);
+      expect(find.text(afterStartText), findsNothing);
+      expect(callButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('開始 5 分前ちょうどから開始 1 秒前までは、今の「開始時刻 HH:MM に入室します。」のまま', (tester) async {
+      for (final now in [
+        prejoinCheckOpensAt(startsAt),
+        startsAt.subtract(const Duration(seconds: 1)),
+      ]) {
+        await pumpAt(tester, () => now);
+
+        expect(find.text(beforeStartText), findsOneWidget);
+        expect(find.text(afterStartText), findsNothing);
+        expect(callButton(tester).onPressed, isNotNull);
+      }
+    });
+
+    testWidgets('開始時刻ちょうどとそのあと（開始 2 分後）は、開始前の案内を出さず「過ぎています」の文が 1 つ出て、ボタンは押せる', (
+      tester,
+    ) async {
+      for (final now in [startsAt, startsAt.add(const Duration(minutes: 2))]) {
+        await pumpAt(tester, () => now);
+
+        expect(find.textContaining('に入室します。'), findsNothing);
+        expect(find.textContaining('これから入室'), findsNothing);
+        expect(find.text(beforeStartText), findsNothing);
+        expect(find.text(afterStartText), findsOneWidget);
+        expect(callButton(tester).onPressed, isNotNull);
+      }
+    });
+
+    testWidgets('開いたまま開始時刻をまたぐと、開き直さなくても文が替わる', (tester) async {
+      var now = startsAt.subtract(const Duration(seconds: 2));
+      await pumpAt(tester, () => now);
+      expect(find.text(beforeStartText), findsOneWidget);
+      expect(find.text(afterStartText), findsNothing);
+
+      now = startsAt;
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(beforeStartText), findsNothing);
+      expect(find.text(afterStartText), findsOneWidget);
+      expect(callButton(tester).onPressed, isNotNull);
+    });
+  });
 }
