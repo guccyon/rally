@@ -1,0 +1,11 @@
+{
+  "name": "rally-test-count-check",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PR が変えた試験ファイルの試験の場合の数と assert の数が減っていないかを見る（減らすなら本文に理由の欄を書かせる）",
+  "scripts": {
+    "check": "node check.mjs",
+    "test": "node --test"
+  }
+}

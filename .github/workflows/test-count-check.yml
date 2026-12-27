@@ -1,0 +1,37 @@
+# PR が変えた試験ファイルの試験の場合の数と assert の数を、基準のブランチと比べるチェック（知見 KR-LSD-20261226-002-1 の担保、t-280）。
+# 減っていて、PR 本文に `### 試験を減らした理由` の欄（中身つき）が無ければ落とす。決定論（LLM を使わない）。数え方は tools/test-count-check/README.md。
+# 本文だけを直しても走り直すよう、opened・synchronize・reopened に加えて edited でも走らせる。
+# 本文は env の BODY で受けて標準入力に渡す（run に ${{ }} を直接埋めない）。権限は contents: read だけで、secret は使わない。
+# このチェックをブランチ保護の必須にするのは人が設定する（この PR では登録しない）。
+name: test-count-check
+run-name: test-count-check (${{ github.event.action }})
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-count-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test-count-check:
+    name: test-count-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 検査の自己試験
+        run: cd tools/test-count-check && node --test
+      - name: 試験の数の検査
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+          BASE_REF: origin/${{ github.base_ref }}
+        run: printf '%s' "$BODY" | node tools/test-count-check/check.mjs --base "$BASE_REF" --head HEAD --summary "$GITHUB_STEP_SUMMARY"
