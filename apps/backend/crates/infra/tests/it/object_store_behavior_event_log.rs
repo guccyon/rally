@@ -257,3 +257,45 @@ async fn reading_back_what_the_sink_wrote_equals_the_recorded_rows() {
     recorded.sort_by(|a, b| a.name.cmp(&b.name));
     assert_eq!(stored, recorded);
 }
+
+/// 初回の読み込みの測り（`cargo test -p infra --test it measure_ -- --ignored --nocapture`）。判定はせず、件数と時間を出す。
+/// InMemory のストアなので、ネットワークと S3 の遅さは入らない（実物の staging は測っていない）。
+#[tokio::test]
+#[ignore = "測りだけ。--ignored で流す"]
+async fn measure_first_and_second_query_with_10000_rows() {
+    let store = ProbeStore::new();
+    for object in 0..100u128 {
+        let lines: String = (0..100u128)
+            .map(|row| {
+                let n = object * 100 + row;
+                let event = registered(n, at(n as u64));
+                format!(
+                    "{}\n",
+                    infra::analytics_event_payload::line(&event, &Default::default()).unwrap()
+                )
+            })
+            .collect();
+        let key = object_store::path::Path::from(format!(
+            "events/{REGISTERED}/dt=1970-01-01/{object:032}.jsonl"
+        ));
+        object_store::ObjectStoreExt::put(&store, &key, lines.into())
+            .await
+            .unwrap();
+    }
+    let log = ObjectStoreBehaviorEventLog::new(Arc::new(store.clone()));
+
+    let started = std::time::Instant::now();
+    let first = log.events(&names(&[REGISTERED]), at(3600 * 24)).await.unwrap();
+    let first_took = started.elapsed();
+    let started = std::time::Instant::now();
+    let second = log.events(&names(&[REGISTERED]), at(3600 * 24)).await.unwrap();
+    let second_took = started.elapsed();
+
+    println!(
+        "測り: {} 行・100 オブジェクト 1 回目 {first_took:?}（GET {} 回）・2 回目 {second_took:?}",
+        first.len(),
+        store.gets().len()
+    );
+    assert_eq!(first.len(), 10_000);
+    assert_eq!(second.len(), 10_000);
+}

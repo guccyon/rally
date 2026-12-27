@@ -73,6 +73,11 @@ impl ObjectStoreAnalyticsSink {
         Ok(Self::new(Arc::new(store)))
     }
 
+    /// 書き込み先のストア（読み出し側が同じストアを読むため）。
+    pub(crate) fn store(&self) -> Arc<dyn ObjectStore> {
+        self.store.clone()
+    }
+
     /// `event` を書くキー。
     pub fn key(event: &AnalyticsEvent, id: Uuid) -> Result<Path, time::error::Format> {
         let attributes = attributes(event)?;
