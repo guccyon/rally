@@ -56,6 +56,16 @@ describe.each(operations)("$operationId", ({ path, operationId }) => {
       expect(p.schema).toEqual({ type: "string", format: "date" });
     }
   });
+
+  test("説明が式の正本と評価器の ADR をファイル名で指し、画面は計算しない", () => {
+    const description: string = doc.paths[path].get.description;
+    expect(description).toContain("specs/analytics/kpi.yaml");
+    expect(description).toContain("call_quality_score");
+    expect(description).toContain("docs/adr/0017-kpi-semantic-layer-evaluator.md");
+    expect(description).toContain("docs/adr/0018-call-quality-score-via-kpi-evaluator.md");
+    expect(description).not.toContain("domain");
+    expect(description).toContain("画面");
+  });
 });
 
 describe("応答のスキーマ", () => {

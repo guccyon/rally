@@ -17,7 +17,7 @@ prd:
   source: Issue guccyon/rally#1465 とその中のプランナーの要件（factory-requirements v1・Plan 15017）。式の正本は
     specs/analytics/kpi.yaml の call_quality_score、 値の出どころは specs/analytics/events.yaml
     の call.ended。ストーリー hq-finds-low-quality-calls（新しく書く）と cs-traces-vanished-booking（守る）。
-    新しい ADR「通話品質スコアの式は kpi.yaml を正本とし、domain の 1 か所に限って写す」。PRD の文書は specs/ にない。
+    新しい ADR「通話品質スコアの式は kpi.yaml を正本とし、ADR 0017 の評価器で評価する（写さない）」（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。PRD の文書は specs/ にない。
   success: 本部が 1 つの画面で、直近 30 日に終わったビデオ通話を品質スコアの低い順に見られ（日時・生徒・コーチ・スコアと 4 つの値）、同じ期間のコーチ別の品質も見られる。
     低品質の行から予約の詳細へ進み、また品質の画面に戻れる。staging の合成シードでは、回線品質の低いセッションが一覧の上に並ぶ。コーチ・生徒は見られない（403）。
 notes:
@@ -394,7 +394,7 @@ judgments:
   decision: 品質の画面から来たときだけ戻る先のリンクを足す。中身・契約は変えない
   question: 予約の詳細（既存の画面）をどこまで変えるか
 - kind: system_interface
-  note: 新しい ADR（式は kpi.yaml が正本、写しは domain の 1 か所）に合わせ、admin-web に 3 か所目の写しを作らない
+  note: 新しい ADR（式は kpi.yaml が正本で、backend は評価器で出し写さない）に合わせ、admin-web に 3 か所目の写しを作らない
   decision: API が score・is_low_quality・low_quality_threshold を返し、画面は出すだけ
   question: スコアとしきい値を画面で計算するか
 - kind: system_interface

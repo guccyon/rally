@@ -15,7 +15,7 @@ score = clamp(100
   - 10 * disconnect_count, 0, 100)
 ```
 
-> ADR 0018 が、この決定の「バックエンドに写さない」の部分を置き換える（式の正本は kpi.yaml のまま、写しは domain/live_lesson の 1 か所に限る）。
+> 式は kpi.yaml の 1 か所のまま。本部の API が通話ごとのスコアを返す方法は ADR 0017 の評価器で出し、式を写さない（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。
 
 初期値は ITU-T G.114 / G.1010 の目安（往復 150 ms、ジッタ 30 ms）に寄せた仮の重み。合成シードで分布を見て P1 中に改訂する。
 

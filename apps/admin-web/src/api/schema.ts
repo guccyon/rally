@@ -666,11 +666,11 @@ export interface paths {
          *     低い順に返す。本部が品質の悪かった通話を見つけ、代表の予約の詳細（`getBooking`）へ進むための一覧。本部の役割のトークンだけが
          *     呼べる（コーチ・生徒は 403）。
          *
-         *     しきい値・期間・並べ方はここが正本（実装は backend の domain の 1 か所）。応答の `low_quality_threshold`・`limit`・`from`・`to`
+         *     しきい値・期間・並べ方の正本はこの説明。応答の `low_quality_threshold`・`limit`・`from`・`to`
          *     にも使った値を載せる。
          *
          *     - 対象: 終了して指標のあるセッションだけ。通話中のセッションと、本部が終わらせたセッション（指標がない）は一覧にも件数にも入れない
-         *     - スコア: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score`。実装は domain の 1 か所に写す（docs/adr/0018）。
+         *     - スコア: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score`。backend は docs/adr/0017-kpi-semantic-layer-evaluator.md の評価器で計算する（式をコードにも SQL にも写さない。決まりは docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。
          *       0〜100 の整数（四捨五入）。画面はスコアもしきい値も計算せず、`score`・`is_low_quality`・`low_quality_threshold` をそのまま出す
          *     - 低品質: `score` が `low_quality_threshold`（今は 80）未満。`is_low_quality` と同じ
          *     - 期間: 終了の時刻 `ended_at` の日本時間の日付が `from` から `to` まで（両端を含む）のセッション。`from` の日本時間 0 時（含む）から
@@ -712,8 +712,8 @@ export interface paths {
          *     対象・スコア・低品質・期間は `listCallQualitySessions` と同じで、そちらの説明が正本（しきい値・期間・並べ方はこの説明のとおり）。
          *
          *     - 対象: 終了して指標のあるセッションだけ。通話中のセッションと、本部が終わらせたセッション（指標がない）は集計に入れない
-         *     - スコア: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score`。実装は domain の 1 か所に写す（docs/adr/0018）。
-         *       `average_score` は通話ごとの `score`（整数）の平均（kpi.yaml の式と同じ）で、画面が整数に四捨五入して出す
+         *     - スコア: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score`。backend は docs/adr/0017-kpi-semantic-layer-evaluator.md の評価器で計算する（式をコードにも SQL にも写さない。決まりは docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。
+         *       `average_score` は通話ごとの `score`（整数）の平均（kpi.yaml の式と同じ）で、画面は計算せず（整数への四捨五入だけ画面が行う）、API の値をそのまま出す
          *     - 期間: `from`・`to`（日本時間の日付）の規則は `listCallQualitySessions` と同じ（終了の時刻 `ended_at` で区切る。省けば今日を含む 30 日。
          *       31 日を超える・`to` が `from` より前なら 422 `validation_failed`）。応答の `from`・`to` に使った期間を載せる
          *     - コーチごとに 1 行。期間内に対象のセッションが 0 件のコーチは載せない
@@ -3356,7 +3356,7 @@ export interface components {
         };
         /**
          * @description 終了して指標のある通話セッション 1 つの品質（`listCallQualitySessions` の 1 行）。指標は通話の終了時に記録した 4 つの値
-         *     （`call.ended` と同じ）。`score` は kpi.yaml の `call_quality_score` の式で domain が計算した値
+         *     （`call.ended` と同じ）。`score` は kpi.yaml の `call_quality_score` の式で backend の評価器（docs/adr/0017-kpi-semantic-layer-evaluator.md）が計算した値
          */
         CallQualitySession: {
             /** Format: uuid */
