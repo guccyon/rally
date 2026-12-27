@@ -60,19 +60,37 @@ void main() {
 
     expect(api.calls, contains('confirmBooking'));
     expect(find.text('予約が確定しました'), findsOneWidget);
-    expect(find.text(chooseHow), findsOneWidget);
+    expect(find.text(chooseHow), findsNothing);
     expect(find.textContaining('初回'), findsNothing);
     expect(find.text('ビデオ通話で受ける'), findsOneWidget);
-    expect(find.text('動画を送って添削を受ける'), findsOneWidget);
+    expect(find.text('動画を送って添削を受ける'), findsNothing);
   });
 
-  testWidgets('確定待ちの予約を確定すると、「初回」と出さずにレッスンの受け方を選べる', (tester) async {
-    final api = FakeStudentApi();
+  testWidgets('体験でない確定待ちの予約を確定すると、受け方を選ぶ文も動画の送付も出さず「ビデオ通話で受ける」だけが出る', (tester) async {
+    final regular = Fixtures.bookingWith(
+      Booking(
+        bookingId: Fixtures.bookingId,
+        slotId: Fixtures.slotId,
+        studentId: Fixtures.studentId,
+        coachId: Fixtures.coachId,
+        isTrial: false,
+        status: BookingStatus.pending,
+        startsAt: Fixtures.slot.startsAt,
+        createdAt: Fixtures.now,
+        endsAt: Fixtures.slot.endsAt,
+        sport: Sport.tennis,
+        coachDisplayName: '山田 花子',
+      ),
+      status: BookingStatus.pending,
+    );
+    final api = FakeStudentApi(
+      myBookings: [MyBooking(booking: regular, slot: Fixtures.slot)],
+    );
     await pumpScreen(
       tester,
       const BookingPendingScreen(),
       api: api,
-      initial: pending(),
+      initial: pending().copyWith(booking: regular),
     );
 
     expect(find.text('予約の確定待ち'), findsOneWidget);
@@ -84,6 +102,26 @@ void main() {
     expect(api.calls, ['confirmBooking']);
     expect(api.requests.single, Fixtures.bookingId);
     expect(find.text('予約が確定しました'), findsOneWidget);
+    expect(find.text(chooseHow), findsNothing);
+    expect(find.textContaining('初回'), findsNothing);
+    expect(find.text('ビデオ通話で受ける'), findsOneWidget);
+    expect(find.text('動画を送って添削を受ける'), findsNothing);
+  });
+
+  testWidgets('体験予約の確定では、今までどおり受け方を選ぶ文と両方のボタンが出る', (tester) async {
+    final api = FakeStudentApi();
+    await pumpScreen(
+      tester,
+      const BookingPendingScreen(),
+      api: api,
+      initial: pending(),
+    );
+
+    await tapText(tester, '予約を確定する');
+
+    expect(api.calls, ['confirmBooking']);
+    expect(find.text('予約が確定しました'), findsOneWidget);
+    expect(find.text('体験予約'), findsOneWidget);
     expect(find.text(chooseHow), findsOneWidget);
     expect(find.textContaining('初回'), findsNothing);
     expect(find.text('ビデオ通話で受ける'), findsOneWidget);
@@ -366,6 +404,36 @@ void main() {
       expect(find.text('予約が確定しました'), findsOneWidget);
       expect(find.text('予約を確定する'), findsNothing);
       expect(find.text('ビデオ通話で受ける'), findsOneWidget);
+    });
+
+    testWidgets('体験でない確定済みの予約を ID で開くと、日時・メニュー・「ビデオ通話で受ける」だけを出す', (tester) async {
+      final item = mine(BookingStatus.confirmed);
+      final api = FakeStudentApi(
+        myBookings: [
+          MyBooking(
+            booking: Fixtures.withLessonMenu(
+              item.booking,
+              Fixtures.bookingLessonMenu,
+            ),
+            slot: item.slot,
+          ),
+        ],
+      );
+      await openById(tester, api);
+
+      expect(find.text('予約が確定しました'), findsOneWidget);
+      expect(
+        find.text(formatTimeRange(item.slot.startsAt, item.slot.endsAt)),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(Fixtures.bookingLessonMenu.name),
+        findsOneWidget,
+      );
+      expect(find.text('ビデオ通話で受ける'), findsOneWidget);
+      expect(find.text(chooseHow), findsNothing);
+      expect(find.textContaining('初回'), findsNothing);
+      expect(find.text('動画を送って添削を受ける'), findsNothing);
     });
 
     testWidgets('キャンセル済み・見つからないなら旨と「ホームに戻る」を出し、確定もキャンセルも出さない', (tester) async {
