@@ -1,6 +1,6 @@
 //! KPI 評価の公開の型・ポートのスケルトン（t-320・t-259 c1）の形を固める試験。
 //!
-//! 型・フィールド・derive・シグネチャは、`application::analytics::kpi` の定義（ADR 0017 の「インターフェース」）のとおり。
+//! 型・フィールド・derive・シグネチャは、`application::analytics::kpi` の定義（docs/adr/0017-kpi-semantic-layer-evaluator.md の「公開の口」）のとおり。
 //! 定義がずれるとコンパイルが落ちる（網羅の match・関数ポインタの型注釈・trait 境界）。
 //!
 //! 本体が `todo!` の `KpiCatalog::parse`・`window`・`evaluate` と `EvaluateKpis::run` は、ここでは実行しない
