@@ -1,0 +1,50 @@
+type: UserStory
+id: hq-finds-low-quality-calls
+title: "本部が、品質の悪かったビデオ通話とそれが偏っているコーチを見つけ、気になった 1 件の予約の詳細へ進める"
+actor: headquarters
+goal: "通話品質の悪いレッスンを放置せず、どの通話がいつ悪かったか・どのコーチに偏っているかを見て、予約の中身を確かめる。見つけられないと、品質の悪化が問い合わせになるまで気づけない"
+reader: [headquarters, cs]
+entry: "本部がホームから「ビデオ通話の品質」の欄の入口を開く（#1465）"
+exit: "本部が、直近 30 日に終わったビデオ通話を品質スコアの低い順に見て、低品質の通話とコーチ別の低品質の割合を把握し、気になった通話の予約の詳細を開いて、また品質の画面へ戻れる"
+preconditions:
+  - "本部のロールでログインしている"
+  - "期間に終わったビデオ通話があり、回線品質の低いものが混ざっている（staging の合成シードは 15% ほど）"
+steps:
+  - where: "admin-web 本部のホーム"
+    do: "「ビデオ通話の品質」の欄の「スコアの低いビデオ通話とコーチ別の品質を見る」を押す"
+    sees: "「ビデオ通話の品質」の画面が開く"
+  - where: "admin-web 本部のビデオ通話の品質"
+    do: "開く（既定は今日までの 30 日。2 つの欄を別々に読む）"
+    sees: "終了した日付で区切った期間のビデオ通話が品質スコアの低い順に並び、低品質の行が上に固まる。各行に開始・品質・品質スコア・コーチ・生徒・4 つの値が出る。件数の文に総数と低品質の件数が出る"
+  - where: "admin-web 本部のビデオ通話の品質"
+    do: "コーチ別の表で、低品質の割合の高いコーチを見つけ、上の表でそのコーチの低いスコアの行を見る"
+    sees: "コーチごとのビデオ通話の数・品質スコアの平均・低品質の件数と割合が、割合の高い順に出る"
+  - where: "admin-web 本部のビデオ通話の品質"
+    do: "低品質の行の「開始」の日時（リンク）を押す"
+    sees: "その予約の詳細が開く（品質の画面から来たので、戻る先に「ビデオ通話の品質へ戻る」が出る）"
+  - where: "admin-web 本部の予約の詳細"
+    do: "予約の中身と状態が変わった記録を見て、「ビデオ通話の品質へ戻る」を押す（ブラウザーの戻るでも同じ）"
+    sees: "同じ期間のビデオ通話の品質の画面に戻る"
+  - where: "admin-web 本部のビデオ通話の品質"
+    do: "期間を変えて「この条件で見る」を押す（31 日を超えたら送らずに欄の下に誤りが出る）"
+    sees: "2 つの欄が最後に押した期間で読み直される"
+  - where: "admin-web 本部のビデオ通話の品質"
+    do: "「本部の画面へ戻る」を押す"
+    sees: "本部のホームに戻る"
+must_not:
+  - "通話中のものや、本部が終わらせたセッション（指標がない）が、一覧やコーチ別の集計に並ぶ"
+  - "コーチ・生徒が、品質の画面や API の中身を見られる"
+  - "画面がスコアやしきい値を自分で計算する（API の score・is_low_quality・low_quality_threshold をそのまま出す）"
+touches:
+  apps: [admin-web]
+  contexts: [live-lesson, scheduling, identity]
+  terms: [call_quality_score, low_quality_call, live_lesson_session, booking]
+  operations:
+    - admin-web.listCallQualitySessions
+    - admin-web.listCoachCallQuality
+    - admin-web.getBooking
+  events: [call.ended]
+origin:
+  issues: [1465, 1538]
+  note: "通話の終了時に品質の 4 つの値は記録していたが、本部が悪かった通話を見られなかった（Blueprint の機会「通話品質の可視化」）"
+status: active

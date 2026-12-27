@@ -287,7 +287,7 @@ terms:
       コーチ自身が申し出る操作・お休みの記録の一覧はまだない（specs/ux/issue-455.yaml）。
   - id: call_quality_score
     ja: "通話品質スコア"
-    definition: "終わった通話セッション 1 回ごとに接続品質の生の指標 4 つ（call.ended の属性）から減点式で出す 0〜100 の点を、期間の通話で平均した値で、式はセマンティック層の 1 か所だけに置き、バックエンドと API は計算も保存もしない。"
+    definition: "終わった通話セッション 1 回ごとに接続品質の生の指標 4 つ（call.ended の属性）から減点式で出す 0〜100 の点で、式の正本はセマンティック層（kpi.yaml）の call_quality_score で、バックエンドは評価器（docs/adr/0017-kpi-semantic-layer-evaluator.md）で評価して式を写さず、画面は計算しない（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。"
     context: analytics
     code: [call_quality_score, call.ended]
     states:
@@ -296,7 +296,15 @@ terms:
       ok: "問題なし"
       no_data: "指標なし"
     note: >-
-      式は specs/analytics/kpi.yaml の call_quality_score（docs/adr/0002 Q1）。admin-web の表の見出しでは「品質スコア」と縮めてよい（specs/design/content.yaml の glossary_mapping）。
-      states は本部の画面（#1465）の 4 つの値の呼び名で、色は specs/design/components.yaml の status_tag の call_quality_state（low だけ danger）。
-      ok は 80 以上、no_data は指標を持つ通話がない（点数は「—」。本部が終わったことにした通話は指標を持たない）。low と fair の境の点と契約の enum のキーは
-      まだ決めておらず（仮）、#1465 の契約で決めたら合わせる（specs/design/governance.yaml の requests の glossary-call-quality）。
+      式の正本は specs/analytics/kpi.yaml の call_quality_score（docs/adr/0002 Q1。行ごとの評価の決まりは docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。kpi.yaml では期間の通話のスコアの平均を指す。
+      admin-web の表の見出しでは「品質スコア」と縮めてよい（specs/design/content.yaml の glossary_mapping）。
+      admin-web の契約は低品質を is_low_quality（score < low_quality_threshold、今は 80）の 2 値で表す。fair（やや低い）・no_data（指標なし）に当たる契約のキーはない
+      （指標のない通話は一覧にも集計にも入らない）。states はデザインシステムの call_quality_state の仮のキーと呼び名で、admin-web の試験（designCallQuality）が見るので残す。specs/design の call_quality_state（low・fair・ok・no_data）との揃えは #1540 とデザインシステムの requests（glossary-call-quality）に引き継ぐ。
+  - id: low_quality_call
+    ja: "低品質の通話"
+    definition: "終わって指標のある通話セッションのうち、通話品質スコアがしきい値（今は 80）より低いもので、admin-web の本部の画面では「低品質」と出す。"
+    context: live-lesson
+    code: [is_low_quality, low_quality_threshold, listCallQualitySessions, listCoachCallQuality]
+    note: >-
+      しきい値は重みと一緒に見直す（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。画面はしきい値を持たず、API の low_quality_threshold と is_low_quality を出す。
+      通話中のセッションと本部が終わらせたセッション（指標がない）は含まない。admin-web の画面の語は「ビデオ通話」（live_lesson_session の呼び名）に合わせる。
