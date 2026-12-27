@@ -5,5 +5,6 @@
 mod analytics_emission;
 mod ci_paths;
 mod kpi_semantic_layer;
+mod kpi_skeleton;
 mod lesson_reminder_resumption;
 mod user_stories;
