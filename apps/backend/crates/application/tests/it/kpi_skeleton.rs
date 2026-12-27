@@ -3,8 +3,8 @@
 //! 型・フィールド・derive・シグネチャは、`application::analytics::kpi` の定義（docs/adr/0017-kpi-semantic-layer-evaluator.md の「公開の口」）のとおり。
 //! 定義がずれるとコンパイルが落ちる（網羅の match・関数ポインタの型注釈・trait 境界）。
 //!
-//! 本体が `todo!` の `KpiCatalog::parse`・`window`・`evaluate` と `EvaluateKpis::run` は、ここでは実行しない
-//! （シグネチャをコンパイルで固めるだけ。中身の試験は t-321・t-322 が足す）。
+//! 本体が `todo!` の `KpiCatalog::evaluate` と `EvaluateKpis::run` は、ここでは実行しない
+//! （シグネチャをコンパイルで固めるだけ。中身の試験は t-322 が足す。`parse`・`window` は kpi_evaluation.rs）。
 //! repo の外のファイル・DB・`specs/analytics/kpi.yaml` は読まない。
 
 use std::{
