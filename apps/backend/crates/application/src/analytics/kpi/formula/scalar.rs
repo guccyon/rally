@@ -69,7 +69,9 @@ impl Scalar<'_> {
     /// 比較（`=`・`<>`・`<`・`<=`・`>`・`>=`）。型が違う・`Null` を含むなら `Null`。
     pub(crate) fn compare(op: BinaryOp, left: Self, right: Self) -> Self {
         let ordering = match (left, right) {
-            (Self::Number(a), Self::Number(b)) | (Self::Span(a), Self::Span(b)) => a.partial_cmp(&b),
+            (Self::Number(a), Self::Number(b)) | (Self::Span(a), Self::Span(b)) => {
+                a.partial_cmp(&b)
+            }
             (Self::Time(a), Self::Time(b)) => Some(a.cmp(&b)),
             (Self::Text(a), Self::Text(b)) => Some(a.cmp(b)),
             (Self::Bool(a), Self::Bool(b)) => Some(a.cmp(&b)),

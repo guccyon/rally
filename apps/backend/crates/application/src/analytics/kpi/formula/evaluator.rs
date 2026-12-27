@@ -92,15 +92,19 @@ impl<'a> Evaluator<'a> {
             return false;
         }
         let bindings = Bindings::root(&kpi.formula.alias, record);
-        let own = kpi.formula.observation_offsets().into_iter().any(|(path, n)| {
-            match bindings.attribute(path).map(Scalar::from) {
-                Some(Scalar::Time(t)) => match Scalar::shifted(t, (n * SECS_PER_DAY) as f64) {
-                    Scalar::Time(done) => done > self.now,
-                    _ => true,
+        let own = kpi
+            .formula
+            .observation_offsets()
+            .into_iter()
+            .any(
+                |(path, n)| match bindings.attribute(path).map(Scalar::from) {
+                    Some(Scalar::Time(t)) => match Scalar::shifted(t, (n * SECS_PER_DAY) as f64) {
+                        Scalar::Time(done) => done > self.now,
+                        _ => true,
+                    },
+                    _ => false,
                 },
-                _ => false,
-            }
-        });
+            );
         own || kpi
             .formula
             .variance_refs()
@@ -129,8 +133,10 @@ impl<'a> Evaluator<'a> {
                     Aggregate::Value(hits as f64 / rows.len() as f64)
                 }
                 (Function::Avg | Function::Median, [e]) => {
-                    let values: Vec<f64> =
-                        per_row(e).into_iter().filter_map(Scalar::as_number).collect();
+                    let values: Vec<f64> = per_row(e)
+                        .into_iter()
+                        .filter_map(Scalar::as_number)
+                        .collect();
                     if *function == Function::Avg {
                         Aggregate::mean(&values)
                     } else {
@@ -179,7 +185,10 @@ impl<'a> Evaluator<'a> {
         };
         let mut groups: Vec<(Scalar<'a>, Vec<&'a BehaviorEventRecord>)> = Vec::new();
         for &record in rows {
-            let Some(k) = Bindings::root(alias, record).attribute(key).map(Scalar::from) else {
+            let Some(k) = Bindings::root(alias, record)
+                .attribute(key)
+                .map(Scalar::from)
+            else {
                 continue;
             };
             match groups.iter_mut().find(|(g, _)| *g == k) {
@@ -198,7 +207,12 @@ impl<'a> Evaluator<'a> {
                     .into_iter()
                     .filter(|r| self.admits(&target.formula, r))
                     .collect();
-                match self.aggregate(&target.formula.body, &target.formula.alias, &members, depth + 1) {
+                match self.aggregate(
+                    &target.formula.body,
+                    &target.formula.alias,
+                    &members,
+                    depth + 1,
+                ) {
                     Aggregate::Value(v) => Some(v),
                     _ => None,
                 }
@@ -272,7 +286,13 @@ impl<'a> Evaluator<'a> {
     }
 
     /// 二項演算。`and`・`or` は 3 値（`Null` は不明）で、左で決まれば右を評価しない。
-    fn binary(&self, op: BinaryOp, left: &Expr, right: &Expr, bindings: &Bindings<'a, '_>) -> Scalar<'a> {
+    fn binary(
+        &self,
+        op: BinaryOp,
+        left: &Expr,
+        right: &Expr,
+        bindings: &Bindings<'a, '_>,
+    ) -> Scalar<'a> {
         let l = self.scalar(left, bindings);
         match op {
             BinaryOp::And | BinaryOp::Or => {
