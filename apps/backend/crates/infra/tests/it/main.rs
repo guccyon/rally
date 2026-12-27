@@ -4,9 +4,11 @@
 
 mod access_token_backend;
 mod analytics_common_attributes;
+mod analytics_destination;
 mod analytics_event_payload;
 mod domain_event_payload;
 mod in_memory_domain_event_bus;
+mod kpi_catalog_source;
 mod migration_conventions;
 mod mock_ai_feedback_generator;
 mod mock_alt_video_call_provider;
@@ -14,6 +16,7 @@ mod mock_push_sender;
 mod mock_video_call_provider;
 mod mock_video_storage;
 mod object_store_analytics_sink;
+mod object_store_behavior_event_log;
 mod pg_account_repository;
 mod pg_announcement_draft_repository;
 mod pg_announcement_repository;
@@ -33,6 +36,7 @@ mod pg_notification_repository;
 mod pg_notification_settings_repository;
 mod pg_slot_repository;
 mod pg_video_repository;
+mod recorded_behavior_event_log;
 mod schema;
 mod support;
 mod video_call_provider_contract;

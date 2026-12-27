@@ -1006,9 +1006,11 @@ name = "infra"
 version = "0.1.0"
 dependencies = [
  "application",
+ "async-trait",
  "axum",
  "base64 0.22.1",
  "domain",
+ "futures-util",
  "hmac",
  "object_store",
  "rand",
