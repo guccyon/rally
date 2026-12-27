@@ -2,6 +2,8 @@
 //!
 //! Gen1 の行動トラッキングはモック。発火の失敗でユースケースを失敗させないので、戻り値はない。
 
+pub mod kpi;
+
 use std::{future::Future, time::SystemTime};
 
 use domain::{
