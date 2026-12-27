@@ -285,10 +285,16 @@ async fn measure_first_and_second_query_with_10000_rows() {
     let log = ObjectStoreBehaviorEventLog::new(Arc::new(store.clone()));
 
     let started = std::time::Instant::now();
-    let first = log.events(&names(&[REGISTERED]), at(3600 * 24)).await.unwrap();
+    let first = log
+        .events(&names(&[REGISTERED]), at(3600 * 24))
+        .await
+        .unwrap();
     let first_took = started.elapsed();
     let started = std::time::Instant::now();
-    let second = log.events(&names(&[REGISTERED]), at(3600 * 24)).await.unwrap();
+    let second = log
+        .events(&names(&[REGISTERED]), at(3600 * 24))
+        .await
+        .unwrap();
     let second_took = started.elapsed();
 
     println!(

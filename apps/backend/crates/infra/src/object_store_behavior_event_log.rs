@@ -77,7 +77,8 @@ impl ObjectStoreBehaviorEventLog {
             .map(|(n, line)| {
                 let value: Value = serde_json::from_str(line)
                     .map_err(|e| format!("{key} の {} 行目: {e}", n + 1))?;
-                record(name, &value["attributes"]).map_err(|e| format!("{key} の {} 行目: {e}", n + 1))
+                record(name, &value["attributes"])
+                    .map_err(|e| format!("{key} の {} 行目: {e}", n + 1))
             })
             .collect()
     }
