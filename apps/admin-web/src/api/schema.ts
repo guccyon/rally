@@ -653,6 +653,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/headquarters/call-quality/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 通話品質の低い順のセッションの一覧（本部）
+         * @description 終了した通話セッション（glossary の live_lesson_session）を、終了時に記録した通話の品質の 4 つの値から出した品質スコアの
+         *     低い順に返す。本部が品質の悪かった通話を見つけ、代表の予約の詳細（`getBooking`）へ進むための一覧。本部の役割のトークンだけが
+         *     呼べる（コーチ・生徒は 403）。
+         *
+         *     しきい値・期間・並べ方はここが正本（実装は backend の domain の 1 か所）。応答の `low_quality_threshold`・`limit`・`from`・`to`
+         *     にも使った値を載せる。
+         *
+         *     - 対象: 終了して指標のあるセッションだけ。通話中のセッションと、本部が終わらせたセッション（指標がない）は一覧にも件数にも入れない
+         *     - スコア: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score`。実装は domain の 1 か所に写す（通話品質スコアの式の ADR を参照）。
+         *       0〜100 の整数（四捨五入）。画面はスコアもしきい値も計算せず、`score`・`is_low_quality`・`low_quality_threshold` をそのまま出す
+         *     - 低品質: `score` が `low_quality_threshold`（今は 80）未満。`is_low_quality` と同じ
+         *     - 期間: 終了の時刻 `ended_at` の日本時間の日付が `from` から `to` まで（両端を含む）のセッション。`from` の日本時間 0 時（含む）から
+         *       `to` の翌日の日本時間 0 時（含まない）まで（kpi.yaml の `window_on`）。`from`・`to` は任意で、両方省けば今日（日本時間）を含む
+         *       30 日（`to` が今日、`from` が 29 日前）。`from` だけなら `from` から 30 日目まで、`to` だけなら `to` の 29 日前から（どちらも 30 日）。
+         *       1 日以上 31 日まで（`from` と `to` を含めて数える）
+         *     - 31 日を超える・`to` が `from` より前・`from` / `to` が `YYYY-MM-DD` の日付でないときは 422 `validation_failed`（`message` に理由）
+         *     - 並べ方: `score` の昇順。同じ `score` は `ended_at` の新しい順、さらに同じなら `session_id` の順
+         *     - 件数の上限 `limit`（今は 100）。期間の対象が上限を超えるときは先頭（スコアの低い側）の `limit` 件だけを返す。`total_count` は上限を
+         *       かける前の対象の件数、`low_quality_count` はそのうち低品質の件数（`sessions` の件数とは限らない）
+         *     - グループレッスンのセッションは代表の予約（`booking_id`）の生徒を `student_display_name` に載せ、参加者の数を `participant_count` に載せる。
+         *       表示名は今のアカウントの表示名で、引けないとき（アカウントがない）は null
+         *     - 該当するセッションがなければ `sessions` は空の配列（件数は 0）
+         *     - 照会だけで、何も保存しない
+         *
+         *     パスパラメータを受けないので 404 はない。行動イベントは発火しない。
+         */
+        get: operations["listCallQualitySessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/headquarters/call-quality/coaches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * コーチ別の通話品質の集計（本部）
+         * @description 終了した通話セッションの品質を、コーチごとに集計して返す。本部がどのコーチに低品質の通話が偏っているかを見るための集計。
+         *     本部の役割のトークンだけが呼べる（コーチ・生徒は 403）。
+         *
+         *     対象・スコア・低品質・期間は `listCallQualitySessions` と同じで、そちらの説明が正本（しきい値・期間・並べ方はこの説明のとおり）。
+         *
+         *     - 対象: 終了して指標のあるセッションだけ。通話中のセッションと、本部が終わらせたセッション（指標がない）は集計に入れない
+         *     - スコア: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score`。実装は domain の 1 か所に写す（通話品質スコアの式の ADR を参照）。
+         *       `average_score` は通話ごとの `score`（整数）の平均（kpi.yaml の式と同じ）で、画面が整数に四捨五入して出す
+         *     - 期間: `from`・`to`（日本時間の日付）の規則は `listCallQualitySessions` と同じ（終了の時刻 `ended_at` で区切る。省けば今日を含む 30 日。
+         *       31 日を超える・`to` が `from` より前なら 422 `validation_failed`）。応答の `from`・`to` に使った期間を載せる
+         *     - コーチごとに 1 行。期間内に対象のセッションが 0 件のコーチは載せない
+         *     - `low_quality_rate` は `low_quality_count` ÷ `session_count` の割合（0〜1。百分率ではない）。`listCallQualitySessions` の
+         *       `packet_loss_rate`（百分率 0〜100）と取り違えない
+         *     - 並べ方: `low_quality_rate` の降順。同じ割合は `session_count` の降順、さらに同じなら `coach_id` の順
+         *     - 件数の上限・ページングはない。該当するコーチがなければ `coaches` は空の配列
+         *     - 照会だけで、何も保存しない
+         *
+         *     パスパラメータを受けないので 404 はない。行動イベントは発火しない。
+         */
+        get: operations["listCoachCallQuality"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lesson-reviews/{review_id}/handling": {
         parameters: {
             query?: never;
@@ -3274,6 +3355,103 @@ export interface components {
             reviews: components["schemas"]["LowRatedLessonReview"][];
         };
         /**
+         * @description 終了して指標のある通話セッション 1 つの品質（`listCallQualitySessions` の 1 行）。指標は通話の終了時に記録した 4 つの値
+         *     （`call.ended` と同じ）。`score` は kpi.yaml の `call_quality_score` の式で domain が計算した値
+         */
+        CallQualitySession: {
+            /** Format: uuid */
+            session_id: string;
+            /**
+             * Format: uuid
+             * @description 代表の予約の ID（グループレッスンでは最初に予約した生徒の予約）。予約の詳細（`getBooking`）へ進む先
+             */
+            booking_id: string;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description 終了の時刻。期間はこの時刻の日本時間の日付で区切る
+             */
+            ended_at: string;
+            /** @description 通話の長さ（秒） */
+            duration_sec: number;
+            /** Format: uuid */
+            coach_id: string;
+            /** @description コーチの今の表示名。引けないとき（アカウントがない）は null */
+            coach_display_name: string | null;
+            /** @description 代表の予約の生徒の今の表示名。引けないとき（アカウントがない）は null */
+            student_display_name: string | null;
+            /** @description セッションの参加した生徒の数（グループレッスンでは 2 以上。画面は「ほか n 人」と出す） */
+            participant_count: number;
+            /** @description パケットロス率。百分率（0〜100。`call.ended` と同じ） */
+            packet_loss_rate: number;
+            /** @description ジッター（ミリ秒） */
+            jitter_ms: number;
+            /** @description 往復の遅れ（ミリ秒） */
+            round_trip_ms: number;
+            /** @description 切断の回数 */
+            disconnect_count: number;
+            /** @description 通話品質スコア（0〜100 の整数。高いほどよい）。式の正本は kpi.yaml の `call_quality_score` */
+            score: number;
+            /** @description `score` がレスポンスの `low_quality_threshold` 未満か */
+            is_low_quality: boolean;
+        };
+        /** @description 通話品質の低い順のセッションの一覧（しきい値・期間・並べ方・上限は `listCallQualitySessions` の説明） */
+        CallQualitySessionList: {
+            /**
+             * Format: date
+             * @description 使った期間の始まりの日付（日本時間。含む）
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description 使った期間の終わりの日付（日本時間。含む）
+             */
+            to: string;
+            /** @description 低品質とする `score` のしきい値（未満が低品質）。今は 80 */
+            low_quality_threshold: number;
+            /** @description `sessions` の件数の上限。今は 100 */
+            limit: number;
+            /** @description 期間の対象のセッションの数（上限をかける前） */
+            total_count: number;
+            /** @description そのうち低品質のセッションの数（上限をかける前） */
+            low_quality_count: number;
+            /** @description `score` の昇順（同じなら `ended_at` の新しい順、さらに `session_id` の順）。最大 `limit` 件 */
+            sessions: components["schemas"]["CallQualitySession"][];
+        };
+        /** @description コーチ 1 人の、期間内に終了したセッションの通話品質の集計（`listCoachCallQuality` の 1 行） */
+        CoachCallQuality: {
+            /** Format: uuid */
+            coach_id: string;
+            /** @description コーチの今の表示名。引けないとき（アカウントがない）は null */
+            coach_display_name: string | null;
+            /** @description 期間内に終了して指標のあるセッションの数 */
+            session_count: number;
+            /** @description 通話ごとの `score` の平均（丸めない） */
+            average_score: number;
+            /** @description そのうち低品質（`score` が `low_quality_threshold` 未満）のセッションの数 */
+            low_quality_count: number;
+            /** @description 低品質の割合（`low_quality_count` ÷ `session_count`）。0〜1 の割合で、百分率ではない */
+            low_quality_rate: number;
+        };
+        /** @description コーチ別の通話品質の集計（期間・並べ方は `listCoachCallQuality` の説明） */
+        CoachCallQualityList: {
+            /**
+             * Format: date
+             * @description 使った期間の始まりの日付（日本時間。含む）
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description 使った期間の終わりの日付（日本時間。含む）
+             */
+            to: string;
+            /** @description 低品質とする `score` のしきい値（未満が低品質）。今は 80 */
+            low_quality_threshold: number;
+            /** @description `low_quality_rate` の降順（同じなら `session_count` の降順、さらに `coach_id` の順） */
+            coaches: components["schemas"]["CoachCallQuality"][];
+        };
+        /**
          * @description student-app の LessonType と同じ値。live_lesson: 同期レッスン（ビデオ通話）/ async_lesson: 非同期レッスン（動画添削）
          * @enum {string}
          */
@@ -4770,6 +4948,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LowRatedLessonReviewList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listCallQualitySessions: {
+        parameters: {
+            query?: {
+                /** @description 終了した期間の始まりの日付（日本時間。含む）。省けば今日を含む 30 日の始まり（`to` だけなら `to` の 29 日前） */
+                from?: string;
+                /** @description 終了した期間の終わりの日付（日本時間。含む）。省けば今日（`from` だけなら `from` から 30 日目） */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 通話品質の低い順のセッションの一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallQualitySessionList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listCoachCallQuality: {
+        parameters: {
+            query?: {
+                /** @description 終了した期間の始まりの日付（日本時間。含む）。省けば今日を含む 30 日の始まり（`listCallQualitySessions` と同じ） */
+                from?: string;
+                /** @description 終了した期間の終わりの日付（日本時間。含む）。省けば今日（`listCallQualitySessions` と同じ） */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description コーチ別の通話品質の集計 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachCallQualityList"];
                 };
             };
             401: components["responses"]["Unauthorized"];
