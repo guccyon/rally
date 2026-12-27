@@ -398,6 +398,42 @@ void main() {
       expect(state.booking?.bookingId, Fixtures.bookingId);
     });
 
+    testWidgets('体験でない確定済みの予約が 2 件あるとき、リマインドから開く予約は「ビデオ通話で受ける」だけを出し、5 分前を過ぎると入室前チェックに進める', (
+      tester,
+    ) async {
+      final api = FakeStudentApi(
+        notifications: [reminder],
+        myBookings: [
+          Fixtures.myBooking(
+            bookingId: 'booking-other',
+            startsIn: const Duration(days: 2),
+          ),
+          Fixtures.myBooking(
+            bookingId: Fixtures.bookingId,
+            startsIn: const Duration(minutes: 3),
+          ),
+        ],
+      );
+      expect(api.myBookings.every((b) => !b.booking.isTrial), isTrue);
+      final container = await pumpHome(tester, api);
+      await openNotifications(tester);
+
+      await tester.tap(tileOf(reminder));
+      await tester.pumpAndSettle();
+
+      expect(find.text('予約が確定しました'), findsOneWidget);
+      expect(find.text('ビデオ通話で受ける'), findsOneWidget);
+      expect(find.text('レッスンの受け方を選んでください。'), findsNothing);
+      expect(find.textContaining('初回'), findsNothing);
+      expect(find.text('動画を送って添削を受ける'), findsNothing);
+
+      await tapText(tester, 'ビデオ通話で受ける');
+
+      final state = container.read(studentFlowProvider);
+      expect(state.step, FlowStep.prejoinCheck);
+      expect(state.booking?.bookingId, Fixtures.bookingId);
+    });
+
     testWidgets('予約の入口は開いた時点のサーバーの記録で出し、キャンセル済みなら入室の道を出さない', (tester) async {
       final api = FakeStudentApi(
         notifications: [reminder],

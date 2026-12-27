@@ -15,7 +15,8 @@ import '../ui/labels.dart';
 import '../ui/theme/rally_tokens.dart';
 import '../ui/ticking_now.dart';
 
-/// 予約の確定待ち（`confirmBooking`）。確定したらレッスンの受け方を選ぶ。
+/// 予約の確定待ち（`confirmBooking`）。確定したら、体験予約（`Booking.isTrial`）だけレッスンの受け方（ビデオ通話か動画の送付）を選ぶ。
+/// 体験でない予約は「ビデオ通話で受ける」だけを出し、受け方を選ぶ文と動画の送付は出さない。
 /// 「ビデオ通話で受ける」は開始 5 分前から押せ、押すと入室前チェックを開く（それより早いときは開ける時刻を出す）。
 /// 予約した時点のレッスンメニューの写し（`Booking.lesson_menu`）があれば、その名前と 1 回の時間も出す。
 /// 体験予約の直後のほか、ホームの「次にやること」や自分の予約から予約の ID で開く（`listMyBookings` から読み直す。[StudentFlowState.bookingLookup]）。
@@ -115,14 +116,19 @@ class BookingPendingScreen extends ConsumerWidget {
             onPressed: state.busy ? null : () => _confirmCancel(context, ref),
           ),
         ] else ...[
-          const Text('レッスンの受け方を選んでください。'),
-          const SizedBox(height: 8),
+          // 受け方を選ぶ文と動画の送付は体験予約だけ（月額契約の生徒の通常の予約はビデオ通話の入口だけ。#1810）
+          if (booking.isTrial) ...[
+            const Text('レッスンの受け方を選んでください。'),
+            const SizedBox(height: 8),
+          ],
           _LiveLessonEntry(startsAt: booking.startsAt, busy: state.busy),
-          const SizedBox(height: 8),
-          OutlinedButton(
-            onPressed: state.busy ? null : notifier.chooseVideo,
-            child: const Text('動画を送って添削を受ける'),
-          ),
+          if (booking.isTrial) ...[
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: state.busy ? null : notifier.chooseVideo,
+              child: const Text('動画を送って添削を受ける'),
+            ),
+          ],
         ],
       ],
     );

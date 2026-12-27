@@ -6,6 +6,12 @@
   - relations: identity.coaches と各コンテキストの student/headquarters 参照元
   - constraints: accounts_sport_only_for_students, accounts_account_id_role_key UNIQUE(account_id,role), accounts_email_key UNIQUE(lower(email))
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/migrations/20261026000001_expand_identity.sql#L5-L24
+- identity.login_codes は生徒のログインの確認コードの表で、lower(email) ごとに 1 行（送り直すと置き換え、合ったら消す）。生徒のアカウントの無いメールアドレスにも account_id NULL の送らない行を作り、応答から登録の有無を明かさない
+  - name: identity.login_codes
+  - 主な列: email_key（PK。lower(email)）, email, account_id（NULL 可）, account_role（'student' 固定）, code（6 桁の数字）, issued_at, failed_attempts
+  - 持ち主: PgAccountRepository（LoginCodeRepository）
+  - 期限など: 期限 10 分・送り直しの待ち 60 秒・間違いの上限 5 回は domain の LoginCodeChallenge が決め、DB は持たない
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/migrations/20261116000002_expand_login_codes.sql#L1-L40, guccyon/rally@6c72ea5:apps/backend/crates/infra/src/pg_login_code_repository.rs#L16-L75
 - identity.login_codes: メールごとに 1 行の生徒ログイン確認コード。生徒でないメールにも account_id NULL の行を作る
   - name: identity.login_codes
   - columns: email_key(PK lower(email)), email, account_id, account_role, code(6桁), issued_at, failed_attempts
@@ -23,25 +29,26 @@
   - owner: application::notification（NotificationRepository / infra::PgNotificationRepository）
   - key_columns: recipient, push の中身（種類と対象）, created_at, read_at
   - 出どころ: guccyon/rally@b3a9062:apps/backend/README.md#L486-L492, guccyon/rally@b3a9062:apps/backend/crates/application/src/notification/notification_repository.rs#L10-L25
+- notification.notifications はお知らせの表で、種類ごとの一意索引で 1 件にしぼり（ON CONFLICT DO NOTHING で入った行の数を返す）、並びは created_at と seq
+  - name: notification.notifications
+  - 主な列: notification_id, kind, recipient_id, student_id, coach_id, booking_id, video_id, review_id, thread_id, message_id, sender_role, announcement_id, lesson_reminder_timing, created_at, read_at, seq, suppressed
+  - 持ち主: PgNotificationRepository（notification コンテキスト）
+  - 一意索引: notifications_one_per_push, notifications_one_per_video_review_request, notifications_one_per_announcement, notifications_one_per_lesson_reminder
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/src/pg_notification_repository.rs#L36-L74
 - review.lesson_reviews はレッスンの評価の表で、完了したレッスン 1 件につき 1 行（lesson_reviews_lesson_id_key）。返信と本部の対応済みの印も持つ
   - name: review.lesson_reviews
   - owner: application::review（LessonReviewRepository / infra::PgLessonReviewRepository）
   - key_columns: lesson_id（一意）, coach_id, student_id, 点・一言, 返信, 対応済みの印
   - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/review/repository.rs#L12-L50
-- scheduling.bookings は予約の表で、PgBookingRepository が持ち主（スロットの状態の更新も同じトランザクションで行う）
-  - name: scheduling.bookings
-  - owner: PgBookingRepository
-  - columns: booking_id, slot_id, student_id, is_trial, status, created_at, confirmed_at, cancelled_at, lesson_menu_id, lesson_menu_name, lesson_menu_duration_minutes, cancelled_by, cancel_reason, consumes_quota
-  - constraints: bookings_one_active_per_slot_student, bookings_lesson_menu_shape, bookings_status_timestamps
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/pg_booking_repository.rs#L41-L114
 - scheduling.bookings: 予約。status は pending/confirmed/cancelled、有効な予約は枠ごとに 1 件まで（部分一意索引）
   - name: scheduling.bookings
   - columns: booking_id, slot_id, student_id(+student_role), is_trial, status, cancel_reason, confirmed_at, cancelled_at, consumes_quota(後から追加)
   - relations: slots, identity.accounts(student)
   - constraints: bookings_status_timestamps, bookings_one_active_per_slot (slot_id) WHERE status<>'cancelled', bookings_consumes_quota_only_when_cancelled
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/migrations/20261026000002_expand_scheduling.sql#L20-L45, guccyon/rally@e989ed1:apps/backend/crates/infra/migrations/20261113000001_expand_booking_cancellation_decision.sql#L22-L28
-- scheduling.slots はコーチの枠の表で、PgSlotRepository が持ち主。席の数は列に持たない
-  - name: scheduling.slots
-  - owner: PgSlotRepository
-  - columns: slot_id, coach_id, sport, starts_at, ends_at, status, capacity, lesson_menu_id
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/pg_slot_repository.rs#L45-L69
+- 受講権（entitlement）の表の組。月額の通話の枠は暦月ごとの live_lesson_quotas（残回数）と、その月に枠を使った予約の live_lesson_quota_bookings で持ち、読むのは最後に記録した暦月の枠だけ。枠の上限は subscriptions.plan から domain が決める
+  - name: entitlement.entitlements, entitlement.subscriptions, entitlement.live_lesson_quotas, entitlement.live_lesson_quota_bookings
+  - 判断: ADR 0005
+  - 主な列: {'entitlements': ['entitlement_id', 'student_id', 'contract_type', 'sport', 'subscription_id', 'remaining_video_reviews'], 'live_lesson_quotas': ['month（暦月の初日の date）']}
+  - 持ち主: PgEntitlementRepository（生徒ごとの advisory lock で直列）
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/src/pg_entitlement_repository.rs#L33-L82, guccyon/rally@6c72ea5:apps/backend/crates/infra/src/pg_support.rs#L14-L23
