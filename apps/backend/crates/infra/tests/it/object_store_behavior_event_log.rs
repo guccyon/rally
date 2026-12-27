@@ -91,6 +91,76 @@ async fn a_query_with_no_new_keys_gets_nothing() {
     assert_eq!(student_ids(&records), [student(1)]);
 }
 
+/// `names` を変えて照会しても、ほかのイベントのキャッシュを捨てない（a → b → a の 3 回目は GET しない）。
+#[tokio::test]
+async fn alternating_names_keep_other_prefixes_cached() {
+    let published_name = published(at(30)).name().to_string();
+    let store = ProbeStore::new();
+    put_event(&store, &registered(1, at(10)), "a").await;
+    put_event(&store, &registered(2, at(20)), "b").await;
+    put_event(&store, &published(at(30)), "c").await;
+    let log = ObjectStoreBehaviorEventLog::new(Arc::new(store.clone()));
+
+    let first = log.events(&names(&[REGISTERED]), at(3600)).await.unwrap();
+    let second = log
+        .events(&names(&[&published_name]), at(3600))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.gets().len(),
+        3,
+        "1・2 回目で全部のキーを 1 度ずつ読む"
+    );
+    assert_eq!(second.len(), 1);
+    store.reset_gets();
+    let third = log.events(&names(&[REGISTERED]), at(3600)).await.unwrap();
+
+    assert_eq!(
+        store.gets(),
+        Vec::<String>::new(),
+        "別の names の照会を挟んでも読み直さない"
+    );
+    assert_eq!(student_ids(&third), [student(1), student(2)]);
+    assert_eq!(student_ids(&third), student_ids(&first));
+    assert!(third.iter().all(|r| r.name == REGISTERED));
+
+    let fourth = log
+        .events(&names(&[&published_name]), at(3600))
+        .await
+        .unwrap();
+    assert_eq!(store.gets(), Vec::<String>::new());
+    assert_eq!(fourth, second);
+}
+
+/// 消えたキーを落とすのは照会したプレフィックスの下だけ。ほかのイベントの照会では、消えたキーの行を返さず、
+/// 残っているキーも読み直さない。
+#[tokio::test]
+async fn a_key_removed_under_one_name_is_dropped_without_rereading_the_others() {
+    use object_store::{ObjectStoreExt, path::Path};
+    let published_name = published(at(30)).name().to_string();
+    let store = ProbeStore::new();
+    put_event(&store, &registered(1, at(10)), "a").await;
+    let gone = put_event(&store, &registered(2, at(20)), "b").await;
+    put_event(&store, &published(at(30)), "c").await;
+    let log = ObjectStoreBehaviorEventLog::new(Arc::new(store.clone()));
+    log.events(&names(&[REGISTERED]), at(3600)).await.unwrap();
+    log.events(&names(&[&published_name]), at(3600))
+        .await
+        .unwrap();
+    store.reset_gets();
+
+    store.delete(&Path::from(gone.as_str())).await.unwrap();
+    let published_rows = log
+        .events(&names(&[&published_name]), at(3600))
+        .await
+        .unwrap();
+    let registered_rows = log.events(&names(&[REGISTERED]), at(3600)).await.unwrap();
+
+    assert_eq!(published_rows.len(), 1);
+    assert_eq!(student_ids(&registered_rows), [student(1)]);
+    assert_eq!(store.gets(), Vec::<String>::new());
+}
+
 /// (b) 1 回目の後に消えたキーの行は数えない。
 #[tokio::test]
 async fn rows_of_a_key_removed_since_the_last_query_are_not_returned() {
