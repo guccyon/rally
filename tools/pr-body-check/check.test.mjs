@@ -59,7 +59,7 @@ test("続きのジョブが同じ見出しの組を末尾に足すと外れる�
 });
 
 test("「## 工場の記録」がなくても同じ ## 見出しの重なりは外れる", () => {
-  assert.deepEqual(rules("## 概要\na\n\n## 対応内容\nb\n\n## 補足\nc\n\n## 概要\nd\n"), ["duplicate_h2"]);
+  assert.deepEqual(rules("## 概要\na\n\n## 対応内容\nb\n\n## 動作確認\nx\n\n## 補足\nc\n\n## 概要\nd\n"), ["duplicate_h2"]);
 });
 
 test("「## 工場の記録」より後ろの ## 見出しは、重なっていなくても外れる", () => {
@@ -74,17 +74,17 @@ test("続きのジョブの見出しが「## 工場の記録」より前にあ�
 });
 
 test("### の見出しは重なっても外れない", () => {
-  assert.deepEqual(checkBody("## 概要\nz\n\n## 対応内容\n### 画面\n- a\n\n## 仮決め\n### 画面\n- b\n"), []);
+  assert.deepEqual(checkBody("## 概要\nz\n\n## 対応内容\n### 画面\n- a\n\n## 動作確認\nx\n\n## 仮決め\n### 画面\n- b\n"), []);
 });
 
 test("コードブロックの中の見出しは数えない", () => {
-  const body = "## 概要\nこう書く:\n\n```markdown\n## 概要\n```\n\n~~~\n## 概要\n~~~\n\n## 対応内容\n";
-  assert.deepEqual(headings(body).map((h) => h.line), [1, 12]);
+  const body = "## 概要\nこう書く:\n\n```markdown\n## 概要\n```\n\n~~~\n## 概要\n~~~\n\n## 対応内容\n\n## 動作確認\n";
+  assert.deepEqual(headings(body).map((h) => h.line), [1, 12, 14]);
   assert.deepEqual(checkBody(body), []);
 });
 
 test("見出しの末尾の # と空白は無視して比べる", () => {
-  assert.deepEqual(rules("## 概要\n\n## 対応内容\n\n##  概要 ##\n"), ["duplicate_h2"]);
+  assert.deepEqual(rules("## 概要\n\n## 対応内容\n\n## 動作確認\n\n##  概要 ##\n"), ["duplicate_h2"]);
 });
 
 /** 実装役の報告の型どおりの見出しを全部使った本文。 */
@@ -125,7 +125,7 @@ test("定義は CLAUDE.md の「PR の説明」の見出しの順と同じ", () 
     ["概要", "背景", "問題", "対応内容", "影響範囲・互換性", "動作確認", "補足", "仮決め", "知見"]);
   const claude = readFileSync(new URL("../../CLAUDE.md", import.meta.url), "utf8").match(/PR の説明は (.+?) の見出しで/);
   assert.deepEqual(claude[1].split(" / "), TEMPLATE.map((t) => t.text));
-  assert.deepEqual(TEMPLATE.filter((t) => t.required).map((t) => t.text), ["概要", "対応内容"]);
+  assert.deepEqual(TEMPLATE.filter((t) => t.required).map((t) => t.text), ["概要", "対応内容", "動作確認"]);
 });
 
 test("定義は凍結してあり、生成した後で書き換えられない", () => {
@@ -167,11 +167,37 @@ test("必須の見出しが欠けると外れる", () => {
   const errors = checkBody(NEW_PR.replace("## 対応内容\n- getBooking を足した\n\n", ""));
   assert.deepEqual(errors.map((e) => [e.rule, e.heading, e.line]), [["missing_required", "対応内容", null]]);
   // 見出しのない文から始まるので、本文の先頭の外れ（K-0016）も 1 件
-  assert.deepEqual(rules("本文に見出しがない\n").sort(), ["head_not_first_heading", "missing_required", "missing_required"]);
+  assert.deepEqual(rules("本文に見出しがない\n").sort(), ["head_not_first_heading", "missing_required", "missing_required", "missing_required"]);
 });
 
 test("必須でない見出しは省いてよい", () => {
-  assert.deepEqual(checkBody("## 概要\na\n\n## 対応内容\nb\n"), []);
+  assert.deepEqual(checkBody("## 概要\na\n\n## 対応内容\nb\n\n## 動作確認\nc\n"), []);
+});
+
+test("「動作確認」が欠けた本文は missing_required で落ちる（概要・対応内容があっても）", () => {
+  const errors = checkBody("## 概要\na\n\n## 対応内容\nb\n");
+  assert.deepEqual(errors.map((e) => [e.rule, e.heading, e.line]), [["missing_required", "動作確認", null]]);
+  assert.match(errors[0].message, /必須の見出し「## 動作確認」がない/);
+  // 工場の記録があっても、新しい PR の本文から「## 動作確認」だけを抜くと同じ 1 件
+  const noCheck = NEW_PR.replace("## 動作確認\n- cargo test\n\n", "");
+  assert.notEqual(noCheck, NEW_PR);
+  assert.deepEqual(checkBody(noCheck).map((e) => [e.rule, e.heading, e.line]), [["missing_required", "動作確認", null]]);
+  // 見出しだけ ### に下げても「## 動作確認」にはならない
+  assert.deepEqual(rules(NEW_PR.replace("## 動作確認", "### 動作確認")), ["missing_required"]);
+});
+
+test("必須の 3 つ（概要・対応内容・動作確認）が定義の順にそろった本文は通る", () => {
+  assert.deepEqual(checkBody("## 概要\na\n\n## 対応内容\nb\n\n## 動作確認\nc\n"), []);
+  assert.deepEqual(checkBody("## 概要\na\n\n## 動作確認\nc\n\n## 対応内容\nb\n").map((e) => e.rule), ["template_order"]);
+});
+
+test("必須の 3 つのどれが欠けても、欠けた見出しごとに 1 件ずつ外れる", () => {
+  const all = { 概要: "## 概要\na\n\n", 対応内容: "## 対応内容\nb\n\n", 動作確認: "## 動作確認\nc\n" };
+  for (const missing of Object.keys(all)) {
+    const body = Object.entries(all).filter(([k]) => k !== missing).map(([, v]) => v).join("");
+    const errors = checkBody(body.endsWith("\n") ? body : `${body}\n`).filter((e) => e.rule === "missing_required");
+    assert.deepEqual(errors.map((e) => e.heading), [missing], missing);
+  }
 });
 
 test("定義の見出しの順が違うと外れる（C-0003 の PR #396 のような末尾への追記の直し）", () => {
@@ -183,33 +209,34 @@ test("定義の見出しの順が違うと外れる（C-0003 の PR #396 のよ�
 
 test("順の違いは、戻った見出しのたびに 1 件ずつ数える", () => {
   // 「## 知見」から始まるので、本文の先頭の外れ（K-0016）も 1 件
-  assert.deepEqual(rules("## 知見\n\n## 概要\n\n## 対応内容\n").map(String), ["head_not_first_heading", "template_order", "template_order"]);
+  assert.deepEqual(rules("## 知見\n\n## 概要\n\n## 対応内容\n\n## 動作確認\n").map(String), ["head_not_first_heading", "template_order", "template_order", "template_order"]);
 });
 
 test("重なりの 2 回目は順の違いに数えない", () => {
-  assert.deepEqual(rules("## 概要\n\n## 対応内容\n\n## 補足\n\n## 対応内容\n"), ["duplicate_h2"]);
+  assert.deepEqual(rules("## 概要\n\n## 対応内容\n\n## 動作確認\n\n## 補足\n\n## 対応内容\n"), ["duplicate_h2"]);
 });
 
 test("定義にない ## 見出しが定義の見出しの間にあると外れる", () => {
   const body = FULL_PR.replace("## 補足", "## 続きのジョブの報告\n- 衝突を解いた\n\n## 補足");
   assert.deepEqual(rules(body), ["continuation_outside_record", "outside_template"]);
-  assert.deepEqual(rules("## 概要\n\n## 参考\n\n## 対応内容\n"), ["outside_template"]);
+  assert.deepEqual(rules("## 概要\n\n## 参考\n\n## 対応内容\n\n## 動作確認\n"), ["outside_template"]);
 });
 
 test("「## 工場の記録」が定義の見出しより前にあると外れる", () => {
-  const body = "## 概要\na\n\n## 工場の記録\n- job: 1\n\n## 対応内容\nb\n";
-  assert.deepEqual(rules(body), ["outside_template", "outside_factory_record"]);
+  const body = "## 概要\na\n\n## 工場の記録\n- job: 1\n\n## 対応内容\nb\n\n## 動作確認\nc\n";
+  // 記録より後ろにある ## は 対応内容・動作確認 の 2 つ
+  assert.deepEqual(rules(body), ["outside_template", "outside_factory_record", "outside_factory_record"]);
 });
 
 test("定義にない見出しは、定義の見出しの最後より後ろか ### 以下なら通る", () => {
-  assert.deepEqual(checkBody("## 概要\n### 参考\n\n## 対応内容\n\n## 参考\n- x\n"), []);
+  assert.deepEqual(checkBody("## 概要\n### 参考\n\n## 対応内容\n\n## 動作確認\n\n## 参考\n- x\n"), []);
 });
 
 test("背景・問題は定義の見出しなので、概要と対応内容の間に置けば通り、省いてもよい", () => {
-  assert.deepEqual(checkBody("## 概要\na\n\n## 背景\nb\n\n## 問題\nc\n\n## 対応内容\nd\n"), []);
-  assert.deepEqual(checkBody("## 概要\na\n\n## 問題\nc\n\n## 対応内容\nd\n"), []);
-  assert.deepEqual(rules("## 概要\na\n\n## 対応内容\nd\n\n## 背景\nb\n"), ["template_order"]);
-  assert.deepEqual(rules("## 概要\na\n\n## 問題\nc\n\n## 背景\nb\n\n## 対応内容\nd\n"), ["template_order"]);
+  assert.deepEqual(checkBody("## 概要\na\n\n## 背景\nb\n\n## 問題\nc\n\n## 対応内容\nd\n\n## 動作確認\ne\n"), []);
+  assert.deepEqual(checkBody("## 概要\na\n\n## 問題\nc\n\n## 対応内容\nd\n\n## 動作確認\ne\n"), []);
+  assert.deepEqual(rules("## 概要\na\n\n## 対応内容\nd\n\n## 動作確認\ne\n\n## 背景\nb\n"), ["template_order"]);
+  assert.deepEqual(rules("## 概要\na\n\n## 問題\nc\n\n## 背景\nb\n\n## 対応内容\nd\n\n## 動作確認\ne\n"), ["template_order"]);
 });
 
 test("CLI は外れたら 1 で終わり、JSON を書く", () => {
