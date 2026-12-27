@@ -47,8 +47,15 @@ impl Formula {
         refs
     }
 
-    /// 自身の式にある `<名前> + days(n)` の n の最大（無ければ 0）。`now` に対する `now + days(n)` も同じに数える。
+    /// 自身の式にある `別名.属性 + days(n)`（window_on の式）の n の最大（無ければ 0）。
+    /// 別名は母集団の別名か exists/first の別名。`now + days(n)` や `.` の無い名前は数えない。
     pub(crate) fn max_days_offset(&self) -> u64 {
+        let mut aliases: BTreeSet<&str> = BTreeSet::from([self.alias.as_str()]);
+        self.walk(&mut |e| {
+            if let Expr::Exists { alias, .. } | Expr::First { alias, .. } = e {
+                aliases.insert(alias.as_str());
+            }
+        });
         let mut max = 0;
         self.walk(&mut |e| {
             if let Expr::Binary {
@@ -56,7 +63,10 @@ impl Formula {
                 left,
                 right,
             } = e
-                && matches!(**left, Expr::Path(_) | Expr::Now)
+                && let Expr::Path(path) = &**left
+                && path
+                    .split_once('.')
+                    .is_some_and(|(head, _)| aliases.contains(head))
                 && let Expr::Call {
                     function: Function::Days,
                     args,
@@ -89,6 +99,28 @@ mod tests {
     fn ずらしが無ければ_0() {
         let f = Formula::parse("from a.b as f\navg(f.v)").unwrap();
         assert_eq!(f.max_days_offset(), 0);
+    }
+
+    #[test]
+    fn now_プラス_days_は数えない() {
+        let f = Formula::parse("from a.b as f where f.t < now + days(7)\navg(f.v)").unwrap();
+        assert_eq!(f.max_days_offset(), 0);
+    }
+
+    #[test]
+    fn 別名の無い名前_プラス_days_は数えない() {
+        let f =
+            Formula::parse("from a.b as f where occurred_at + days(7) > f.t\navg(f.v)").unwrap();
+        assert_eq!(f.max_days_offset(), 0);
+    }
+
+    #[test]
+    fn 別名_属性_プラス_days_は最大を取る() {
+        let f = Formula::parse(
+            "from a.b as f where f.occurred_at + days(30) < now and f.occurred_at + days(60) < now\navg(f.v)",
+        )
+        .unwrap();
+        assert_eq!(f.max_days_offset(), 60);
     }
 
     #[test]
