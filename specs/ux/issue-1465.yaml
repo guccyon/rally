@@ -1,0 +1,549 @@
+prd:
+  goal: 本部「ビデオ通話の品質が悪かったレッスンを見つけたい。どのコーチに偏っているかも知りたい。気になった 1 件は、その予約の中身を開いて確かめたい」
+  scope:
+    in:
+    - '新しい画面「ビデオ通話の品質」（/headquarters/call-quality）: 期間の欄（既定は今日までの 30 日、31 日まで）・スコアの低い順のビデオ通話の表・コーチ別の品質の表'
+    - '本部のホーム: 「ビデオ通話の品質」の欄と入口のリンクを足す'
+    - '予約の詳細: 品質の画面から開いたとき（?return_to=call-quality）だけ、戻る先に「ビデオ通話の品質へ戻る」を足す。中身は変えない'
+    - '契約: 本部だけの読み取りを 2 つ足す（通話ごとの一覧・コーチ別の集計）。スコアは kpi.yaml の call_quality_score の式の写し（domain
+      の 1 か所）'
+    out:
+    - 通話中の自動のフォールバックの提案
+    - 通話の基盤の差し替え
+    - グループレッスンで生徒全員を出すこと（行には 1 人と「ほか n 人」だけ）
+    - DB の変更・行動イベントの追加
+    - 品質の画面からの操作（コーチへの連絡・対応済みのしるし など）。見るだけの画面にする
+    - 通話中のもの・本部が終わらせたセッション（指標がない）は一覧にも集計にも入れない
+  source: Issue guccyon/rally#1465 とその中のプランナーの要件（factory-requirements v1・Plan 15017）。式の正本は
+    specs/analytics/kpi.yaml の call_quality_score、 値の出どころは specs/analytics/events.yaml
+    の call.ended。ストーリー hq-finds-low-quality-calls（新しく書く）と cs-traces-vanished-booking（守る）。
+    新しい ADR「通話品質スコアの式は kpi.yaml を正本とし、ADR 0017 の評価器で評価する（写さない）」（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。PRD の文書は specs/ にない。
+  success: 本部が 1 つの画面で、直近 30 日に終わったビデオ通話を品質スコアの低い順に見られ（日時・生徒・コーチ・スコアと 4 つの値）、同じ期間のコーチ別の品質も見られる。
+    低品質の行から予約の詳細へ進み、また品質の画面に戻れる。staging の合成シードでは、回線品質の低いセッションが一覧の上に並ぶ。コーチ・生徒は見られない（403）。
+notes:
+- 動くプロトタイプの入口は a.html。「本部の画面へ戻る」→ a-home.html →（スコアの低いビデオ通話とコーチ別の品質を見る）a.html →（開始の日時）a-booking.html
+  →（ビデオ通話の品質へ戻る）a.html とたどれる。状態のコマ（a-loading・a-empty・a-error・a-invalid・a-forbidden）へは
+  a.html の下の点線の注記からつないだ。スクリプトは使っていない
+- 'サンプルの名前・数は架空。スコアは kpi.yaml の式で 4 つの値から計算した値（例: パケットロス 4.5%・ジッター 95 ms・往復 420 ms・切断
+  2 回 → 15 点）'
+- a-home.html は本部のホームの欄の一部だけを描いた（ほかの欄は今のまま）。b・c はコマを作っていない
+- '実装役へ: 新しいストーリー hq-finds-low-quality-calls は、user_flow を steps に、「通話中・本部が終わらせたセッションが並ぶ」「コーチ・生徒が見られる」「画面がスコアを自分で計算する」を
+  must_not に書くと QA の判定に使える'
+states:
+- 'hqCallQuality 代表: 期間は今日までの 30 日。低い順の表（低品質の行が上）とコーチ別の表（a.html）'
+- 'hqCallQuality 読み込み中: 開いた直後・「この条件で見る」の後。欄ごとに section_text、ボタンは spinner で押せない（frame
+  a/loading）'
+- 'hqCallQuality 送信中: 読み直しの GET だけ（書き込む操作はない）。読み込み中と同じ見た目で、二度押しは止める'
+- 'hqCallQuality 空: 期間に終わったビデオ通話が 0 件。表を出さず empty_state（section）と、コーチ別の欄の 1 文（frame
+  a/empty）'
+- 'hqCallQuality 低品質が 0 件: 表は出し、品質の列が全部「80 以上」、件数の文は「ビデオ通話 40 件のうち低品質 0 件」（空の表示にはしない）'
+- 'hqCallQuality 失敗（一覧だけ）: 一覧の欄に notice（danger）。コーチ別は出す（frame a/error）。逆も同じ'
+- 'hqCallQuality 失敗（両方）: 2 つの欄にそれぞれ notice（danger）'
+- 'hqCallQuality 入力の誤り: 期間が 31 日を超える・終了日が前。送らず欄の下に error_text、表は前の条件のまま（frame
+  a/invalid）'
+- 'hqCallQuality 422: URL の期間が壊れていた。サーバーの文言と直し方を notice、期間の欄は既定に戻す'
+- 'hqCallQuality 権限がない: コーチ・生徒は RoleGate がログイン画面へ戻す。本部のセッションで API が 403 なら notice
+  を 1 つ（frame a/forbidden）'
+- 'hqCallQuality 名前がない: コーチ・生徒の名前が null の行は「（名前を表示できません）」（a.html の 4 行目）'
+- 'hqCallQuality 上限を超える: total_count が 100 を超えたら先頭の 100 件と「スコアの低い順に 100 件まで出します。」'
+- 'hqCallQuality 確認: 起きない（書き換える操作がない）'
+- 'hqHome 代表: 「ビデオ通話の品質」の欄が増える（frame a/home）'
+- 'hqBookingDetail 品質の画面から来た: 戻る先に「ビデオ通話の品質へ戻る」（frame a/booking）。読み込み中・失敗・見つからないは今のまま'
+ticket: guccyon/rally#1465
+changes:
+- kind: new
+  after: 期間の欄（終了した日付）と「この条件で見る」。その下に「スコアの低い順のビデオ通話」の表（開始・品質（低品質 / 80 以上）・品質スコア・コーチ・生徒・パケットロス・ジッター・往復の遅れ・切断・長さ）。
+    開始の日時が予約の詳細へのリンク。その下に「コーチ別の品質」の表（コーチ・ビデオ通話の数・品質スコアの平均・低品質の件数・低品質の割合。割合の高い順）
+  screen: hqCallQuality
+- kind: changed
+  after: 「低い評価」の次に「ビデオ通話の品質」の欄を足し、「スコアの低いビデオ通話とコーチ別の品質を見る」のリンクを置く
+  before: 欄ごとに見出しと入口のリンクが並ぶ。ビデオ通話については「終わっていないビデオ通話」「ビデオ通話の記録」だけで、品質を見る入口はない
+  screen: hqHome
+- kind: changed
+  after: URL に return_to=call-quality があるときだけ、戻る先の先頭に「ビデオ通話の品質へ戻る」（品質の画面へ。期間は URL
+    で引き継ぐ）を足す。 return_to がなければ今のまま。予約の中身・状態が変わった記録は変えない（cs-traces-vanished-booking
+    を壊さない）
+  before: 戻る先は「予約の一覧へ戻る」だけ。ほかの画面から開いても予約の一覧へ戻る
+  screen: hqBookingDetail
+screens:
+- id: hqCallQuality
+  new: true
+  more:
+    copy:
+      terms: ビデオ通話（live_lesson_session の admin-web の呼び名）・予約・予約の詳細・生徒・コーチ・本部は glossary
+        と content.yaml の glossary_mapping の語。 「品質スコア」「低品質」「パケットロス」「ジッター」「往復の遅れ」「切断」は
+        glossary にないので足す提案（open_questions の 4）
+      title: ビデオ通話の品質
+      forbidden: 権限がないためアクセスできません。本部のアカウントでログインし直してください。
+      home_entry: スコアの低いビデオ通話とコーチ別の品質を見る
+      empty_calls: この期間に終わったビデオ通話はありません。期間を広げると、ほかのビデオ通話を見られます。
+      empty_coaches: この期間に終わったビデオ通話のあるコーチはいません。
+      load_failed_calls: スコアの低い順のビデオ通話を読めませんでした。「この条件で見る」でもう一度読み込めます。
+      load_failed_coaches: コーチ別の品質を読めませんでした。「この条件で見る」でもう一度読み込めます。
+    analytics: 行動イベントは足さない（要件の「やらないこと」）。読む値は call.ended と同じ 4 つと occurred_at・duration_sec
+    accessibility:
+    - 表は aria-label（「スコアの低い順のビデオ通話」「コーチ別の品質」）、th に scope="col"。包みが横に動くときは role=region・aria-label・tabindex=0
+      と focus_ring
+    - 「低品質」は色の点だけでなく字で読む。リンクは「11/12（木）19:00」だけでなく aria-label で「11/12（木）19:00 の予約の詳細を開く、品質スコア
+      15 点、低品質」と読む
+    - 読み込み中は role=status、失敗は role=alert。期間の誤りは aria-describedby で欄と結ぶ
+    - 文字 200% でも見出し・期間・件数の文は折り返して読め、表だけが横に動く
+    contract_needs:
+    - 'GET /headquarters/call-quality/sessions（operationId 案 listCallQualitySessions。本部だけ。コーチ・生徒は
+      403）。query: from・to（日本時間の日付。省いたら今日までの 30 日。31 日まで、超えたら 422）。 応答: from・to・low_quality_threshold（80）・limit（100）・total_count・low_quality_count・sessions[]。並びはスコアの昇順、同じなら
+      ended_at の新しい順'
+    - 'schema CallQualitySession: session_id・booking_id（代表の予約）・started_at・ended_at・duration_sec・coach_id・coach_display_name（null
+      可）・ student_display_name（null 可）・participant_count・packet_loss_rate・jitter_ms・round_trip_ms・disconnect_count・score（0〜100
+      の整数）・is_low_quality'
+    - 'GET /headquarters/call-quality/coaches（operationId 案 listCoachCallQuality。本部だけ）。query:
+      from・to（上と同じ）。応答: from・to・low_quality_threshold・coaches[] （coach_id・coach_display_name・session_count・average_score・low_quality_count・low_quality_rate）。並びは
+      low_quality_rate の降順、同じなら session_count の降順'
+    - 対象は終了したセッションで指標のあるものだけ。通話中・本部が終わらせたセッション（end_by_headquarters。指標なし）は一覧にも集計にも入れない。期間は
+      ended_at（kpi.yaml の window_on）で区切る
+    - 予約の詳細は今の getBooking のまま（契約は変えない）
+    microinteractions:
+    - 'きっかけ: 開く・「この条件で見る」。ルール: 2 つの欄を同じ期間で別々に読み、読めた欄から出す。フィードバック: ボタンの spinner と欄ごとの
+      section_text。繰り返し: なし（自動で読み直さない）'
+    - 動きは付けない（数字の入れ替えの動きも使わない）
+  route: /headquarters/call-quality（admin-web。RoleGate role=headquarters・width=wide）
+  purpose: 本部が、品質の悪かったビデオ通話を見つけ、どのコーチに偏っているかを知り、気になった 1 件の予約を確かめに行く。 本部のホームから入り、予約の詳細へ出て、また戻ってくる「見つける」画面。操作は期間を変えることだけで、何かを書き換える操作はない。
+  audience: 本部（運営）。CS も本部のロールで使う。コーチ・生徒は見られない
+  elements:
+  - name: 戻る先のリンク
+    note: 画面の上、見出しの前
+    source: 固定
+    content: 本部の画面へ戻る
+    required: true
+    component: 文字のリンク（patterns の navigation の admin_web）
+  - name: 画面の見出し
+    note: glossary の live_lesson_session の admin-web での呼び名「ビデオ通話」。「通話」「ライブレッスン」と書かない
+    source: 固定
+    content: ビデオ通話の品質
+    required: true
+    component: Section の見出し（title 17px 900）
+  - name: 説明の文
+    note: 1 行 40em まで（wide_rules）
+    source: しきい値の 80 は API の応答の low_quality_threshold を差し込む（画面に定数を持たない）
+    content: 「ビデオ通話が終わったときに記録した 4 つの値から品質スコア（0〜100）を出し、スコアが 80 未満のものを「低品質」としています。期間は
+      31 日まで選べます。」
+    required: true
+    component: 文（small）
+  - name: 期間
+    note: 31 日まで。kpi.yaml の window_on（e.occurred_at＝終了の時刻）に合わせ、開始ではなく終了した日付で区切る
+    source: 画面の状態（既定は今日までの 30 日。今日を含む）。URL の from・to があればそれ
+    content: 終了した日付（日本時間）の開始日と終了日
+    required: true
+    component: date_field（期間。開始日・終了日）
+  - name: この条件で見る
+    note: 期間の欄の下端にそろえる（admin_web_filter_row）。画面に primary は置かない（見るだけの画面）
+    source: 固定
+    content: この条件で見る
+    required: true
+    component: button の secondary（admin-web 48px）
+  - name: 件数の文
+    note: 日付の書式は labels.ts の formatDay
+    source: 応答の from・to・total_count・low_quality_count（使った期間は応答の値を出す。今のビデオ通話の記録と同じ）
+    content: 「2026年10月16日（金）〜 2026年11月14日（土）・ビデオ通話 84 件のうち低品質 7 件」
+    required: true
+    component: 文（small・tnum）
+  - name: スコアの低い順のビデオ通話（欄の見出しと表）
+    note: 並びは API が返した順のまま（品質スコアの昇順。同じスコアは終了の新しい順）。画面で並べ替えない。100 件まで（open_questions
+      の 2）
+    source: GET 通話ごとの品質の一覧（新）
+    content: 1 行が通話セッション 1 つ
+    required: true
+    component: Section の見出し + data_table
+  - name: 列「開始」
+    note: 予約の詳細へのリンクはこの列だけ（data_table は行全体を押せるようにしない）。今年でなければ年を足す
+    source: started_at
+    content: 「11/12（木）19:00」
+    required: true
+    component: data_table の text 列 + link
+  - name: 列「品質」
+    note: 色だけでなく字で出す。status_tag の色の対応に通話品質がないので design_system_gaps の 1
+    source: score < low_quality_threshold で決める（判定は API の is_low_quality をそのまま使う）
+    content: 「低品質」（danger の点）か「80 以上」（neutral の点・text_muted の字）
+    required: true
+    component: status_tag（点と字）
+  - name: 列「品質スコア」
+    note: 右寄せ・tnum
+    source: score（0〜100 の整数。domain が kpi.yaml の式で計算し四捨五入）
+    content: 「15 点」
+    required: true
+    component: data_table の numeric 列
+  - name: 列「コーチ」
+    note: 名前がないときは「（名前を表示できません）」
+    source: coach_display_name
+    content: コーチの表示名
+    required: true
+    component: data_table の text 列
+  - name: 列「生徒」
+    note: 全員は出さない（範囲外）。名前がないときは「（名前を表示できません）」
+    source: student_display_name・participant_count（代表の予約＝booking_id の生徒）
+    content: 生徒の表示名。グループレッスンなら「田中 美咲 ほか 2 人」
+    required: true
+    component: data_table の text 列
+  - name: 列「パケットロス」
+    note: 小数 1 桁
+    source: packet_loss_rate（百分率 0〜100。call.ended と同じ）
+    content: 「4.5%」
+    required: true
+    component: data_table の numeric 列
+  - name: 列「ジッター」
+    note: 整数
+    source: jitter_ms
+    content: 「95 ms」
+    required: true
+    component: data_table の numeric 列
+  - name: 列「往復の遅れ」
+    note: 整数
+    source: round_trip_ms
+    content: 「420 ms」
+    required: true
+    component: data_table の numeric 列
+  - name: 列「切断」
+    note: 整数
+    source: disconnect_count
+    content: 「2 回」
+    required: true
+    component: data_table の numeric 列
+  - name: 列「長さ」
+    note: 短すぎる通話（切れてすぐ終わった）を見分ける手がかり。外してよい（open_questions の 5）
+    source: duration_sec を分に（切り捨て）
+    content: 「30 分」
+    required: false
+    component: data_table の numeric 列
+  - name: 上限の文
+    note: total_count が limit を超えたときだけ出す
+    source: 応答の limit
+    content: 「スコアの低い順に 100 件まで出します。」
+    required: false
+    component: 文（small・text_muted）
+  - name: コーチ別の品質（欄の見出しと表）
+    note: 並びは API の順（低品質の割合の降順、同じなら件数の多い順）
+    source: GET コーチ別の通話品質の集計（新）。期間は上の欄と同じ
+    content: 「低品質の割合の高い順です。期間内に終わったビデオ通話のないコーチは出しません。」と表
+    required: true
+    component: Section の見出し + 文（small）+ data_table
+  - name: コーチ別の列
+    note: 平均は kpi.yaml の call_quality_score と同じ（通話ごとのスコアの平均）
+    source: coach_display_name・session_count・average_score・low_quality_count・low_quality_rate
+    content: コーチ・ビデオ通話（「18 件」）・品質スコアの平均（「74 点」。整数に四捨五入）・低品質（「4 件」）・低品質の割合（「22%」。整数）
+    required: true
+    component: data_table（コーチは text、ほかは numeric）
+  behaviors:
+  - action: 開く
+    result: 2 つの API（一覧・コーチ別）を同時に、既定の期間で読む。読み込み中は欄ごとに section_text（「ビデオ通話の品質を読み込んでいます…」「コーチ別の品質を読み込んでいます…」）。300ms
+      より速ければ出さない
+    target: 画面
+    condition: 本部のロール
+  - action: 開く
+    result: RoleGate が「読み込み中…」のあとログイン画面へ戻す。API も 403 を返す
+    target: 画面
+    condition: コーチ・生徒・ログインしていない
+  - action: 日付を選ぶ
+    result: まだ読み直さない（「この条件で見る」で読む。今のビデオ通話の記録と同じ）。打っている途中に誤りは出さない
+    target: 期間
+    condition: なし
+  - action: 押す
+    result: 2 つの欄を読み直す。押してから両方が返るまでボタンは loading（spinner・押せない）で、二度押しで 2 回読まない。URL の
+      from・to を置き換える（戻ったときに同じ期間で開く）
+    target: この条件で見る
+    condition: 期間が正しい（開始日 ≦ 終了日、31 日まで）
+  - action: 押す
+    result: 送らず、期間の欄を danger の輪郭にし、下に bookingPeriod.ts の periodError の文（「期間は 31 日までにしてください。」「終了日は開始日と同じか、それより後の日付にしてください。」「開始日と終了日を選んでください。」）。表は前に読んだ条件のまま残す
+    target: この条件で見る
+    condition: 期間が正しくない
+  - action: 押す（続けて期間を変えて押す）
+    result: 最後に押した条件の結果だけを出す（遅れて返った前の結果で上書きしない。latestRequest の番号）
+    target: この条件で見る
+    condition: 前の読み込みが返る前
+  - action: 読めた
+    result: 件数の文と表を出す。total_count が limit を超えたら上限の文
+    target: スコアの低い順のビデオ通話
+    condition: 1 件以上
+  - action: 読めた
+    result: 表を出さず empty_state（section）「この期間に終わったビデオ通話はありません。期間を広げると、ほかのビデオ通話を見られます。」。コーチ別の欄も「この期間に終わったビデオ通話のあるコーチはいません。」
+    target: スコアの低い順のビデオ通話
+    condition: 0 件
+  - action: 読めなかった
+    result: 表を出さず notice の inline（danger）「スコアの低い順のビデオ通話を読めませんでした。「この条件で見る」でもう一度読み込めます。」。コーチ別の欄は読めていれば出す。知らせは消さない
+    target: スコアの低い順のビデオ通話
+    condition: 通信の失敗・5xx
+  - action: 読めなかった
+    result: 表を出さず notice の inline（danger）「コーチ別の品質を読めませんでした。「この条件で見る」でもう一度読み込めます。」。上の一覧は出す
+    target: コーチ別の品質
+    condition: 通信の失敗・5xx
+  - action: 読めなかった
+    result: 2 つの欄の表を出さず、見出しの下に notice（danger）を 1 つ「権限がないためアクセスできません。本部のアカウントでログインし直してください。」（errorMessage.ts
+      の forbidden に 2 文目を足す）
+    target: 両方の欄
+    condition: 403（本部のロールを外されたなど）
+  - action: 読めなかった
+    result: サーバーの文言に「期間は 31 日までで、終了日は開始日と同じか後の日付にしてください。」を添えて notice（danger）。期間の欄は既定の
+      30 日に戻して出す
+    target: 両方の欄
+    condition: 422（URL の from・to が壊れているなど）
+  - action: 押す
+    result: 予約の詳細（/headquarters/bookings/detail?booking_id=…&return_to=call-quality&from=…&to=…）へ同じタブで移る
+    target: 列「開始」のリンク
+    condition: なし
+  - action: 幅に収まらない（狭い窓）
+    result: 表の包みだけが横に動く（role=region・tabindex=0）。見出し・期間・件数の文は動かない。先頭の「開始」の列を左に固定してよい
+    target: 表
+    condition: 1024px 未満
+  - action: 押す
+    result: 本部のホームへ。読み込み中でも移れる（結果は捨てる）
+    target: 本部の画面へ戻る
+    condition: なし
+  transitions:
+    exits:
+    - to: hqBookingDetail
+      data: booking_id と return_to=call-quality と今の期間（from・to）。同じタブで開く
+      action: 表の「開始」の日時を押す
+    - to: hqHome
+      action: 「本部の画面へ戻る」
+    - to: ログイン画面（今のまま）
+      action: 「ログアウト」
+    - to: 移った先。遅れて返った結果は捨てる
+      action: 中断（読み込み中に別の画面へ移る）
+    entries:
+    - data: なし（期間は既定の今日までの 30 日）
+      from: hqHome
+      condition: 本部のロールでログインしている
+    - data: URL の from・to（前に見ていた期間）。なければ既定の 30 日
+      from: hqBookingDetail
+      condition: 「ビデオ通話の品質へ戻る」かブラウザーの戻る
+    - data: RoleGate が「読み込み中…」のあとログイン画面へ戻す（この画面は出ない）
+      from: URL を直に開く
+      condition: コーチ・生徒・ログインしていない
+- id: hqHome
+  new: false
+  route: /headquarters（admin-web。RoleGate role=headquarters・width=reading）
+  purpose: 本部の画面の入口。今ある欄の並びに「ビデオ通話の品質」の入口を 1 つ足す
+  audience: 本部
+  elements:
+  - name: ビデオ通話の品質（欄）
+    note: 「低い評価」の欄の次（品質を見る欄をまとめる）。ほかの欄は変えない
+    source: 固定
+    content: 見出し「ビデオ通話の品質」、リンク「スコアの低いビデオ通話とコーチ別の品質を見る」
+    required: true
+    component: Section + 文字のリンク
+  behaviors:
+  - action: 押す
+    result: hqCallQuality へ移る（既定の 30 日）
+    target: スコアの低いビデオ通話とコーチ別の品質を見る
+    condition: なし
+  transitions:
+    exits:
+    - to: hqCallQuality
+      action: 「スコアの低いビデオ通話とコーチ別の品質を見る」
+    entries:
+    - data: なし
+      from: ログイン
+      condition: 本部のロール
+- id: hqBookingDetail
+  new: false
+  route: /headquarters/bookings/detail?booking_id=…（admin-web。今の画面）
+  purpose: 予約 1 件の中身と状態が変わった記録を見る（今のまま）。品質の画面から来たときに、元の画面へ迷わず戻れるようにする
+  audience: 本部
+  elements:
+  - name: ビデオ通話の品質へ戻る
+    note: 戻る先の並びの先頭。return_to がない・ほかの値なら出さない（今と同じ）
+    source: URL の return_to=call-quality
+    content: ビデオ通話の品質へ戻る
+    required: false
+    component: 文字のリンク
+  - name: 予約の一覧へ戻る・予約の詳細の中身・状態が変わった記録
+    note: 変えない
+    source: getBooking（今のまま）
+    content: 今のまま
+    required: true
+    component: 今のまま（description_list・timeline）
+  behaviors:
+  - action: 押す
+    result: hqCallQuality へ、来たときの期間で移る。期間の値が壊れていれば既定の 30 日で開く
+    target: ビデオ通話の品質へ戻る
+    condition: return_to=call-quality
+  - action: 開く
+    result: 今と同じ（「予約の一覧へ戻る」だけ）。誤りは出さない
+    target: 画面
+    condition: return_to に知らない値
+  transitions:
+    exits:
+    - to: hqCallQuality（URL の from・to の期間で開く）
+      action: 「ビデオ通話の品質へ戻る」（return_to=call-quality のときだけ出る）
+    - to: 予約の一覧（今のまま）
+      action: 「予約の一覧へ戻る」
+    entries:
+    - data: booking_id
+      from: 予約の一覧（今のまま）
+      condition: なし
+    - data: booking_id・return_to=call-quality・from・to（期間）
+      from: hqCallQuality
+      condition: 「開始」の日時のリンク
+summary: admin-web の本部に「ビデオ通話の品質」の画面を新しく作ります。直近 30 日に終わったビデオ通話を品質スコアの低い順に並べ、その下にコーチ別の品質（ビデオ通話の数・平均・低品質の割合）を出します。
+  低品質の行から、今ある予約の詳細へ進めます。本部のホームに入口を足し、予約の詳細には「ビデオ通話の品質へ戻る」を足します（品質の画面から来たときだけ）。
+judgments:
+- kind: ui
+  note: 案 b・c はモックを添えて rejected に理由
+  decision: 1 画面に、低い順の通話の表を先・コーチ別を後に置く（案 a）
+  question: 2 つの表を 1 画面にするか、分けるか、コーチから深掘りにするか
+- kind: scope
+  note: cs-traces-vanished-booking を守る。品質の値を詳細に出すのは open_questions の 6
+  decision: 品質の画面から来たときだけ戻る先のリンクを足す。中身・契約は変えない
+  question: 予約の詳細（既存の画面）をどこまで変えるか
+- kind: system_interface
+  note: 新しい ADR（式は kpi.yaml が正本で、backend は評価器で出し写さない）に合わせ、admin-web に 3 か所目の写しを作らない
+  decision: API が score・is_low_quality・low_quality_threshold を返し、画面は出すだけ
+  question: スコアとしきい値を画面で計算するか
+- kind: system_interface
+  note: kpi.yaml の window 30d・window_on e.occurred_at と、今の本部の期間の上限 31 日（bookingPeriod.ts）に合わせた
+  decision: 終了した日付（日本時間）で、既定は今日までの 30 日、31 日まで
+  question: 期間を何で区切るか
+- kind: error_handling
+  note: patterns の states（欄ごとに出す）
+  decision: 欄ごとに notice（danger）を出し、読めた欄は出す。403 だけは知らせを 1 つにまとめる
+  question: 2 つの API の片方が失敗したとき
+- kind: ui
+  note: row_highlight は確定待ちの急ぎの予約だけの決まり。status_tag の色の対応は design_system_gaps の 1
+  decision: 並び順（低い順で上に固まる）と「品質」の列の status_tag（点と字）だけ。行の面は塗らない
+  question: 低品質の行をどう目立たせるか
+- kind: aesthetic
+  note: 本部の管理画面の流れだけで、生徒・コーチが見る画面の印象に効かない
+  decision: 作らない（brand_impact false）
+  question: 見た目の案を作るか
+prototype: true
+rationale:
+  why: 本部がまずやりたいのは「悪かった 1 件を見つけて予約を確かめる」ことなので、スコアの低い順の表を先頭に置いた。コーチ別の品質は「その悪さが特定のコーチに偏っているか」を確かめる従の情報で、
+    同じ期間で同じ画面にあると、上の表で佐藤 健が何度も出てくることと下の表の割合 22% を突き合わせられる。期間の欄を 1 つにすることで、2 つの表がいつも同じ期間を指し、読み違えがない。
+    部品は data_table・date_field・status_tag・notice・empty_state だけで、今の本部の一覧の画面（ビデオ通話の記録・低い評価）と同じ組み方なので、実装も既存の部品で済む。
+    契約は Plan どおり 2 つの読み取り（一覧・コーチ別）のままで、コーチの絞り込みを足さなくてよい。
+  rejected:
+  - idea: 案 b（通話ごととコーチ別を別の画面に。今の「低い評価」「コーチの評価」と同じ）
+    reason: 1 画面は短くなるが、偏りと 1 件ずつを見比べるのに行き来が要り、期間が画面ごとにずれうる。品質は 2 つを合わせて読むものなので分けない
+  - idea: 案 c（コーチ別を先に、コーチを選ぶとそのコーチの通話）
+    reason: いちばん悪い通話がコーチをまたいで一目で見えず、要件の「直近の通話を品質スコアの低い順に」を直に満たさない。API にコーチの絞り込みも要る（Plan
+      の契約の差分の外）
+  - idea: 低品質（80 未満）の通話だけを出す
+    reason: 要件は「終了した通話を低い順に」。80 以上も出すと、しきい値の近くの通話と全体の件数が分かり、重みを見直すとき（kpi.yaml の note）にも使える。上限
+      100 件で長さは抑える
+  - idea: 低品質の行を data_table の row_highlight（danger.container の面）で塗る
+    reason: row_highlight は確定待ちの急ぎの予約だけの決まり。低い順に並ぶので上に固まり、品質の列の字と点で足りる（design_system_gaps
+      の 2）
+  - idea: 行全体を押して予約の詳細へ
+    reason: data_table の behavior が行全体を押せるようにしない（リンクは 1 列だけ）と決めている
+  - idea: 品質の数字を本部のホームにまとめの数（figure）で出す
+    reason: 要件の外。ホームは入口のリンクだけにそろえる
+  - idea: 予約の詳細に、そのビデオ通話の品質（4 つの値）を足す
+    reason: 予約の詳細の契約（getBooking）を変えることになり、cs-traces-vanished-booking の画面に触る範囲が広がる。今回は戻る先のリンクだけにする（open_questions
+      の 6）
+  requirement_map:
+  - how: hqCallQuality の「スコアの低い順のビデオ通話」の表。期間の既定は今日までの 30 日（終了した日付）。列は開始・品質・品質スコア・コーチ・生徒・パケットロス・ジッター・往復の遅れ・切断
+    requirement: 直近 30 日の終了した通話を品質スコアの低い順に見られ、各行に日時・生徒・コーチ・スコアと 4 つの値
+  - how: hqCallQuality の「コーチ別の品質」の表（ビデオ通話・品質スコアの平均・低品質・低品質の割合）。しきい値は応答の low_quality_threshold
+      を説明の文に出す
+    requirement: コーチ別に、通話の数・品質スコアの平均・低品質（80 未満）の割合
+  - how: 「開始」の列のリンクで hqBookingDetail へ。戻るときは「ビデオ通話の品質へ戻る」で同じ期間に戻る
+    requirement: 低品質の通話の行から予約の詳細（既存の画面）へ進める
+  - how: 並びは API のスコア昇順のまま（画面で並べ替えない）。品質の列の「低品質」が上に固まる
+    requirement: staging の合成シードで低品質の通話が一覧の上に並ぶ
+  - how: 画面は API の score と is_low_quality をそのまま出し、式もしきい値も画面に持たない（説明の文の 80 も応答の値）
+    requirement: スコアの式は kpi.yaml の 1 か所に従う
+  - how: RoleGate role=headquarters と API の 403。403 の知らせの状態（frame a/forbidden）
+    requirement: 本部だけが見られ、コーチ・生徒は 403
+  - how: contract_needs に対象の条件として書いた（API が除く）。画面は返ったものを出すだけ
+    requirement: 通話中のものと本部が終わらせたセッションは一覧と集計に含めない
+  - how: 予約の詳細の中身と「予約の一覧へ戻る」は変えず、return_to=call-quality のときだけリンクを足す
+    requirement: 守る cs-traces-vanished-booking
+user_flow:
+- to: hqCallQuality
+  from: hqHome
+  action: 「ビデオ通話の品質」の欄の「スコアの低いビデオ通話とコーチ別の品質を見る」を押す
+- to: hqCallQuality
+  from: hqCallQuality
+  action: 開くと、今日までの 30 日でビデオ通話の一覧とコーチ別の品質を読む（2 つの API を別々に）
+- to: hqCallQuality
+  from: hqCallQuality
+  action: コーチ別の表で低品質の割合の高いコーチを見つけ、上の表でそのコーチの低いスコアの行を見る
+- to: hqBookingDetail
+  from: hqCallQuality
+  action: 低品質の行の「開始」の日時（リンク）を押す
+- to: hqCallQuality
+  from: hqBookingDetail
+  action: 予約の中身と状態が変わった記録を見て、「ビデオ通話の品質へ戻る」を押す（ブラウザーの戻るでも同じ）
+- to: hqCallQuality
+  from: hqCallQuality
+  action: 期間を変えて「この条件で見る」を押す（31 日を超えたら送らずに欄の下に誤り）
+- to: hqHome
+  from: hqCallQuality
+  action: 「本部の画面へ戻る」を押す
+brand_impact: false
+open_questions:
+- 1. 期間を「終了した日付」で区切った（kpi.yaml の window_on が e.occurred_at＝終了の時刻のため）。表の日時の列は、予約と同じく見分けやすい「開始」にした。終了の日時の列に変えるか見てほしい
+- 2. 一覧の上限を仮に 100 件にした（30 日で数百件を想定）。全件をページ送りで出すか、低品質だけを全件にするか。合成シードの件数で決めたい
+- 3. 「品質」の列の 80 以上の行の呼び名を仮に「80 以上」にした（「ふつう」「良い」は言い過ぎ）。しきい値が変わると字も変わる（応答の値から作る）
+- 4. 画面の語（品質スコア・低品質・パケットロス・ジッター・往復の遅れ・切断）を glossary に足す提案。とくに「往復の遅れ」（round_trip_ms）と「遅延」のどちらがよいか
+- 5. 「長さ」の列は要件にないが、切れてすぐ終わった通話を見分けるのに足した。不要なら外す
+- 6. 予約の詳細にそのビデオ通話の品質を出すのは今回しない（戻る先のリンクだけ）。CS が問い合わせで使うなら別件にするか
+- 7. グループレッスンの生徒の列は代表の予約の生徒と「ほか n 人」にした（全員は範囲外）。代表を誰にするか（最初に予約した生徒）は API で決める
+- 8. 低品質の割合が同じコーチの並び（件数の多い順）と、通話の少ないコーチ（1〜2 件で 100% など）の扱い。最小件数で絞るかは仮に絞らない
+design_system_gaps:
+- status_tag に通話品質の色の対応がない（tokens.yaml の booking_state・slot_state のような call_quality_state）。モックは仮に
+  low（低品質）= danger、ok（80 以上）= neutral で描いた。対応を tokens.yaml と components.yaml の status_tag
+  に足すタスクを切る
+- data_table の row_highlight（danger.container）は「確定待ちのまま 24 時間以内の予約」専用で、低品質の行には使えない。行を目立たせたいなら
+  row_highlight の用途を広げるかを決める（今回は使わず、並び順と品質の列で示した）
+- data_table に選んだ行（selected）の状態がない。案 c でコーチを選んだ行を示すのに要る（推す案 a では使わない）
+- glossary.yaml に通話品質の語（call_quality_score「品質スコア」・低品質・4 つの値の呼び名）がない。content.yaml の
+  glossary_mapping とあわせて足すタスクを切る（デザインシステムの部品ではないが、画面の語の正本が要る）
+design_system_constraints:
+- specs/design（tokens.yaml・components.yaml・patterns.yaml・content.yaml 0.8.0 時点）に従った。モックの
+  CSS（out/rally.css）は tokens.yaml の値と components.yaml の preview_css の写しで、トークン外の色・余白はない
+- '画面の型は patterns の list（admin-web の data_table・wide 1280px）と search_filter の admin_web_filter_row。見出し
+  → Section を xl 40px あけて 1 段'
+- 'data_table: 並びは API の順のまま、行全体は押せずリンクは「開始」の 1 列だけ、数字の列は右寄せ・tnum・単位を同じセルに、狭い幅は包みだけ横に動く'
+- 期間は date_field（期間）と bookingPeriod.ts の periodError の文言・31 日の上限（今のビデオ通話の記録・予約の一覧と同じ）。ボタンは
+  admin-web の 48px の secondary で、画面に primary を置かない
+- 状態は status_tag（点と字。面の札にしない）。空は empty_state の section、失敗は notice の inline（danger）、読み込み中は
+  loading の section_text（欄ごと）
+- 'typography.admin_web: display と score_panel は使わない。表の数字は small の sans で tnum（figure
+  は使わない）。secondary（ライム）と inverse_surface は使わない'
+- '文言は content.yaml: ビデオ通話（「通話」「ライブレッスン」と書かない）、失敗は何が起きたか＋どうすればよいかの 2 文、感嘆符なし、単位の前に半角スペース'
+- モックの点線の注記（.mock-note）は製品に出さないレビュー用の枠で、border_strong の線で描いた
+variant:
+  id: a
+  axis: flow
+  name: 1 画面に「低い順のビデオ通話」→「コーチ別の品質」
+  frames:
+  - id: home
+    state: 代表
+    screen: hqHome
+    caption: 本部のホームに「ビデオ通話の品質」の入口が増えたところ（入口 → a.html）
+  - id: booking
+    state: 品質の画面から来た
+    screen: hqBookingDetail
+    caption: 低品質の行の「開始」を押して予約の詳細を開いた後（「ビデオ通話の品質へ戻る」が増える）
+  - id: loading
+    state: 読み込み中
+    screen: hqCallQuality
+    caption: 開いた直後・「この条件で見る」を押した後の読み込み中
+  - id: empty
+    state: 空
+    screen: hqCallQuality
+    caption: 期間を今日だけにして読んだら、終わったビデオ通話が 0 件だった
+  - id: error
+    state: 失敗
+    screen: hqCallQuality
+    caption: 通話ごとの一覧だけ読めなかった（コーチ別は読めた）
+  - id: invalid
+    state: 入力の誤り
+    screen: hqCallQuality
+    caption: 開始日を 9/1 にして「この条件で見る」を押した（31 日を超える）
+  - id: forbidden
+    state: 権限がない
+    screen: hqCallQuality
+    caption: 本部のセッションのまま API が 403 を返した
+  height: 1500
+  tradeoff: 1 つの期間で 1 件ずつの悪い通話とコーチの偏りを同じ画面で見比べられるが、縦に長くなり、コーチ別の表はスクロールしないと見えない
+  viewport: desktop

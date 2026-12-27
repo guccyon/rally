@@ -1,4 +1,5 @@
-# KPI の式（セマンティック層。初版）。KPI の式はここ 1 か所にだけ置き、バックエンド・モック・ダッシュボードに写さない。
+# KPI の式（セマンティック層。初版）。KPI の式の正本はここ 1 か所。モック・ダッシュボード・バックエンド（domain・Rust・SQL）に写さない。
+# バックエンドは docs/adr/0017-kpi-semantic-layer-evaluator.md の評価器でこの式を評価する。通話品質スコアの行ごとの評価の決まりは docs/adr/0018-call-quality-score-via-kpi-evaluator.md。
 # 前提は product-context.md、入力は events.yaml の行動イベント。通話品質スコアの式は docs/adr/0002 Q1。
 # 実際の集計ジョブとダッシュボードは P5 の Report ラインで作る（ここは式の定義だけ）。
 #
