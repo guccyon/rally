@@ -3,6 +3,7 @@
 同じ主題の文書:
 
 - guccyon/rally の docs/adr/0005-live-lesson-quota-consumption.md
+- guccyon/rally の docs/adr/0002-gen1-open-questions.md
 
 ここには、上の文書に書かれていない点だけを書く。
 
@@ -43,12 +44,12 @@
 - 確定した予約を開始の 24 時間前より後にキャンセルすると、ビデオ通話の暦月の枠を 1 回使う。ただし枠を使うのは月額契約の受講権を持つ生徒だけで、未契約の生徒（体験予約など）は遅いキャンセルでも使わない（#1605 の QA で直った）。未確定の予約のキャンセルは枠を開けたまま。使ったかは応答に含めず、境目は予約の一覧に cancel_consumes_quota・free_cancel_until として事前に示す。二重キャンセルは 409、他人・存在しない予約は 404
   - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/interface/tests/it/bookings.rs#L1139-L1196, guccyon/rally@6c72ea5:apps/backend/crates/interface/tests/it/bookings.rs#L1236-L1330, guccyon/rally@6c72ea5:apps/backend/crates/interface/tests/it/bookings.rs#L1500-L1600, guccyon/rally@338b35e
 
-## キャンセル
-
-- 予約のキャンセルは生徒によるものと本部によるもの（コーチのお休み）がある。回数（暦月のビデオ通話の枠）を消費するかはキャンセル規定で scheduling が判定し、消費は entitlement が行う。本部のキャンセルは予約した生徒に通知する。hours_before_start は時間単位の切り捨てで開始後のキャンセルは負
-  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L23-L48, guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L228-L238
-
 ## キャンセルの記録
 
 - booking.cancelled の hours_before_start は、キャンセルした時刻から開始時刻までを時間単位で切り捨てた値で、開始後のキャンセルは負になる
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/analytics.rs#L64-L72
+
+## キャンセル
+
+- 予約のキャンセルは生徒によるものと本部によるもの（コーチのお休み）がある。回数（暦月のビデオ通話の枠）を消費するかはキャンセル規定で scheduling が判定し、消費は entitlement が行う。本部のキャンセルは予約した生徒に通知する。hours_before_start は時間単位の切り捨てで開始後のキャンセルは負
+  - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/domain_event.rs#L23-L48, guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L228-L238
