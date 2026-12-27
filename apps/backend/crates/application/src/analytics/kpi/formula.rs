@@ -1,19 +1,30 @@
 //! kpi.yaml の `formula` の書き方（specs/analytics/kpi.yaml 9〜21 行）を読む字句解析・構文解析。
-//! 式の意味づけ（評価）はここに無い。構文木を [`KpiCatalog`](super::KpiCatalog) が持ち、評価器が読む（t-322）。
+//! 構文木は [`KpiCatalog`](super::KpiCatalog) が持ち、[`Evaluator`] が行動イベントの行に当てて評価する（t-322）。
 
+mod aggregate;
 mod binary_op;
+mod bindings;
+mod evaluator;
 mod expr;
 mod function;
 mod lexer;
 mod parser;
+mod scalar;
 mod token;
 
 use std::collections::BTreeSet;
 
+pub(crate) use aggregate::Aggregate;
 pub(crate) use binary_op::BinaryOp;
+pub(crate) use bindings::Bindings;
+pub(crate) use evaluator::Evaluator;
 pub(crate) use expr::Expr;
 pub(crate) use function::Function;
 use parser::Parser;
+pub(crate) use scalar::Scalar;
+
+/// 1 日の秒数（`days(n)`・`days_between`・期間の日数の換算）。
+pub(crate) const SECS_PER_DAY: u64 = 86_400;
 
 /// 構文解析した式 1 本。母集団（`from <イベント> as <別名> [where <条件>]`）と本体の式。
 #[derive(Debug, Clone, PartialEq)]
@@ -47,16 +58,48 @@ impl Formula {
         refs
     }
 
+    /// 母集団・exists・first が読むイベントの名前。
+    pub(crate) fn event_names(&self) -> BTreeSet<&str> {
+        let mut names = BTreeSet::from([self.event.as_str()]);
+        self.walk(&mut |e| {
+            if let Expr::Exists { event, .. } | Expr::First { event, .. } = e {
+                names.insert(event.as_str());
+            }
+        });
+        names
+    }
+
     /// 自身の式にある `別名.属性 + days(n)`（window_on の式）の n の最大（無ければ 0）。
     /// 別名は母集団の別名か exists/first の別名。`now + days(n)` や `.` の無い名前は数えない。
     pub(crate) fn max_days_offset(&self) -> u64 {
+        self.days_offsets()
+            .into_iter()
+            .map(|(_, n)| n)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// 母集団の行の観測が済む時刻を決める `<母集団の別名>.属性 + days(n)` の組（属性の道・n）。
+    /// 行ごとに、どの組でも `属性 + days(n)` が集計した時刻を過ぎていれば観測済み。
+    pub(crate) fn observation_offsets(&self) -> Vec<(&str, u64)> {
+        self.days_offsets()
+            .into_iter()
+            .filter(|(path, _)| {
+                path.split_once('.')
+                    .is_some_and(|(head, _)| head == self.alias)
+            })
+            .collect()
+    }
+
+    /// `別名.属性 + days(n)`（n > 0。別名は母集団か exists/first のもの）の属性の道と n（切り上げ）。
+    fn days_offsets(&self) -> Vec<(&str, u64)> {
         let mut aliases: BTreeSet<&str> = BTreeSet::from([self.alias.as_str()]);
         self.walk(&mut |e| {
             if let Expr::Exists { alias, .. } | Expr::First { alias, .. } = e {
                 aliases.insert(alias.as_str());
             }
         });
-        let mut max = 0;
+        let mut offsets = Vec::new();
         self.walk(&mut |e| {
             if let Expr::Binary {
                 op: BinaryOp::Add,
@@ -75,10 +118,10 @@ impl Formula {
                 && n.is_finite()
                 && *n > 0.0
             {
-                max = max.max(n.ceil() as u64);
+                offsets.push((path.as_str(), n.ceil() as u64));
             }
         });
-        max
+        offsets
     }
 }
 
@@ -121,6 +164,25 @@ mod tests {
         )
         .unwrap();
         assert_eq!(f.max_days_offset(), 60);
+    }
+
+    #[test]
+    fn 観測の組は母集団の別名のものだけ() {
+        let f = Formula::parse(
+            "from a.b as f\nratio(exists(c.d as x where x.t < x.u + days(9) and x.t >= f.t + days(30)))",
+        )
+        .unwrap();
+        assert_eq!(f.observation_offsets(), vec![("f.t", 30)]);
+        assert_eq!(f.max_days_offset(), 30);
+    }
+
+    #[test]
+    fn 読むイベントは母集団と_exists_first_のもの() {
+        let f = Formula::parse(
+            "from a.b as f\nmedian(coalesce(first(x.t for c.d as x where x.k = f.k), 0) + ratio(exists(e.f as y)))",
+        )
+        .unwrap();
+        assert_eq!(f.event_names(), BTreeSet::from(["a.b", "c.d", "e.f"]));
     }
 
     #[test]

@@ -1,9 +1,9 @@
 //! KPI 評価（`specs/analytics/kpi.yaml` の式を backend の 1 か所で評価する）の公開の型とポート。
 //! 方式は docs/adr/0017-kpi-semantic-layer-evaluator.md。
 //!
-//! `KpiCatalog::parse`（式の構文解析）と `window`（期間）は入っている（t-321・c2。字句・構文の型は `formula` の下で
-//! `pub(crate)`）。`KpiCatalog::evaluate`・`EvaluateKpis::run` は t-322（c3）で本体を入れる（それまで `todo!`）。
-//! どこからも呼ばない。
+//! `KpiCatalog::parse`（式の構文解析）・`window`（期間）・`evaluate`（評価）と `EvaluateKpis::run` が入っている
+//! （t-321・t-322）。字句・構文・評価器の型は `formula` の下で `pub(crate)`。値か reason（①〜⑥）は `evidence` の 1 か所で決める。
+//! 読み出しの実装（infra）と API からはまだ呼ばない（t-259 c4・c5）。
 
 mod attribute_value;
 mod behavior_event_log;
@@ -12,7 +12,7 @@ mod behavior_event_record;
 mod behavior_event_snapshot;
 mod compiled_kpi;
 mod evaluate_kpis;
-#[expect(dead_code, reason = "構文木の全体は t-322 の評価器が読む")]
+mod evidence;
 mod formula;
 mod kpi_catalog;
 mod kpi_definition;
