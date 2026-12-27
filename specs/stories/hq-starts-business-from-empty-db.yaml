@@ -1,0 +1,46 @@
+type: UserStory
+id: hq-starts-business-from-empty-db
+title: "本部が、空の本番 DB から事業を始め、最初の生徒が体験予約を取れる"
+actor: headquarters
+goal: "本番の空の DB から、本部のアカウント・コーチの登録・メニューと枠の公開までを済ませ、最初の生徒が体験予約を確定できるようにする。合成シードは使わない"
+reader: [headquarters, coach, student]
+entry: "本番の DB が空で、backend のコンテナに入れる。署名付きのトークンの鍵（ADR 0016）が配られている"
+exit: "生徒が体験予約を確定し、その枠が検索に出なくなっている"
+preconditions:
+  - "トークンは backend のコンテナの access-token --account で発行する署名付きのもの。モックのトークンは使わない"
+  - "ログイン画面とログイン API（本部・コーチの本物のログイン）はこの流れの範囲外。発行したトークンを admin-web の入口に貼る"
+steps:
+  - by: headquarters
+    where: "backend のコンテナ（headquarters-account・access-token）"
+    do: "headquarters-account --email で本部のアカウントを作り、出た ID で access-token --account を実行する"
+    sees: "本部のアカウント ID とトークンが 1 行ずつ標準出力に出る"
+  - by: headquarters
+    where: "admin-web 本部の画面のコーチの受付"
+    do: "ロール「本部」でトークンを貼ってログインし、「コーチを登録する」でメールアドレス・表示名・提供スポーツを入れて「登録する」を押す"
+    sees: "登録した旨の知らせが出て、一覧にコーチが出る。一覧の表示名のリンクからコーチの ID が分かる"
+  - by: coach
+    where: "admin-web コーチの画面のレッスンメニューと予約枠"
+    do: "コーチの ID で発行したトークンでログインし、メニューを登録して公開し、「枠を公開」を押す"
+    sees: "メニューが「公開中」になり、「枠を公開しました。」と出て、枠が「これからの枠」に載る"
+  - by: student
+    where: "student-app アカウント登録・ホーム・スロット検索・予約"
+    do: "登録し、「スロットを探して予約する」でスポーツの枠を探し、「体験予約する」を押して「予約を確定する」を押す"
+    sees: "予約が確定した画面が出て、その枠は検索に出なくなる"
+must_not:
+  - "モックのトークン（mock.<役割>.<ID>）や ACCESS_TOKEN_ALLOW_UNSIGNED_MOCK を使う手順になっている"
+  - "合成シードや access-token --hints を前提にしている"
+  - "本部のトークンで枠を公開できる、または生徒のトークンで admin-web に入れる"
+  - "staging の compose のプロジェクト名をそのまま本番に使う手順になっている"
+touches:
+  apps: [student-app, admin-web]
+  operations:
+    - admin-web.registerCoach
+    - admin-web.createMyLessonMenu
+    - admin-web.publishSlot
+    - student-app.searchSlots
+    - student-app.createBooking
+    - student-app.confirmBooking
+origin:
+  issues: ["guccyon/rally#1552", "guccyon/rally#1581"]
+  retro: false
+status: active
