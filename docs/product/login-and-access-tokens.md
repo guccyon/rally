@@ -6,7 +6,6 @@
 - guccyon/rally の docs/adr/0013-signed-access-tokens.md
 - guccyon/rally の docs/adr/0016-require-access-token-signing-key.md
 - guccyon/rally の docs/adr/0011-entrance-split-coach-app-admin-web.md
-- guccyon/rally の apps/backend/README.md
 
 ここには、上の文書に書かれていない点だけを書く。
 
@@ -32,6 +31,16 @@
 - 本部・コーチ・生徒のアクセストークンは 1 つの実装が発行・検証する。署名鍵（32 バイト以上）があれば署名付き、無ければ明示の opt-in があるときだけ署名なしのモック（mock.<役割>.<アカウント ID>）で、どちらも無ければサーバーは起動しない
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/access_token_backend.rs#L7-L47
 
+## 認証・アクセストークン
+
+- アクセストークンは v1.<役割>.<アカウント ID>.<HMAC-SHA256 署名> の形で、期限も失効も持たない。発行したトークンは署名の鍵を替えるまで使え、鍵を替えると全員のトークンが一度に無効になる。役割はトークンに焼き込まれるので、役割の変更やアカウントの停止はトークンに反映されない（期限・失効はログインを backend に入れるときに別に決める）
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/src/signed_token_service.rs#L17-L45, guccyon/rally@6c72ea5:docs/adr/0013-signed-access-tokens.md#L14-L26
+
+## コーチの入口
+
+- コーチは coach-app（モバイル、メールアドレスと確認コード）にログインするが、予約枠の登録・添削の返却・通話・チャットなどが coach-app に移るまでは admin-web の /coach/login（PC）を移行中だけ使う（ADR 0011）
+  - 出どころ: guccyon/rally@e989ed1:specs/stories/actors.yaml#L11-L16, guccyon/rally@e989ed1:docs/adr/0011-entrance-split-coach-app-admin-web.md#L1-L1
+
 ## admin-web のログインとロール
 
 - admin-web はコーチと本部が使う。ログインではロールを選びアクセストークンを入れ、トークンの役割が選んだロールと違えば、どのロールのトークンかを出して入れない。合えばトークンとロールを保存し /coach か /headquarters へ移る。本部以外のトークンの 403 は「権限がないためアクセスできません。」
@@ -46,13 +55,3 @@
 
 - 管理画面（admin-web）はアクセストークンとロール（コーチ／本部）を選んで入り、トークンの持ち主のロールと選んだロールが違うと「このトークンはコーチのものです…」と出して入れない。入れたらロールの画面（/coach・/headquarters）へ移る。トークンの前後の空白は除く
   - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/loginAndRoles.test.tsx#L34-L70
-
-## コーチの入口
-
-- コーチは coach-app（モバイル、メールアドレスと確認コード）にログインするが、予約枠の登録・添削の返却・通話・チャットなどが coach-app に移るまでは admin-web の /coach/login（PC）を移行中だけ使う（ADR 0011）
-  - 出どころ: guccyon/rally@e989ed1:specs/stories/actors.yaml#L11-L16, guccyon/rally@e989ed1:docs/adr/0011-entrance-split-coach-app-admin-web.md#L1-L1
-
-## 生徒のログアウト
-
-- 生徒のログアウトは端末に残した登録の結果を消すだけで、サーバーのトークンは失効させない（失効の API が無い）。ログインの画面も無いので、ログアウトした生徒は同じアカウントに戻れない。そのため確かめを必ず出し、確定待ちの予約はキャンセルしてからログアウトする
-  - 出どころ: guccyon/rally@154445e:specs/stories/student-logs-out.yaml#L19-L24, guccyon/rally@154445e:specs/stories/student-logs-out.yaml#L58-L61

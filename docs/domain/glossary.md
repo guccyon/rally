@@ -1,15 +1,5 @@
 # 用語集
 
-- cancelled_by は BookingCancelled のキャンセルした人（student / headquarters。coach は契約に先置きで今は発行しない）
-  - word: cancelled_by
-  - meaning: student=予約した生徒（cancelBooking）、headquarters=コーチのお休みで本部（startCoachLeave）、coach=未使用
-  - code_name: BookingCancelledPayload.cancelled_by
-  - 出どころ: guccyon/rally@e989ed1:specs/contracts/events/asyncapi.yaml#L171-L176
-- hours_before_start は booking.cancelled の属性で、キャンセル時刻から開始時刻までの時間（時間単位で切り捨て、開始後は負）
-  - word: hours_before_start
-  - meaning: キャンセルから開始までの時間（切り捨て整数・負あり）
-  - code_name: booking.cancelled.hours_before_start
-  - 出どころ: guccyon/rally@e989ed1:specs/analytics/events.yaml#L52-L58
 - lesson モジュールはコンテキストではなく、live-lesson と async-lesson が共有するレッスン完了記録のモジュール
   - code: application::lesson / domain::lesson::LessonCompletionId
   - word: lesson（モジュール）
@@ -42,18 +32,23 @@
   - term: 本部のキャンセル
   - definition: コーチのお休み開始時に本部がまとめて取り消した予約。キャンセルされた予約の一覧で cancelled_by で絞れる
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/headquarters/CancelledBookingsHome.tsx#L59-L63
-- 受講権（entitlement）は契約種別（月額 / ワンショット）と利用権の総称で、コードでは Entitlement
-  - word: 受講権
-  - meaning: 契約種別と利用権の総称。月額は元の契約と通話の暦月の枠、ワンショットは残りの添削回数を持つ
-  - code_name: domain::entitlement::Entitlement
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/entitlement/entitlement.rs#L7-L26
-- 契約の Error・Notification は Dart / Flutter の型と衝突するので、アプリでは ApiError・ApiNotification と呼ぶ
-  - word: Error / Notification（契約のスキーマ）
-  - meaning: API のエラー応答・生徒へのお知らせ
-  - code_name: ApiError / ApiNotification（lib/api/models.dart）
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/README.md#L75-L75
+- レッスンメニューは glossary の lesson（レッスン種別）を表す catalog の集約
+  - word: レッスンメニュー（レッスン種別）
+  - 意味: スポーツごとにコーチが提供するメニューで同期・非同期の別を持つ
+  - コードの名前: domain::catalog::LessonMenu
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/domain/src/catalog/mod.rs#L3-L6
+- ワンショット（one_shot）はゴルフ専用の動画添削 1 回ごとの都度課金の契約種別
+  - word: ワンショット
+  - 意味: ゴルフだけの、動画添削 1 回ごとの都度課金
+  - コードの名前: domain::entitlement::ContractType::OneShot
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/domain/src/entitlement/contract_type.rs#L10-L13
 - 用語 entitlement（受講権）は契約種別と利用権の総称で、月額では予約ごとに消費されず、消費されるのはビデオ通話の暦月の枠だけ
   - code: entitlement
   - word: 受講権
   - meaning: 契約種別（月額 / ワンショット）と利用権（残回数・送り放題）の総称
   - 出どころ: guccyon/rally@e989ed1:specs/glossary.yaml#L50-L53, guccyon/rally@e989ed1:specs/product-context.md#L38-L38
+- 行動イベント（分析用トラッキング、契約ではない）と境界間イベント（コンテキスト間のドメインイベント、契約）は別物
+  - word: 行動イベント／境界間イベント
+  - meaning: 行動イベント=分析用の計測（specs/analytics/events.yaml、ドット区切り名）／境界間イベント=コンテキスト間のドメインイベント（specs/contracts/events/asyncapi.yaml、PascalCase）
+  - code_name: AnalyticsEvent／DomainEvent
+  - 出どころ: guccyon/rally@6c72ea5:specs/contracts/README.md#L12-L13, guccyon/rally@6c72ea5:specs/contracts/events/asyncapi.yaml#L1-L1
