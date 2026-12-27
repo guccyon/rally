@@ -42,6 +42,6 @@
 
 ## Question への回答（2026-10-26、docs/adr/0002）
 
-- 通話品質スコア: `call.ended` の 4 属性（packet_loss_rate / jitter_ms / round_trip_ms / disconnect_count）からの減点式。式はセマンティック層（analytics/kpi.yaml）に 1 か所
+- 通話品質スコア: `call.ended` の 4 属性（packet_loss_rate / jitter_ms / round_trip_ms / disconnect_count）からの減点式。式の正本はセマンティック層（analytics/kpi.yaml）。本部の API がスコアを返すため、domain/live_lesson の 1 か所にだけ写し、テストが kpi.yaml との一致を確かめる（docs/adr/0018）
 - キャンセル規定: 判定は scheduling（24 時間前以降か）、消費の実行は entitlement（BookingCancelled の consumes_quota を購読）
 - コーチ側の最小操作: Gen1 は admin-web に「コーチ」ロールで同居。coach-web / coach-app は契約の枝だけ残す
