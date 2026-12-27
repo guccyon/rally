@@ -1,10 +1,4 @@
-# KPI の定義と行動イベント
-
-同じ主題の文書:
-
-- guccyon/rally の docs/adr/0002-gen1-open-questions.md
-
-ここには、上の文書に書かれていない点だけを書く。
+# 事業の KPI と行動イベント
 
 ## KPI の定義
 
@@ -26,6 +20,11 @@
 
 - 行動イベントは KPI の入力として定義されている: 予約枠充足率（slot.published/withdrawn・booking.confirmed/cancelled。取り下げた枠は分母から除く）、初回レッスンまでの日数（booking.created・lesson.completed）、通話品質スコア（call.ended）、添削の返却リードタイム（video.submitted・video_review.returned）、north star の初回レッスン後 1 ヶ月継続率（lesson.completed の is_first_lesson と subscription.started）
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/src/analytics.rs#L197-L299
+
+## KPI
+
+- 事業の KPI は 6 つで、北極星は「初回レッスン後の 1 ヶ月継続率」（初回レッスンから 30 日以内に月額契約を始め、31〜60 日目にもレッスンを完了した割合で近似。解約イベントが無いため）。補助はコーチ別継続率の分散（初回 5 件未満のコーチは除く）・予約枠充足率（取り下げ枠は分母から除く）・通話品質スコア（重みは仮）・添削の返却リードタイム（未返却は経過時間で数える）・初回レッスンまでの日数。窓はすべて 30 日
+  - 出どころ: guccyon/rally@6c72ea5:specs/analytics/kpi.yaml#L26-L121
 
 ## 合成シードの規模と継続の分布
 

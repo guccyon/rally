@@ -90,12 +90,20 @@
   - 役割: 生徒アプリ・admin-web の API。層は ADR 0003（domain は外部クレートに依存しない、interface は infra に依存しない、組み立ては server）
   - 主な公開の口: HTTP API（specs/contracts/api/<app>/openapi.yaml）と運用の口 GET /healthz・GET /version、バイナリ server・seed・access-token
   - 出どころ: guccyon/rally@0a83752:apps/backend/Cargo.toml#L1-L24, guccyon/rally@0a83752:apps/backend/README.md#L5-L16
-- apps/student-app は Rally の生徒アプリ（Flutter・Riverpod）。Gen1 の一周シナリオの生徒側を通す
+- apps/backend/crates/interface/tests は interface（axum の HTTP 層）の結合テスト 1 バイナリ
+  - name: interface/tests/it
+  - role: 機能ごとのルーターを in-memory の実装で組み、HTTP の状態・本文・OpenAPI 契約・権限（役割ごとの 403）・発火イベントを検査
+  - entry: main.rs・support/mod.rs（Contract::load / assert_response）
+  - depends_on: interface, application（in_memory を含む）, domain, specs/contracts/api/{student-app,admin-web}/openapi.yaml
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/interface/tests/it/main.rs#L1-L57, guccyon/rally@6c72ea5:apps/backend/crates/interface/tests/it/support/mod.rs#L9-L35
+- apps/student-app は生徒向けの Flutter アプリ（パッケージ名 rally_student_app）で、iOS と Web 版を出す
+  - http: http
   - name: apps/student-app
-  - role: 生徒アプリ（登録・ホーム・スロット検索と体験予約・予約の確定・入室前チェック・ビデオ通話・動画添削・レッスンの完了と評価・月額契約・チャット・お知らせ・プロフィール）
-  - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.yaml, specs/design/components.yaml, apps/backend（HTTP。Web 版は deploy/serve.mjs の /api 中継）
-  - public_entry: lib/main.dart, StudentApi（operationId と 1 対 1）
-  - 出どころ: guccyon/rally@e989ed1:apps/student-app/README.md#L1-L3, guccyon/rally@e989ed1:apps/student-app/pubspec.yaml#L1-L26
+  - role: Rally の生徒アプリ（Gen1 の一周シナリオの生徒側：登録・スロット検索と体験予約・確定・入室前チェックとビデオ通話・動画添削・完了と評価・月額契約・チャット・お知らせ）
+  - state: flutter_riverpod
+  - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.yaml, specs/design/components.yaml, apps/backend（HTTP）
+  - public_interfaces: iOS アプリ（Mac ランナーでビルド）, Web 版イメージ rally-student-web:<版>（Dockerfile）
+  - 出どころ: guccyon/rally@6c72ea5:apps/student-app/pubspec.yaml#L1-L29, guccyon/rally@6c72ea5:apps/student-app/README.md#L1-L26
 - apps/student-app/deploy は生徒 Web 版を配信する依存なしの node サーバー
   - name: apps/student-app/deploy
   - 依存: apps/backend（HTTP）
@@ -125,36 +133,23 @@
   - entry: deploy/compose.yaml（docker compose -f deploy/compose.yaml up -d --wait）
   - depends_on: apps/backend/Dockerfile, apps/admin-web/Dockerfile, apps/student-app/Dockerfile
   - 出どころ: guccyon/rally@e989ed1:deploy/compose.yaml#L1-L9
-- domain クレートは 13 のコンテキスト（async_lesson・catalog・entitlement・identity・lesson・live_lesson・matching・messaging・notification・profile・review・scheduling）のモデルと不変条件を持つ純粋な層で、依存クレートは 0
+- domain クレートは境界づけられたコンテキストごとのモデルと不変条件を置く純粋な層で、依存クレートを 1 つも持たない
   - name: domain
-  - role: 境界づけられたコンテキストのモデルと不変条件（I/O なし）
-  - public: 各コンテキストの pub mod と DomainError・NameQuery
-  - depends_on: 
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/src/lib.rs#L1-L22, guccyon/rally@e989ed1:apps/backend/crates/domain/Cargo.toml#L1-L8
-- infra クレートは application のポートを Postgres（sqlx）とモックの外部連携で実装するインフラ層で、domain と application にだけ依存する
-  - name: infra
-  - role: application のポートの Postgres 実装・外部連携のモック・DB と契約の値の対応表・マイグレーション
-  - public: Pg*Repository, Mock*, AccessTokenBackend, VideoCallBackend, AnalyticsDestination, ObjectStoreAnalyticsSink, InMemoryDomainEventBus, MIGRATOR, run_migrations, *_values, domain_event_payload, analytics_event_payload
-  - used_by: server, seed
-  - depends_on: domain, application, sqlx, object_store, serde_json, time, uuid
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/lib.rs#L1-L102
-- interface の結合テストは tests/it の 1 バイナリで、HTTP の応答を OpenAPI の契約で検査する
-  - name: interface/tests/it
-  - 役割: axum のルーターに application の in_memory の保存先と偽のトークンを渡して組み、tower::ServiceExt::oneshot で叩き、状態・本文・発火したイベントを確かめる
-  - 主な公開の口: support::Contract（load / assert_response）
-  - 依存するモジュール: interface, application（in_memory・ユースケース）, domain, axum, tower, serde_yaml
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/main.rs#L1-L56, guccyon/rally@e989ed1:apps/backend/crates/interface/tests/it/support/mod.rs#L1-L35, guccyon/rally@e989ed1:apps/backend/crates/interface/Cargo.toml#L16-L18
+  - 役割: コンテキスト（async_lesson・catalog・entitlement・identity・lesson・live_lesson・matching・messaging・notification・profile・review・scheduling）のモデルと不変条件の判定
+  - 主な公開の口: 各コンテキストの pub use 再公開の型、crate::DomainError、crate::NameQuery
+  - 依存するモジュール: なし（Cargo.toml の [dependencies] が空。std だけ）
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/domain/Cargo.toml#L1-L8, guccyon/rally@6c72ea5:apps/backend/crates/domain/src/lib.rs#L1-L22
 - interface クレートは axum の HTTP 層で、domain・application にだけ依存し infra には依存しない
   - name: interface
   - role: HTTP のルーター（機能ごとの *_router、version、server_date）
   - depends_on: domain, application
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/interface/Cargo.toml#L1-L20
-- interface クレートは axum の HTTP 層で、機能ごとの `<機能>_router` を公開し、application と domain にだけ依存する
-  - name: interface
-  - role: axum の HTTP ルーティング・認証認可・契約(OpenAPI)の文字列と domain の値の写し・エラー応答
-  - public: <機能>_router（約 55 個）, router_with（旧入口）, ApiError, AuthenticatedAccount, require_role, server_date::with_server_date, version
-  - depends_on: domain, application, axum, tower, serde, time
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/Cargo.toml#L1-L19, guccyon/rally@e989ed1:apps/backend/crates/interface/src/lib.rs#L1-L136
+- interface クレートは axum の HTTP 層で、機能ごとに <機能>_router を公開し、server がポートの実装を渡して merge する
+  - name: apps/backend/crates/interface
+  - 役割: HTTP ルーティング・認証認可・契約文字列と domain の対応・エラー応答の写し
+  - 主な公開の口: <機能>_router 関数群, AuthenticatedAccount, require_role, ApiError, router_with, server_date, version
+  - 依存するモジュール: application, domain（infra には依存しない）
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/interface/src/lib.rs#L1-L138
 - seed クレートは合成シード（本部 1・コーチ 30・生徒 1000・12 ヶ月の履歴）を書く seed バイナリと、アクセストークンを発行する access-token バイナリを持つ
   - name: seed
   - role: 合成データの計画（SeedPlan）と実行（Seeder）、書いた結果の集計（SeedReport）、staging のログインの手がかり（LoginHint）とトークン発行
@@ -173,20 +168,13 @@
   - public: product-context.md, glossary.yaml, context-map.yaml, change-scenarios.yaml
   - depends_on: Blueprint v0.4（リポの外の資料。食い違ったら Blueprint が正）
   - 出どころ: guccyon/rally@e989ed1:specs/README.md#L1-L18, guccyon/rally@e989ed1:specs/product-context.md#L1-L3
-- specs/analytics は行動イベントの定義とセマンティック層（KPI の式）の正本
-  - name: specs/analytics
-  - role: 行動イベント 15 種と KPI 6 件（north star 1）
-  - public: events.yaml・kpi.yaml（formula は擬似 SQL、vocabulary 限定）
-  - consumers: backend infra の analytics_event_payload.rs・application の kpi_semantic_layer テスト・admin-web の getBusinessKpis
-  - depends_on: specs/context-map.yaml・specs/glossary.yaml・specs/product-context.md
-  - 出どころ: guccyon/rally@e989ed1:specs/analytics/events.yaml#L1-L6, guccyon/rally@e989ed1:specs/analytics/kpi.yaml#L1-L25
-- specs/contracts は API（OpenAPI 3.1、クライアントアプリ単位）と境界間イベント（AsyncAPI）の正本
-  - name: specs/contracts
-  - role: クライアントとバックエンド・コンテキスト間の契約
-  - public: api/student-app（39 操作）・api/admin-web（60 操作、コーチの最小操作も同居）・api/coach-app（ログインの入口だけ）・coach-web/golf-app は .gitkeep のみ・events/asyncapi.yaml（7 チャネル）
-  - consumers: apps/backend（infra のマッパーとテスト）・apps/admin-web/src/api/schema.ts（生成）
-  - depends_on: specs/glossary.yaml・specs/context-map.yaml・specs/analytics/events.yaml
-  - 出どころ: guccyon/rally@e989ed1:specs/contracts/README.md#L15-L44
+- specs/analytics は行動イベントと KPI の式、specs/contracts は API（OpenAPI）と境界間イベント（AsyncAPI）の正
+  - name: specs/analytics・specs/contracts
+  - role: 行動イベントの定義（events.yaml）と KPI の式のセマンティック層（kpi.yaml）／クライアント API（api/<app>/openapi.yaml）と境界間ドメインイベント（events/asyncapi.yaml）の契約
+  - public: specs/analytics/events.yaml, specs/analytics/kpi.yaml, specs/contracts/api/<app>/openapi.yaml, specs/contracts/events/asyncapi.yaml
+  - read_by: apps/backend/crates/infra/tests/it/domain_event_payload.rs, apps/backend/crates/infra/tests/it/analytics_event_payload.rs, apps/backend/crates/application/tests/it/kpi_semantic_layer.rs, apps/admin-web/src/api/schema.ts
+  - depends_on: specs/context-map.yaml, specs/glossary.yaml, docs/adr/0002, docs/adr/0005, docs/adr/0006
+  - 出どころ: guccyon/rally@6c72ea5:specs/contracts/README.md#L1-L31, guccyon/rally@6c72ea5:specs/analytics/events.yaml#L1-L6
 - specs/design はデザインシステムの正本（コンセプト rally-court）
   - name: specs/design
   - role: 原則・トーン・トークン・部品・型・文言・a11y・運用の正本と生成したカタログ
@@ -254,21 +242,20 @@
   - depended_by: infra, interface, server
   - may_depend_on: domain
   - 出どころ: guccyon/rally@a73092b:apps/backend/crates/application/Cargo.toml#L1-L16, guccyon/rally@a73092b:docs/adr/0003-backend-layers.md#L10-L22, guccyon/rally@a73092b:apps/backend/crates/application/src/lib.rs#L1-L3
-- domain クレートはモデルと不変条件を置く純粋な層で、ワークスペースの他のクレートにも外部クレートにも依存しない
+- domain クレートはバックエンドのドメイン層で、ワークスペースのクレートにも外部クレートにも依存しない
   - name: domain
-  - role: 境界づけられたコンテキストごとのモデルと不変条件（I/O・非同期ランタイム・フレームワークなし）
+  - role: 境界づけられたコンテキストごとのモデルと不変条件（純粋・I/O なし・同期）
   - paths: apps/backend/crates/domain
-  - depended_by: application, infra, interface, server
+  - depended_by: application, infra, interface, server, seed
   - may_depend_on: 
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/domain/Cargo.toml#L1-L8, guccyon/rally@e989ed1:docs/adr/0003-backend-layers.md#L10-L16
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/domain/Cargo.toml#L1-L9, guccyon/rally@6c72ea5:apps/backend/crates/architecture/tests/dependency_direction.rs#L13-L30, guccyon/rally@6c72ea5:docs/adr/0003-backend-layers.md#L10-L21
 - infra クレートは application のポートを Postgres とモックの外部連携で実装する層で、依存してよいのは domain と application だけ
   - name: infra
-  - role: application のポート（trait）の実装: Pg*Repository・Mock*（通話・動画保存・AI・プッシュ・ログインコードのメール・トークン）・境界間イベントのバス・行動イベントの送り先・マイグレーション
   - paths: apps/backend/crates/infra
-  - depended_by: server, seed
-  - may_depend_on: domain, application
-  - must_not_be_depended_by: interface, application, domain
-  - 出どころ: guccyon/rally@e989ed1:docs/adr/0003-backend-layers.md#L10-L22, guccyon/rally@e989ed1:apps/backend/crates/infra/Cargo.toml#L8-L24, guccyon/rally@e989ed1:apps/backend/crates/infra/src/lib.rs#L1-L3
+  - 役割: Pg*Repository（Postgres の保存先）・Mock*（外部連携のモック）・*_values（DB/イベントの文字列表現の対応表）・*_payload（境界間・行動イベントの JSON）・*Backend/*Destination（環境変数で実装を選ぶ）・マイグレーション
+  - 使う側: server, seed
+  - 依存してよい層: domain, application
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/Cargo.toml#L1-L24, guccyon/rally@6c72ea5:apps/backend/crates/infra/src/lib.rs#L1-L3
 - student-app の lib/api は契約の操作の抽象 StudentApi と HTTP の実装・手書きのモデル・エラーの文言を持つ
   - name: student-app api
   - role: student_api.dart（StudentApi。メソッドは operationId と 1 対 1、失敗は StudentApiException）、http_student_api.dart（実装）、models.dart（契約の型を手書き）、error_message.dart（ErrorCode → 日本語）、server_clock.dart（Date ヘッダーから時計のずれ）
@@ -292,6 +279,10 @@
   - may_depend_on: ui/theme, ui 直下の countdown など
   - must_not_depend_on: lib/api, lib/state, lib/screens
   - 出どころ: guccyon/rally@154445e:apps/student-app/lib/ui/components/join_bar.dart#L1-L6, guccyon/rally@154445e:apps/student-app/lib/ui/flow_scaffold.dart#L4-L6
+- BookingCancelled の cancelled_by の coach は契約の値として先に置いただけで、今は発行しない（発行するのは student と headquarters）
+  - enum: student, coach, headquarters
+  - emitted: student, headquarters
+  - 出どころ: guccyon/rally@6c72ea5:specs/contracts/events/asyncapi.yaml#L171-L176
 - GET /version は認証なし・契約（OpenAPI）に載せない運用の口で、APP_VERSION が無いか空なら "unknown" を返す。応答の Date ヘッダーはサーバーの時計（進めた時計を含む）で付け、画面はこれでサーバーの時刻に合わせる
   - header: Date
   - endpoint: GET /version
@@ -311,10 +302,6 @@
   - migration_order: 通話への参加・予約枠の登録・添削の返却 → チャット・お知らせ・レッスンメニュー
   - earliest_removal: 2027-02-09
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0011-entrance-split-coach-app-admin-web.md#L19-L30
-- admin-web の本部とコーチは同じアプリに役割で同居する（ADR 0002 Q3）。役割は Student / Coach / Headquarters の 3 つ
-  - source: ADR 0002 Q3
-  - decision: admin-web は本部とコーチの両方が使い、役割で認可を分ける
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/interface/src/auth.rs#L1-L6, guccyon/rally@e989ed1:apps/backend/crates/interface/src/message.rs#L14-L21
 - admin-web はブラウザから同じオリジンの /api を呼び、next.config.ts の rewrites が RALLY_API_URL（既定 127.0.0.1:8080）のバックエンドへ中継する（CORS を要らなくするため）
   - env: RALLY_API_URL
   - base_url: /api
@@ -358,6 +345,9 @@
   - what: 体験予約の可否は listMyBookings の trial_available だけで決め、断りは 409 trial_already_used / 403 video_review_not_entitled に従う
   - when: 2026-11-15（#1659、親 #1653）
   - 出どころ: guccyon/rally@31cc8f0, guccyon/rally@0005c3a:docs/adr/0014-trial-defined-by-trial-available.md#L1-L29
+- 列挙は Postgres の enum 型でなく text + CHECK で持つ（値の削除・改名を expand/contract に分けやすくするため）
+  - 出どころ: ADR 0004 の 3
+  - 出どころ: guccyon/rally@6c72ea5:docs/adr/0004-schema-expand-contract.md#L67-L67
 - 列挙値は Postgres の enum 型ではなく text と CHECK で持つ。CHECK の値を足すだけの付け直しは expand に書け、減らすのは contract（migration_conventions.rs が形で判定）
   - rule: enum は text + CHECK
   - check: apps/backend/crates/infra/tests/it/migration_conventions.rs
@@ -384,13 +374,10 @@
   - what: changelog.d（断片）・.factory-config（古い工場の設定と知見）・docs/plans を消し、それに頼るワークフロー（contract-compat・diagnose・knowledge-check・quality・rule-eval）も消した。変更は CHANGELOG.md の [Unreleased] に直接書く
   - when: 2026-12-14（#1813）
   - 出どころ: guccyon/rally@e989ed1
-- 外部連携（通話基盤）の切り替えは infra の *Backend enum が環境変数で選び、server が起動時に組み立てる。知らない値は既定に倒さずエラー（UnknownVideoCallProvider）。今の実装はどちらもモック
-  - env: VIDEO_CALL_PROVIDER
-  - type: VideoCallBackend
-  - values: {'alt': 'MockAltVideoCallProvider', 'none|twilio': 'MockVideoCallProvider'}
-  - similar: AccessTokenBackend, AnalyticsDestination
-  - scenario: cs-007
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/infra/src/video_call_backend.rs#L1-L50, guccyon/rally@e989ed1:apps/backend/crates/server/src/lib.rs#L6-L10
+- 層の依存方向は cargo deny でなく architecture クレートのテスト（cargo metadata を読む）で検査し、表に無いクレートや domain の I/O 系依存は cargo test で落ちる
+  - adr: docs/adr/0003-backend-layers.md
+  - decision: 依存方向の検査を crates/architecture/tests/dependency_direction.rs で行う
+  - 出どころ: guccyon/rally@6c72ea5:docs/adr/0003-backend-layers.md#L18-L22, guccyon/rally@6c72ea5:apps/backend/crates/architecture/tests/dependency_direction.rs#L26-L110
 - 工場の設定 .factory-config・変更履歴の断片 changelog.d・済んだ計画 docs/plans を外し、変更履歴は CHANGELOG.md に直接書くと決めた
   - why: 古い工場の設定と仕組みを外すため（コミット本文より）
   - what: .factory-config・changelog.d・docs/plans と古い factory-engine 頼りのワークフローを削除。変更履歴は CHANGELOG.md の [Unreleased] に直接書く。docs/adr は残す

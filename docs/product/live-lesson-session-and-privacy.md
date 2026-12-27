@@ -1,4 +1,10 @@
-# ビデオ通話の入室とカメラ・マイクのプライバシー
+# ビデオ通話の入室・入室前チェックとプライバシー
+
+同じ主題の文書:
+
+- guccyon/rally の docs/adr/0002-gen1-open-questions.md
+
+ここには、上の文書に書かれていない点だけを書く。
 
 ## コーチの入室前チェック
 
@@ -19,3 +25,10 @@
 
 - 生徒アプリの入室前チェックはカメラ・マイクを端末の中で映す・音量を計るだけに使い、録画・録音・送信はしないと利用者に約束している（iOS の許可を求める文）。入室前チェックで映像・音を送る機能を足すと、この約束の文と食い違う
   - 出どころ: guccyon/rally@0a83752:apps/student-app/ios/Runner/Info.plist#L29-L32
+- 入室前チェックでは端末のカメラは映すだけ、マイクは音の大きさを計るだけで、映像と音を録らない・残さない・端末の外に出さない
+  - 出どころ: guccyon/rally@6c72ea5:apps/student-app/pubspec.yaml#L19-L23, guccyon/rally@6c72ea5:apps/student-app/README.md#L37-L37
+
+## 外部連携（Gen1）
+
+- Gen1 の通話基盤はモックで実際の通話をせず、閉じたときの接続品質を良好／品質の低い回線の分布から乱数で返す。良好の範囲はジッタ 30 ms・往復 150 ms 以内（ITU-T G.114 / G.1010 の目安、ADR 0002 Q1）で、通話品質スコアは計算しない
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/src/mock_alt_video_call_provider.rs#L1-L53
