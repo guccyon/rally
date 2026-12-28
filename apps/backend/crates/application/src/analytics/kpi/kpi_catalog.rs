@@ -4,11 +4,12 @@ use std::{
 };
 
 use super::{
-    BehaviorEventSnapshot, KpiDefinition, KpiDefinitionError, KpiPeriod, KpiRequest, KpiResult,
-    KpiWindow, UnknownKpi, compiled_kpi::CompiledKpi, formula::Formula,
+    BehaviorEventSnapshot, KpiDefinition, KpiDefinitionError, KpiId, KpiPeriod, KpiRequest,
+    KpiResult, KpiWindow, UnknownKpi,
+    compiled_kpi::CompiledKpi,
+    evidence::Evidence,
+    formula::{Evaluator, Formula, SECS_PER_DAY},
 };
-
-const SECS_PER_DAY: u64 = 86_400;
 
 /// 構文を確かめた KPI の定義の集まり。`window`・`evaluate` が評価の 1 か所になる（式を Rust・SQL に写さない）。
 #[derive(Debug, Clone)]
@@ -56,30 +57,88 @@ impl KpiCatalog {
         computed_at: SystemTime,
     ) -> Result<KpiWindow, UnknownKpi> {
         let kpi = self
-            .kpis
-            .iter()
-            .find(|k| k.definition.id == request.kpi)
+            .find(&request.kpi)
             .ok_or_else(|| UnknownKpi(request.kpi.clone()))?;
-        let days = |n: u64| Duration::from_secs(n.saturating_mul(SECS_PER_DAY));
-        let length = days(kpi.window_days);
-        let mut end = back(computed_at, days(kpi.formula.max_days_offset()));
-        if request.period == KpiPeriod::Previous {
-            end = back(end, length);
-        }
-        Ok(KpiWindow {
-            start: back(end, length),
-            end,
+        Ok(Self::window_of(kpi, request.period, computed_at))
+    }
+
+    /// 写しから値か値が出ない理由を求める（純粋）。期間は [`window`](Self::window) と同じ [start, end)。
+    /// reason の順は [`Evidence::outcome`] の 1 か所で決める。定義に無い KPI は panic せず、
+    /// `computed_at` で始まり終わる期間と `Failed` を返す。
+    pub fn evaluate(
+        &self,
+        snapshot: &BehaviorEventSnapshot,
+        request: &KpiRequest,
+        computed_at: SystemTime,
+    ) -> KpiResult {
+        self.judge(request, computed_at, |kpi, window| {
+            Evaluator::new(&self.kpis, snapshot.records(), computed_at).assess(
+                kpi,
+                &request.scope,
+                window,
+            )
         })
     }
 
-    /// 写しから値か値が出ない理由を求める（純粋）。本体は t-322（c3）で入れる。
-    pub fn evaluate(
+    /// 行動イベントが読めなかったときの結果（期間つきの `Failed`）。
+    pub(crate) fn unreadable(&self, request: &KpiRequest, computed_at: SystemTime) -> KpiResult {
+        self.judge(request, computed_at, |_, _| Evidence::Unreadable)
+    }
+
+    /// 要求の KPI（`variance` の参照先を含む）の式が読むイベントの名前。
+    pub(crate) fn input_events(&self, requests: &[KpiRequest]) -> Vec<String> {
+        let mut names = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        let mut pending: Vec<&str> = requests.iter().map(|r| r.kpi.as_str()).collect();
+        while let Some(id) = pending.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            if let Some(kpi) = self.kpis.iter().find(|k| k.definition.id.as_str() == id) {
+                names.extend(kpi.formula.event_names());
+                pending.extend(kpi.formula.variance_refs());
+            }
+        }
+        names.into_iter().map(str::to_owned).collect()
+    }
+
+    fn find(&self, id: &KpiId) -> Option<&CompiledKpi> {
+        self.kpis.iter().find(|k| k.definition.id == *id)
+    }
+
+    fn judge(
         &self,
-        _snapshot: &BehaviorEventSnapshot,
-        _request: &KpiRequest,
-        _computed_at: SystemTime,
+        request: &KpiRequest,
+        computed_at: SystemTime,
+        evidence: impl FnOnce(&CompiledKpi, KpiWindow) -> Evidence,
     ) -> KpiResult {
-        todo!("t-322（c3）で入れる")
+        let Some(kpi) = self.find(&request.kpi) else {
+            return KpiResult {
+                window: KpiWindow {
+                    start: computed_at,
+                    end: computed_at,
+                },
+                outcome: Evidence::Unreadable.outcome(),
+            };
+        };
+        let window = Self::window_of(kpi, request.period, computed_at);
+        KpiResult {
+            window,
+            outcome: evidence(kpi, window).outcome(),
+        }
+    }
+
+    fn window_of(kpi: &CompiledKpi, period: KpiPeriod, computed_at: SystemTime) -> KpiWindow {
+        let days = |n: u64| Duration::from_secs(n.saturating_mul(SECS_PER_DAY));
+        let length = days(kpi.window_days);
+        let mut end = back(computed_at, days(kpi.formula.max_days_offset()));
+        if period == KpiPeriod::Previous {
+            end = back(end, length);
+        }
+        KpiWindow {
+            start: back(end, length),
+            end,
+        }
     }
 }
 
