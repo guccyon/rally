@@ -5,7 +5,10 @@ use application::{
     in_memory::RecordingAnalyticsSink,
 };
 
-use crate::{AnalyticsCommonAttributes, ObjectStoreAnalyticsSink};
+use crate::{
+    AnalyticsCommonAttributes, BehaviorEventLogDestination, ObjectStoreAnalyticsSink,
+    ObjectStoreBehaviorEventLog, RecordedBehaviorEventLog,
+};
 
 /// 行動イベントの配信先。`ANALYTICS_SINK` で選ぶ。
 ///
@@ -53,6 +56,20 @@ impl AnalyticsDestination {
                 "{} は memory か object_store（{other:?} は知らない）",
                 Self::SINK_VAR
             )),
+        }
+    }
+
+    /// 書く側に合う読み出し側。`Memory` は同じ [`RecordingAnalyticsSink`] を共有して読み、`ObjectStore` は書く側と同じ
+    /// ストア（同じエンドポイント・バケット）を読む。`ObjectStore` の読み出し側は読んだ行のキャッシュを持つので、
+    /// 照会のたびに作り直さず持ち続ける（複製はキャッシュを共有する）。
+    pub fn behavior_event_log(&self) -> BehaviorEventLogDestination {
+        match self {
+            Self::Memory(sink) => {
+                BehaviorEventLogDestination::Recorded(RecordedBehaviorEventLog::new(sink.clone()))
+            }
+            Self::ObjectStore(sink) => BehaviorEventLogDestination::ObjectStore(
+                ObjectStoreBehaviorEventLog::new(sink.store()),
+            ),
         }
     }
 }

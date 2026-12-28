@@ -2,6 +2,9 @@
 //! 通して用意する（外部キーの参照先）。テストごとに使う部品が違うので、使わない部品の警告は出さない。
 #![allow(dead_code)]
 
+pub mod behavior_events;
+pub mod probe_store;
+
 use std::time::{Duration, SystemTime};
 
 use application::{
