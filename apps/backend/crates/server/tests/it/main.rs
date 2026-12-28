@@ -6,6 +6,7 @@ mod ai_feedback;
 mod analytics_destination;
 mod auth;
 mod bookings;
+mod business_kpis;
 mod coach_acceptance;
 mod coach_bookings;
 mod coach_leaves;
