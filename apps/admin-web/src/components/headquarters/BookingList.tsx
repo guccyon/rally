@@ -9,7 +9,7 @@ import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { Notice } from "@/components/ui/Notice";
 import { ResultMessage } from "@/components/ui/ResultMessage";
 import { bookingLessonMenuLabel } from "@/components/coach/bookingLessonMenu";
-import { SPORT_LABELS, formatDay, formatTime, toJstDate } from "@/components/labels";
+import { BOOKING_STATUS_LABELS, SPORT_LABELS, formatDay, formatTime, toJstDate } from "@/components/labels";
 
 import { bookingDetailPath } from "./BookingDetailHome";
 import { type BookingsQuery } from "./bookingsPath";
@@ -21,6 +21,9 @@ import { Button } from "@/components/ui/Button";
 
 type HeadquartersBooking = Schemas["HeadquartersBooking"];
 type Sport = Schemas["Sport"];
+type BookingStatus = Schemas["BookingStatus"];
+
+const STATUSES: BookingStatus[] = ["pending", "confirmed", "cancelled"];
 
 type State =
   | { kind: "loading" }
@@ -29,6 +32,7 @@ type State =
       period: Period;
       trialOnly: boolean;
       sport: Sport | "";
+      status: BookingStatus | "";
       bookings: HeadquartersBooking[];
       now: number;
     }
@@ -68,11 +72,17 @@ function subjectOf(
 }
 
 /** 0 件のときの文言。体験予約だけか・レッスンメニューで絞っているか・スポーツで絞っているかで言い分ける。 */
-function emptyMessage(trialOnly: boolean, byLessonMenu: boolean, sport: Sport | ""): string {
+function emptyMessage(
+  trialOnly: boolean,
+  byLessonMenu: boolean,
+  sport: Sport | "",
+  status: BookingStatus | "",
+): string {
   const kind = trialOnly ? "体験予約" : "予約";
   const parts = [
     ...(byLessonMenu ? ["このレッスンメニューの"] : []),
     ...(sport === "" ? [] : [`${SPORT_LABELS[sport]}の`]),
+    ...(status === "" ? [] : [`${BOOKING_STATUS_LABELS[status]}の`]),
   ];
   return parts.length === 0 ? `この期間の${kind}はありません` : `この期間に、${parts.join("、")}${kind}はありません`;
 }
@@ -81,7 +91,7 @@ function emptyMessage(trialOnly: boolean, byLessonMenu: boolean, sport: Sport | 
  * 一覧の条件: 期間と、体験予約だけに絞るか（絞るときだけ契約の `trial=true` を付ける）と、スポーツ（空なら絞らない。
  * 選んだときだけ契約の `sport` を付ける）。
  */
-type Filter = Period & { trialOnly: boolean; sport: Sport | ""; studentId?: string };
+type Filter = Period & { trialOnly: boolean; sport: Sport | ""; status: BookingStatus | ""; studentId?: string };
 
 /**
  * 本部の「予約」。すべてのコーチの枠への予約を、開始する日付（日本時間）の期間で出す（listBookings）。
@@ -92,7 +102,8 @@ type Filter = Period & { trialOnly: boolean; sport: Sport | ""; studentId?: stri
  * どれも組み合わせられ、あるものすべてで絞る。期間を変えても絞り込みは残る。
  * レッスンメニューで絞っていて 422（ID が UUID でない）なら、開き直す場所を出す。
  * 各行の開始の時刻から、その予約の詳細へ移る。
- * 「体験予約だけ」・「スポーツ」を変えると、選んでいる期間でそのまま読み直す（期間は「この期間で見る」で読み直す。
+ * 「状態」を選べば、その状態の予約だけに絞る（`status`。すべてなら付けない）。
+ * 「体験予約だけ」・「スポーツ」・「状態」を変えると、選んでいる期間でそのまま読み直す（期間は「この期間で見る」で読み直す。
  * ほかの競技の絞り込みの画面と同じく、スポーツは選んだときに読み直す）。
  */
 export function BookingList({
@@ -112,6 +123,7 @@ export function BookingList({
   const [draft, setDraft] = useState<Period>(() => initialPeriod ?? defaultPeriod(Date.now()));
   const [trialOnly, setTrialOnly] = useState(false);
   const [sport, setSport] = useState<Sport | "">("");
+  const [status, setStatus] = useState<BookingStatus | "">("");
   // 一覧の「生徒」で選んだ生徒。選んでいなければ URL の生徒（`studentId`）のまま。
   const [picked, setPicked] = useState<{ studentId: string; name: string } | null>(null);
   const activeStudentId = picked?.studentId ?? studentId;
@@ -122,7 +134,7 @@ export function BookingList({
   const firstPeriod = useRef(draft);
 
   const fetchBookings = useCallback(
-    async ({ trialOnly, sport, studentId, ...period }: Filter): Promise<State> => {
+    async ({ trialOnly, sport, status, studentId, ...period }: Filter): Promise<State> => {
       const response = await api.listBookings({
         ...period,
         ...(coachId === undefined ? {} : { coach_id: coachId }),
@@ -130,6 +142,7 @@ export function BookingList({
         ...(trialOnly ? { trial: true } : {}),
         ...(lessonMenuId === undefined ? {} : { lesson_menu_id: lessonMenuId }),
         ...(sport === "" ? {} : { sport }),
+        ...(status === "" ? {} : { status: [status] }),
       });
       return response.ok
         ? {
@@ -137,6 +150,7 @@ export function BookingList({
             period: { from: response.data.from, to: response.data.to },
             trialOnly,
             sport,
+            status,
             bookings: response.data.bookings,
             now: Date.now(),
           }
@@ -155,7 +169,7 @@ export function BookingList({
   useEffect(() => {
     let active = true;
     const request = ++latestRequest.current;
-    void fetchBookings({ ...firstPeriod.current, trialOnly: false, sport: "", studentId }).then((next) => {
+    void fetchBookings({ ...firstPeriod.current, trialOnly: false, sport: "", status: "", studentId }).then((next) => {
       if (active && request === latestRequest.current) setState(next);
     });
     return () => {
@@ -175,22 +189,27 @@ export function BookingList({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    await load({ ...draft, trialOnly, sport, studentId: activeStudentId });
+    await load({ ...draft, trialOnly, sport, status, studentId: activeStudentId });
   }
 
   async function changeTrialOnly(next: boolean) {
     setTrialOnly(next);
-    await load({ ...draft, trialOnly: next, sport, studentId: activeStudentId });
+    await load({ ...draft, trialOnly: next, sport, status, studentId: activeStudentId });
   }
 
   async function changeSport(next: Sport | "") {
     setSport(next);
-    await load({ ...draft, trialOnly, sport: next, studentId: activeStudentId });
+    await load({ ...draft, trialOnly, sport: next, status, studentId: activeStudentId });
+  }
+
+  async function changeStatus(next: BookingStatus | "") {
+    setStatus(next);
+    await load({ ...draft, trialOnly, sport, status: next, studentId: activeStudentId });
   }
 
   async function changeStudent(next: { studentId: string; name: string } | null) {
     setPicked(next);
-    await load({ ...draft, trialOnly, sport, studentId: next?.studentId ?? studentId });
+    await load({ ...draft, trialOnly, sport, status, studentId: next?.studentId ?? studentId });
   }
 
   return (
@@ -243,6 +262,21 @@ export function BookingList({
             ))}
           </select>
         </label>
+        <label className="block">
+          状態
+          <select
+            className="mt-1 block rounded-md border px-2 py-1"
+            value={status}
+            onChange={(event) => void changeStatus(event.target.value as BookingStatus | "")}
+          >
+            <option value="">すべて</option>
+            {STATUSES.map((value) => (
+              <option key={value} value={value}>
+                {BOOKING_STATUS_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </label>
         <BookingStudentPicker api={api} selected={picked} onSelect={(next) => void changeStudent(next)} />
       </form>
       {draftError !== null && <ResultMessage result={{ ok: false, message: draftError }} />}
@@ -253,6 +287,7 @@ export function BookingList({
           period={state.period}
           trialOnly={state.trialOnly}
           sport={state.sport}
+          status={state.status}
           byLessonMenu={lessonMenuId !== undefined}
           detailFrom={{ coachId, studentId: activeStudentId, lessonMenuId, period: state.period }}
           bookings={state.bookings}
@@ -296,6 +331,7 @@ function LoadedBookings({
   period,
   trialOnly,
   sport,
+  status,
   byLessonMenu,
   detailFrom,
   bookings,
@@ -304,6 +340,7 @@ function LoadedBookings({
   period: Period;
   trialOnly: boolean;
   sport: Sport | "";
+  status: BookingStatus | "";
   byLessonMenu: boolean;
   detailFrom: BookingsQuery;
   bookings: HeadquartersBooking[];
@@ -315,12 +352,13 @@ function LoadedBookings({
       <p className="text-sm">
         {formatDay(period.from)} 〜 {formatDay(period.to)}・{sport === "" ? "" : `${SPORT_LABELS[sport]} `}
         {trialOnly ? "体験予約 " : ""}
+        {status === "" ? "" : `${BOOKING_STATUS_LABELS[status]} `}
         {bookings.length} 件
       </p>
       {soonCount > 0 && (
         <Notice message={`確定待ちのまま 24 時間以内に始まる予約が ${soonCount} 件あります。`} status="warning" />
       )}
-      {bookings.length === 0 && <p className="text-sm">{emptyMessage(trialOnly, byLessonMenu, sport)}</p>}
+      {bookings.length === 0 && <p className="text-sm">{emptyMessage(trialOnly, byLessonMenu, sport, status)}</p>}
       {groupByDay(bookings).map(({ day, items }) => (
         <div key={day}>
           <h3 className="mb-1 font-semibold">

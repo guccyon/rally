@@ -924,7 +924,7 @@ describe("本部の予約（状態で絞る）", () => {
       "確定済み",
       "キャンセル済み",
     ]);
-    expect(screen.getByRole("option", { name: "すべて", selected: true })).toBeInTheDocument();
+    expect(status()).toHaveValue("");
     expect(listBookings.mock.calls[0]![0]).not.toHaveProperty("status");
   });
 
