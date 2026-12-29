@@ -1,10 +1,10 @@
 // @vitest-environment node
-// globals.css の @theme が正本（specs/design/tokens.yaml）の色・角丸・書体と同じ値を持ち、Tailwind の既定の色を残していないこと。
+// globals.css の @theme が正本（specs/design/tokens.source.yaml）の色・角丸・書体と同じ値を持ち、Tailwind の既定の色を残していないこと。
 import { existsSync, readFileSync } from "node:fs";
 
 import { expect, test } from "vitest";
 
-const tokens = readFileSync(new URL("../../../specs/design/tokens.yaml", import.meta.url), "utf8");
+const tokens = readFileSync(new URL("../../../specs/design/tokens.source.yaml", import.meta.url), "utf8");
 const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
 const kebab = (name: string) => name.replaceAll("_", "-");
@@ -18,7 +18,7 @@ function section(start: string, end: string): string {
   return tokens.slice(from, tokens.indexOf(end, from));
 }
 
-test("色の役割は tokens.yaml の color.roles と同じ", () => {
+test("色の役割は tokens.source.yaml の color.roles と同じ", () => {
   const roles = [...section("  roles:", "  status:").matchAll(/^ {4}(\w+): "(#[0-9A-F]{6})"/gm)];
   expect(roles.length).toBe(18);
   for (const [, name, hex] of roles) {
@@ -29,7 +29,7 @@ test("色の役割は tokens.yaml の color.roles と同じ", () => {
   expect(css.toLowerCase()).not.toMatch(/#3a54b0|#2e4590|#e9edf8|#1e2a5c|#f1f3f8|#dde1ea|#4a5163|#7d8599|#10131a/);
 });
 
-test("状態の色は tokens.yaml の color.status と同じ", () => {
+test("状態の色は tokens.source.yaml の color.status と同じ", () => {
   const statuses = [
     ...section("  status:", "  status_rule:").matchAll(
       /^ {4}(\w+): +\{fg: "(#\w+)", container: "(#\w+)", on_container: "(#\w+)"\}/gm,
@@ -43,7 +43,7 @@ test("状態の色は tokens.yaml の color.status と同じ", () => {
   }
 });
 
-test("角丸と書体は tokens.yaml と同じで、Tailwind の既定の色・角丸・影は消してある", () => {
+test("角丸と書体は tokens.source.yaml と同じで、Tailwind の既定の色・角丸・影は消してある", () => {
   expect(tokens).toMatch(/radius_px: \{sm: 6, md: 12, pill: 999\}/);
   expect(cssVar("radius-sm")).toBe("6px");
   expect(cssVar("radius-md")).toBe("12px");
@@ -67,7 +67,7 @@ test("角丸と書体は tokens.yaml と同じで、Tailwind の既定の色・�
   );
 });
 
-test("書体の段は tokens.yaml の typography.scale と同じ大きさ・行間・字間（admin-web の headline は 28px・-0.02em）", () => {
+test("書体の段は tokens.source.yaml の typography.scale と同じ大きさ・行間・字間（admin-web の headline は 28px・-0.02em）", () => {
   const scale = Object.fromEntries(
     [
       ...section("  scale:   # 大きさ", "  admin_web:").matchAll(

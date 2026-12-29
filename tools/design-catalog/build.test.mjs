@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { OUT_DIR, buildHtml, readSpec, tokenVariables } from "./build.mjs";
+import { parse } from "yaml";
+import { OUT_DIR, SPEC_DIR, buildHtml, readSpec, tokenVariables } from "./build.mjs";
 
 const spec = readSpec();
 const kebab = (name) => name.replaceAll("_", "-");
@@ -21,7 +22,7 @@ test("すべての部品に preview があり、カタログにすべての見�
   }
 });
 
-test("preview_css と preview が使う CSS の変数と書体の class は、すべて tokens.yaml から作ってある", () => {
+test("preview_css と preview が使う CSS の変数と書体の class は、すべて tokens.source.yaml から作ってある", () => {
   const vars = tokenVariables(spec.tokens);
   const used = new Set([...html.matchAll(/var\(--([\w-]+)\)/g)].map(([, name]) => name));
   for (const name of used) assert.ok(name in vars, name);
@@ -33,7 +34,7 @@ test("preview_css と preview が使う CSS の変数と書体の class は、�
   assert.equal(vars["font-numeric"], spec.tokens.typography.families.numeric);
 });
 
-test("書体の見本は tokens.yaml の sample（日本語か、numeric の段は数字）で、Web フォントを読まない", () => {
+test("書体の見本は tokens.source.yaml の sample（日本語か、numeric の段は数字）で、Web フォントを読まない", () => {
   for (const [name, step] of Object.entries(spec.tokens.typography.scale)) {
     // numeric の段（日時と回数の数字）は数字の見本、ほかは日本語の見本
     assert.match(step.sample, step.family === "numeric" ? /\d/ : /[ぁ-んァ-ヶ一-龠]/, name);
@@ -41,4 +42,16 @@ test("書体の見本は tokens.yaml の sample（日本語か、numeric の段�
   }
   assert.doesNotMatch(html, /@import|@font-face|fonts\.googleapis|<link /);
   assert.doesNotMatch(html, /https?:\/\//);
+});
+
+test("カタログの組み立ては独自の形の specs/design/tokens.source.yaml を読み、共通の形の tokens.yaml は読まない", () => {
+  const source = parse(readFileSync(join(SPEC_DIR, "tokens.source.yaml"), "utf8"));
+  assert.deepEqual(spec.tokens, source);
+  // 独自の形にだけある鍵（共通の形の tokens.yaml には無い）
+  assert.ok(spec.tokens.color.booking_state, "color.booking_state");
+  assert.ok(spec.tokens.color.slot_state, "color.slot_state");
+  assert.ok(html.includes("色")); // 組み立てが色の節まで通る
+  const code = readFileSync(new URL("./build.mjs", import.meta.url), "utf8");
+  assert.match(code, /read\("tokens\.source\.yaml"\)/);
+  assert.doesNotMatch(code, /read\("tokens\.yaml"\)/);
 });
