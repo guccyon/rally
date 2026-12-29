@@ -300,6 +300,7 @@ terms:
       admin-web の表の見出しでは「品質スコア」と縮めてよい（specs/design/content.yaml の glossary_mapping）。
       admin-web の契約は低品質を is_low_quality（score < low_quality_threshold、今は 80）の 2 値で表す。fair（やや低い）・no_data（指標なし）に当たる契約のキーはない
       （指標のない通話は一覧にも集計にも入らない）。states はデザインシステムの call_quality_state の仮のキーと呼び名で、admin-web の試験（designCallQuality）が見るので残す。specs/design の call_quality_state（low・fair・ok・no_data）との揃えは #1540 とデザインシステムの requests（glossary-call-quality）に引き継ぐ。
+      admin-web の本部の「ビデオ通話の品質」の画面（#1465、specs/ux/issue-1465.yaml）は、is_low_quality が true の行を「低品質」（low）、false の行を応答の low_quality_threshold から作る「{しきい値} 以上」（今は「80 以上」。色は ok の neutral だけを使う）で出す。この画面では states.ok の「問題なし」と fair・no_data を使わない（オーナーが選んだ案 a。specs/design/components.yaml の status_tag の call_quality_label に書いた、この画面に限る例外）。
   - id: low_quality_call
     ja: "低品質の通話"
     definition: "終わって指標のある通話セッションのうち、通話品質スコアがしきい値（今は 80）より低いもので、admin-web の本部の画面では「低品質」と出す。"
