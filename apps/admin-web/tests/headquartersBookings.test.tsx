@@ -905,3 +905,230 @@ describe("本部の予約（スポーツで絞る）", () => {
     expect(listBookings).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("本部の予約（状態で絞る）", () => {
+  const MENU_ID = "aaaaaaaa-aaaa-4aaa-8aaa-000000000001";
+  const STUDENT_ID = "11111111-1111-4111-8111-000000000001";
+  const COACH_ID = "22222222-2222-4222-8222-000000000001";
+  const PENDING = BOOKINGS.filter((item) => item.booking.status === "pending");
+  const status = () => screen.getByRole("combobox", { name: "状態" });
+
+  test("選択肢は「すべて」「確定待ち」「確定済み」「キャンセル済み」で、既定は「すべて」（status を付けない）", async () => {
+    const listBookings = listOf(BOOKINGS);
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} />);
+    await screen.findAllByRole("table");
+
+    expect(within(status()).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "すべて",
+      "確定待ち",
+      "確定済み",
+      "キャンセル済み",
+    ]);
+    expect(screen.getByRole("option", { name: "すべて", selected: true })).toBeInTheDocument();
+    expect(listBookings.mock.calls[0]![0]).not.toHaveProperty("status");
+  });
+
+  test("「確定待ち」を選ぶと選んでいる期間で status=[pending] を付けて読み直し、絞った件数を出す", async () => {
+    const listBookings = listOf(BOOKINGS);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} />);
+    await screen.findByText("2026年10月26日（月） 〜 2026年11月1日（日）・4 件");
+
+    listBookings.mockResolvedValueOnce({
+      ok: true,
+      data: { from: "2026-10-26", to: "2026-11-01", bookings: PENDING },
+    });
+    await user.selectOptions(status(), "確定待ち");
+
+    expect(listBookings).toHaveBeenLastCalledWith({ from: "2026-10-26", to: "2026-11-01", status: ["pending"] });
+    expect(await screen.findByText("2026年10月26日（月） 〜 2026年11月1日（日）・確定待ち 2 件")).toBeInTheDocument();
+    expect(bodyRows("2026年10月26日（月） の予約").map((row) => cellsOf(row)[1])).toEqual([
+      "確定待ち開始まで 24 時間以内",
+    ]);
+  });
+
+  test("「確定済み」「キャンセル済み」を選ぶと、それぞれ status=[confirmed]・[cancelled] を付ける", async () => {
+    const listBookings = listOf(BOOKINGS);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} />);
+    await screen.findAllByRole("table");
+
+    await user.selectOptions(status(), "確定済み");
+    expect(listBookings).toHaveBeenLastCalledWith({ from: "2026-10-26", to: "2026-11-01", status: ["confirmed"] });
+    await screen.findAllByRole("table");
+
+    await user.selectOptions(status(), "キャンセル済み");
+    expect(listBookings).toHaveBeenLastCalledWith({ from: "2026-10-26", to: "2026-11-01", status: ["cancelled"] });
+  });
+
+  test("「すべて」に戻すと status を付けずに読み直す", async () => {
+    const listBookings = listOf(BOOKINGS);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} />);
+    await screen.findAllByRole("table");
+
+    await user.selectOptions(status(), "確定待ち");
+    expect(listBookings).toHaveBeenLastCalledWith({ from: "2026-10-26", to: "2026-11-01", status: ["pending"] });
+    await screen.findAllByRole("table");
+
+    await user.selectOptions(status(), "すべて");
+    expect(listBookings).toHaveBeenLastCalledWith({ from: "2026-10-26", to: "2026-11-01" });
+    expect(listBookings.mock.lastCall![0]).not.toHaveProperty("status");
+    expect(await screen.findByText("2026年10月26日（月） 〜 2026年11月1日（日）・4 件")).toBeInTheDocument();
+  });
+
+  test("状態を選んだまま期間を変えて「この期間で見る」でも status を付ける", async () => {
+    const listBookings = listOf([]);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} />);
+    await screen.findByText("この期間の予約はありません");
+
+    await user.selectOptions(status(), "確定待ち");
+    await user.clear(screen.getByLabelText("終了日"));
+    await user.type(screen.getByLabelText("終了日"), "2026-10-27");
+    await user.click(screen.getByRole("button", { name: "この期間で見る" }));
+
+    expect(listBookings).toHaveBeenLastCalledWith({ from: "2026-10-26", to: "2026-10-27", status: ["pending"] });
+    expect(status()).toHaveValue("pending");
+  });
+
+  test("0 件なら「この期間に、確定待ちの予約はありません」と出し、件数の行にも状態を入れる", async () => {
+    const listBookings = listOf([]);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} />);
+    await screen.findByText("この期間の予約はありません");
+
+    await user.selectOptions(status(), "確定待ち");
+    expect(await screen.findByText("この期間に、確定待ちの予約はありません")).toBeInTheDocument();
+    expect(screen.getByText("2026年10月26日（月） 〜 2026年11月1日（日）・確定待ち 0 件")).toBeInTheDocument();
+    expect(screen.queryByText("この期間の予約はありません")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
+  test("コーチ・レッスンメニューの絞り込みと重ねると、すべてを付けて読む", async () => {
+    const listBookings = listOf([]);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} coachId={COACH_ID} lessonMenuId={MENU_ID} />);
+    await screen.findByText("この期間に、このレッスンメニューの予約はありません");
+
+    await user.selectOptions(status(), "確定待ち");
+    expect(listBookings).toHaveBeenLastCalledWith({
+      from: "2026-10-26",
+      to: "2026-11-01",
+      coach_id: COACH_ID,
+      lesson_menu_id: MENU_ID,
+      status: ["pending"],
+    });
+  });
+
+  test("生徒（URL）・「体験予約だけ」・スポーツと重ねると、すべてを付けて読み、1 つ外しても状態は残る", async () => {
+    const listBookings = listOf([]);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} coachId={COACH_ID} studentId={STUDENT_ID} />);
+    await screen.findByText(/0 件/);
+
+    await user.selectOptions(status(), "確定待ち");
+    await user.click(screen.getByRole("checkbox", { name: "体験予約だけ" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "スポーツ" }), "テニス");
+    expect(listBookings).toHaveBeenLastCalledWith({
+      from: "2026-10-26",
+      to: "2026-11-01",
+      coach_id: COACH_ID,
+      student_id: STUDENT_ID,
+      trial: true,
+      sport: "tennis",
+      status: ["pending"],
+    });
+    expect(screen.getByText("2026年10月26日（月） 〜 2026年11月1日（日）・テニス 体験予約 確定待ち 0 件")).toBeInTheDocument();
+
+    // 体験予約だけ・スポーツを外しても状態は残る
+    await user.click(screen.getByRole("checkbox", { name: "体験予約だけ" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "スポーツ" }), "すべて");
+    expect(listBookings).toHaveBeenLastCalledWith({
+      from: "2026-10-26",
+      to: "2026-11-01",
+      coach_id: COACH_ID,
+      student_id: STUDENT_ID,
+      status: ["pending"],
+    });
+
+    // 状態を「すべて」に戻しても、ほかの絞り込みは残る
+    await user.selectOptions(status(), "すべて");
+    expect(listBookings).toHaveBeenLastCalledWith({
+      from: "2026-10-26",
+      to: "2026-11-01",
+      coach_id: COACH_ID,
+      student_id: STUDENT_ID,
+    });
+  });
+
+  test("一覧の「生徒」で選ぶときも状態を付け、生徒の絞り込みを外しても状態は残る", async () => {
+    const listStudents = vi.fn<HeadquartersApi["listStudents"]>(async () => ({
+      ok: true,
+      data: {
+        students: [
+          { student_id: STUDENT_ID, display_name: "山田 花子", registered_at: "2026-10-02T00:00:00Z" },
+        ] as unknown as Schemas["Student"][],
+      },
+    }));
+    const listBookings = listOf(BOOKINGS);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listBookings, listStudents }} />);
+    await screen.findAllByRole("table");
+
+    await user.selectOptions(status(), "確定待ち");
+    await user.type(screen.getByLabelText("生徒の名前"), "山田");
+    await user.click(within(await screen.findByRole("list", { name: "生徒の候補" })).getAllByRole("button")[0]!);
+    expect(listBookings).toHaveBeenLastCalledWith({
+      from: "2026-10-26",
+      to: "2026-11-01",
+      student_id: STUDENT_ID,
+      status: ["pending"],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "生徒の絞り込みを外す" }));
+    expect(listBookings).toHaveBeenLastCalledWith({ from: "2026-10-26", to: "2026-11-01", status: ["pending"] });
+    expect(status()).toHaveValue("pending");
+  });
+
+  test("レッスンメニュー・スポーツ・体験予約と重なる 0 件の文言にも状態を入れる", async () => {
+    const listBookings = listOf([]);
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} lessonMenuId={MENU_ID} />);
+    await screen.findByText("この期間に、このレッスンメニューの予約はありません");
+
+    await user.click(screen.getByRole("checkbox", { name: "体験予約だけ" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "スポーツ" }), "テニス");
+    await user.selectOptions(status(), "確定待ち");
+    expect(
+      await screen.findByText("この期間に、このレッスンメニューの、テニスの、確定待ちの体験予約はありません"),
+    ).toBeInTheDocument();
+  });
+
+  test("読み込み中は「読み込み中…」を出し、読めなければその文言を出し、期間が正しくなければ送らずに理由を出す", async () => {
+    let resolvePending: (value: Awaited<ReturnType<HeadquartersApi["listBookings"]>>) => void = () => {};
+    const listBookings = vi
+      .fn<HeadquartersApi["listBookings"]>()
+      .mockResolvedValueOnce({ ok: true, data: { from: "2026-10-26", to: "2026-11-01", bookings: BOOKINGS } })
+      .mockImplementationOnce(() => new Promise((resolve) => (resolvePending = resolve)));
+    const user = userEvent.setup();
+    render(<BookingList api={{ listStudents: noStudents, listBookings }} />);
+    await screen.findAllByRole("table");
+
+    await user.selectOptions(status(), "確定待ち");
+    expect(screen.getByText("読み込み中…")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    resolvePending({ ok: true, data: { from: "2026-10-26", to: "2026-11-01", bookings: PENDING } });
+    await screen.findAllByRole("table");
+
+    listBookings.mockResolvedValueOnce({ ok: false, message: "通信できませんでした。" });
+    await user.selectOptions(status(), "確定済み");
+    expect(await screen.findByRole("alert")).toHaveTextContent("通信できませんでした。");
+
+    await user.clear(screen.getByLabelText("終了日"));
+    await user.type(screen.getByLabelText("終了日"), "2026-10-25");
+    await user.selectOptions(status(), "キャンセル済み");
+    expect(screen.getByText("終了日は開始日と同じか、それより後の日付にしてください。")).toBeInTheDocument();
+    expect(listBookings).toHaveBeenCalledTimes(3);
+  });
+});
