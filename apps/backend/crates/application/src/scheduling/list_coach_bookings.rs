@@ -602,6 +602,16 @@ mod tests {
                 .await
         }
 
+        async fn find_ended_with_quality_between(
+            &self,
+            starts_at: SystemTime,
+            ends_at: SystemTime,
+        ) -> Result<Vec<LiveLessonSession>, Unavailable> {
+            self.inner
+                .find_ended_with_quality_between(starts_at, ends_at)
+                .await
+        }
+
         async fn insert(
             &self,
             session: LiveLessonSession,

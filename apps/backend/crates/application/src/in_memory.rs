@@ -1176,6 +1176,25 @@ impl LiveLessonSessionRepository for InMemoryLiveLessonSessionRepository {
             .collect())
     }
 
+    async fn find_ended_with_quality_between(
+        &self,
+        starts_at: SystemTime,
+        ends_at: SystemTime,
+    ) -> Result<Vec<LiveLessonSession>, Unavailable> {
+        Ok(self
+            .sessions
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|s| {
+                s.quality().is_some()
+                    && s.ended_at()
+                        .is_some_and(|ended_at| starts_at <= ended_at && ended_at < ends_at)
+            })
+            .cloned()
+            .collect())
+    }
+
     async fn insert(&self, session: LiveLessonSession) -> Result<(), InsertSessionError> {
         let mut sessions = self.sessions.lock().unwrap();
         if sessions.iter().any(|s| {
