@@ -60,6 +60,15 @@ pub trait LiveLessonSessionRepository: Send + Sync {
         student_id: Option<AccountId>,
     ) -> impl Future<Output = Result<Vec<LiveLessonSession>, Unavailable>> + Send;
 
+    /// 参加者が終了して接続品質の指標を記録したセッションのうち、終了の時刻が `starts_at`（含む）から `ends_at`
+    /// （含まない）までのもの（本部が見る通話品質。開始の時刻は問わない。通話中と本部が終わらせたセッションは指標がないので
+    /// 返さない）。並びは問わない（選び方と並べ方は domain の [`domain::live_lesson::CallQualityCriteria`]）。
+    fn find_ended_with_quality_between(
+        &self,
+        starts_at: SystemTime,
+        ends_at: SystemTime,
+    ) -> impl Future<Output = Result<Vec<LiveLessonSession>, Unavailable>> + Send;
+
     /// 新しいセッションを、結び付いた予約と入室の記録とともに保存する。結び付いた予約のどれかのセッションがすでにあれば
     /// [`InsertSessionError::BookingAlreadyHasSession`]（何も保存しない）。
     fn insert(

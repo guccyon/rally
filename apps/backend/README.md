@@ -458,6 +458,16 @@ docker compose -p <本番のプロジェクト名> -f deploy/compose.yaml exec b
 - 保存先はポート `LiveLessonSessionRepository`。`server` は当面インメモリ（`InMemoryLiveLessonSessionRepository`）。Postgres のテーブル `live_lesson.sessions`（expand）は置いたが、実装は予約の保存先を Postgres にするときに足す。予約は scheduling の持ち物なので外部キーは張らない（ADR 0004 の 3）
 - 統合テスト: `crates/interface/tests/it/live_lesson_sessions.rs`（契約の形・確定前の予約の 409・終了で 4 属性が `call.ended` に載ること・取得で最初の入室時刻が読めること・参加者以外の 404・422 / 401）、`crates/server/tests/it/live_lesson_sessions.rs`（モックのトークンと通話基盤のモックで一周。コーチの入室前後の取得）、`crates/infra/tests/it/mock_video_call_provider.rs`（低品質が 15% 前後。種ごとに ±0.03 の幅で見る）、`crates/infra/tests/it/mock_alt_video_call_provider.rs`（別の基盤の生の値からの換算を境界の値で・範囲外は障害・分布）、`crates/infra/tests/it/video_call_provider_contract.rs`（ポートの契約を両方のモックと `VideoCallBackend` が満たすこと）、`crates/server/tests/it/video_call_backend.rs`（環境変数での切り替えと、選んだ基盤で組み立てたルーターで通話を一周。`room_token` の形で基盤を見分ける）、`crates/infra/tests/it/schema.rs`（`live_lesson.sessions` の制約。`--include-ignored`）
 
+## live-lesson: 本部が見る通話品質（#1539）
+
+- `GET /headquarters/call-quality/sessions`（admin-web の `listCallQualitySessions`）: 終了して指標のあるセッションを通話品質スコアの昇順（同じスコアは `ended_at` の新しい順、さらに `session_id` の順）に最大 100 件返す。`total_count`・`low_quality_count` は上限をかける前の件数。スコアが 80 未満を低品質（`is_low_quality`）とし、応答の `low_quality_threshold`・`limit` に使った値を載せる。各行に 4 つの指標・`duration_sec`・`participant_count`・コーチと代表の予約（開始した予約）の生徒の表示名（引けなければ null）を載せる（ユースケースは `live_lesson::ListCallQualitySessions`）
+- `GET /headquarters/call-quality/coaches`（`listCoachCallQuality`）: 同じ対象をコーチごとに集計する（上限なし。`low_quality_rate` の降順、同じなら `session_count` の降順、さらに `coach_id` の順）。`average_score` は通話ごとの整数のスコアの平均で丸めない（ユースケースは `live_lesson::ListCoachCallQuality`）
+- 2 つとも本部だけ（`interface::call_quality_router`。`require_role(&[Role::Headquarters])`。コーチ・生徒は 403、トークンなしは 401。役割の検査は期間の検査より先）
+- 期間: 終了の時刻 `ended_at` の日本時間の日付が `from` から `to` まで（両端を含む）。省けば今日（`Clock` の日本時間の日付）を含む 30 日、`from` だけなら `from` から 30 日目まで、`to` だけなら `to` の 29 日前から（`live_lesson::CallQualityQuery`）。31 日を超える・`to` が `from` より前・`YYYY-MM-DD` の日付でないときは 422 `validation_failed`。通話中と本部が終わらせたセッション（指標がない）は一覧にも件数にも集計にも入らない。しきい値・期間の長さ・並べ方・上限・集計は domain の `live_lesson::CallQualityCriteria` の 1 か所
+- スコアは評価器で出す: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score` で、backend の Rust・SQL には写さない（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。通話 1 件を `call.ended` の 1 行にし、その 1 行だけのスナップショットで `KpiCatalog::evaluate` を呼び、生の値を四捨五入した整数（domain の `CallQualityScore`）にする（ADR 0018 の追記）。評価器の定義は infra が埋め込んだ写し（`KpiCatalogSource`）から server が作り、実行時に `specs/` を読まない。照会だけで、スコアは保存しない
+- 保存先は `LiveLessonSessionRepository::find_ended_with_quality_between`（Postgres は `s.ended_at >= $1 AND s.ended_at < $2 AND s.packet_loss_rate IS NOT NULL`）。DB の変更はない
+- 統合テスト: `crates/application/tests/it/call_quality_score.rs`（実の kpi.yaml の評価器のスコアを手計算の代表の点と突き合わせる。式を変えると落ちる）、`crates/interface/tests/it/call_quality.rs`（契約の形・並べ方・しきい値の境目・平均・期間の境目と省略・31/32 日・422・403/401・上限）、`crates/server/tests/it/call_quality.rs`（Postgres で開始・終了したセッションから 2 つの API。`--include-ignored`）
+
 | 何の文字列か | 置き場所 |
 |---|---|
 | 契約の `LiveLessonSessionStatus` | `interface` の `contract.rs` |

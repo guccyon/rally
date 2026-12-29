@@ -238,6 +238,29 @@ impl LiveLessonSessionRepository for PgLiveLessonSessionRepository {
         Ok(sessions)
     }
 
+    async fn find_ended_with_quality_between(
+        &self,
+        starts_at: SystemTime,
+        ends_at: SystemTime,
+    ) -> Result<Vec<LiveLessonSession>, Unavailable> {
+        let mut conn = self.pool.acquire().await.map_err(Unavailable::new)?;
+        // sessions.ended_at は参加者の終了（指標と揃えて持つ）だけが書く。本部の終了は session_headquarters_ends にあり、ここには入らない
+        let rows: Vec<SessionRow> = sqlx::query_as(select_sessions!(
+            "WHERE s.ended_at >= $1 AND s.ended_at < $2 AND s.packet_loss_rate IS NOT NULL
+             ORDER BY s.ended_at DESC, s.session_id"
+        ))
+        .bind(timestamp(starts_at))
+        .bind(timestamp(ends_at))
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(Unavailable::new)?;
+        let mut sessions = Vec::with_capacity(rows.len());
+        for row in rows {
+            sessions.push(session_with_bookings(&mut conn, row).await?);
+        }
+        Ok(sessions)
+    }
+
     async fn insert(&self, session: LiveLessonSession) -> Result<(), InsertSessionError> {
         let already_has_session = |error: sqlx::Error| {
             if is_unique_violation(&error, "sessions_booking_id_key")
