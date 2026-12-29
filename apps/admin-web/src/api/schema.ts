@@ -713,7 +713,7 @@ export interface paths {
          *
          *     - 対象: 終了して指標のあるセッションだけ。通話中のセッションと、本部が終わらせたセッション（指標がない）は集計に入れない
          *     - スコア: 式の正本は `specs/analytics/kpi.yaml` の `call_quality_score`。backend は docs/adr/0017-kpi-semantic-layer-evaluator.md の評価器で計算する（式をコードにも SQL にも写さない。決まりは docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。
-         *       `average_score` は通話ごとの `score`（整数）の平均（kpi.yaml の式と同じ）で、画面は計算せず（整数への四捨五入だけ画面が行う）、API の値をそのまま出す
+         *       `average_score` は通話ごとの `score`（整数）の平均（丸めない）。kpi.yaml の値とは丸めの分ずれることがある。画面は計算せず（整数への四捨五入だけ画面が行う）、API の値をそのまま出す
          *     - 期間: `from`・`to`（日本時間の日付）の規則は `listCallQualitySessions` と同じ（終了の時刻 `ended_at` で区切る。省けば今日を含む 30 日。
          *       31 日を超える・`to` が `from` より前なら 422 `validation_failed`）。応答の `from`・`to` に使った期間を載せる
          *     - コーチごとに 1 行。期間内に対象のセッションが 0 件のコーチは載せない
@@ -3363,7 +3363,7 @@ export interface components {
             session_id: string;
             /**
              * Format: uuid
-             * @description 代表の予約の ID（グループレッスンでは最初に予約した生徒の予約）。予約の詳細（`getBooking`）へ進む先
+             * @description 代表の予約の ID（グループレッスンでは開始した予約の生徒の予約）。予約の詳細（`getBooking`）へ進む先
              */
             booking_id: string;
             /** Format: date-time */
