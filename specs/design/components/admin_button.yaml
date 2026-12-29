@@ -1,0 +1,25 @@
+id: admin_button
+name: ボタン（admin-web）
+use: admin-web の操作を 1 つ実行する（保存する・受付を停止する）。components.yaml の button の admin-web の値（高さ 48・700）
+platform: web
+implementation: Button（apps/admin-web/src/components/ui/Button.tsx）。min-h-12・rounded-md・font-bold
+css: |-
+  .c-admin_button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);font-size:16px;font-weight:var(--typography-weights-bold);line-height:1.25;white-space:nowrap;transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+  .c-admin_button--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+  .c-admin_button--pressed{background:var(--color-roles-primary_pressed)}
+  .c-admin_button--secondary{background:var(--color-roles-primary_container);color:var(--color-roles-text)}
+  .c-admin_button--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+  .c-admin_button--text{color:var(--color-roles-primary);padding:0 var(--spacing-scale_px-sm);text-decoration:underline 2px;text-underline-offset:4px}
+  .c-admin_button--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+  .c-admin_button--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+previews:
+- state: primary・押下・フォーカス
+  html: <div style="display:flex;flex-wrap:wrap;gap:8px"><span class="c-admin_button c-admin_button--primary"
+    role="button">保存する</span><span class="c-admin_button c-admin_button--primary c-admin_button--pressed"
+    role="button">保存する</span><span class="c-admin_button c-admin_button--primary c-admin_button--focus"
+    role="button">保存する</span></div>
+- state: secondary・text・danger・無効
+  html: <div style="display:flex;flex-wrap:wrap;gap:8px"><span class="c-admin_button c-admin_button--secondary"
+    role="button">やめる</span><span class="c-admin_button c-admin_button--text" role="button">予約をすべて見る</span><span
+    class="c-admin_button c-admin_button--danger" role="button">受付を停止する</span><span class="c-admin_button
+    c-admin_button--disabled" role="button" aria-disabled="true">保存する</span></div>

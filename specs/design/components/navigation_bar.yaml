@@ -1,0 +1,29 @@
+id: navigation_bar
+name: 下のタブ
+use: student-app の登録後の 5 つの行き先をアイコンとラベルで並べる
+platform: flutter
+implementation: RallyNavigationBar（apps/student-app/lib/ui/components/rally_navigation_bar.dart）。高さ 72・elevation
+  0・indicator 56×32
+css: |-
+  .c-navigation_bar{box-sizing:border-box;display:flex;width:100%;height:72px;background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans)}
+  .c-navigation_bar__item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:var(--spacing-scale_px-xs);padding-top:var(--spacing-scale_px-sm);color:var(--color-roles-text_muted);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-weights-bold);white-space:nowrap}
+  .c-navigation_bar__ind{position:relative;display:flex;align-items:center;justify-content:center;width:56px;height:32px;border-radius:var(--shape-radius_px-md);transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+  .c-navigation_bar__item--on{color:var(--color-roles-text);font-weight:var(--typography-weights-black)}
+  .c-navigation_bar__item--on .c-navigation_bar__ind{background:var(--color-roles-primary_container)}
+  .c-navigation_bar__badge{position:absolute;top:-2px;left:30px;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);border:2px solid var(--color-roles-background);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-size:var(--typography-scale-caption-size);text-align:center;box-sizing:border-box}
+previews:
+- state: 通常（ホームが選択中・未読の数）
+  html: <nav class="c-navigation_bar" aria-label="メインの行き先"><span class="c-navigation_bar__item c-navigation_bar__item--on"><span
+    class="c-navigation_bar__ind"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2.25" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg></span>ホーム</span><span
+    class="c-navigation_bar__item"><span class="c-navigation_bar__ind"><svg width="24" height="24" viewBox="0
+    0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect x="4" y="5"
+    width="16" height="15" rx="2"/><path d="M4 10h16"/></svg></span>予約</span><span class="c-navigation_bar__item"
+    aria-label="チャット、未読 3 件"><span class="c-navigation_bar__ind"><svg width="24" height="24" viewBox="0
+    0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="M4 5h16v11H9l-5
+    4z"/></svg><b class="c-navigation_bar__badge" aria-hidden="true">3</b></span>チャット</span><span class="c-navigation_bar__item"><span
+    class="c-navigation_bar__ind"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2.25" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/></svg></span>お知らせ</span><span
+    class="c-navigation_bar__item"><span class="c-navigation_bar__ind"><svg width="24" height="24" viewBox="0
+    0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><circle cx="12"
+    cy="8" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg></span>マイページ</span></nav>

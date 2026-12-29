@@ -1,0 +1,37 @@
+id: data_table
+name: 表
+use: admin-web で同じ項目を持つものを列で見比べる（本部の予約・通話品質）。収まらないときは包みだけを横に動かす
+platform: web
+implementation: DataTable（apps/admin-web/src/components/ui/DataTable.tsx）。急ぎの行は bg-danger-container
+css: |-
+  .c-data_table{max-width:100%;overflow-x:auto;background:var(--color-roles-background);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-data_table__table{width:100%;min-width:max-content;border-collapse:collapse;text-align:left;font-size:var(--typography-scale-small-size)}
+  .c-data_table__th{padding:var(--spacing-scale_px-sm);white-space:nowrap;font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted);border-bottom:2px solid var(--color-roles-primary)}
+  .c-data_table__td{height:48px;padding:var(--spacing-scale_px-sm);white-space:nowrap;border-top:1px solid var(--color-roles-border)}
+  .c-data_table__num{text-align:right;font-variant-numeric:tabular-nums}
+  .c-data_table__row--urgent .c-data_table__td{background:var(--color-status-danger-container)}
+  .c-data_table__row--selected .c-data_table__td{background:var(--color-roles-primary_container)}
+  .c-data_table__row--selected .c-data_table__td:first-child{box-shadow:inset 4px 0 0 var(--color-roles-primary)}
+  .c-data_table__link{color:var(--color-roles-primary);text-decoration:underline}
+  .c-data_table__tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-weight:var(--typography-weights-bold)}
+  .c-data_table__tag--urgent{color:var(--color-status-danger-fg)}
+  .c-data_table__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-status-warning-fg)}
+  .c-data_table__dot--danger{background:var(--color-status-danger-fg)}
+previews:
+- state: 通常と急ぎの行
+  html: <div class="c-data_table" role="region" aria-label="10/28（水）の予約" tabindex="0"><table class="c-data_table__table"><thead><tr><th
+    class="c-data_table__th" scope="col">開始</th><th class="c-data_table__th" scope="col">状態</th><th class="c-data_table__th"
+    scope="col">コーチ</th><th class="c-data_table__th" scope="col">レッスンメニュー</th></tr></thead><tbody><tr
+    class="c-data_table__row--urgent"><td class="c-data_table__td"><span class="c-data_table__link">9:00</span></td><td
+    class="c-data_table__td"><span class="c-data_table__tag"><i class="c-data_table__dot"></i>確定待ち</span>
+    <span class="c-data_table__tag c-data_table__tag--urgent"><i class="c-data_table__dot c-data_table__dot--danger"></i>開始まで
+    24 時間以内</span></td><td class="c-data_table__td">佐藤 健</td><td class="c-data_table__td">バッティングの基本（30
+    分）</td></tr></tbody></table></div>
+- state: selectable（選んだ行・数字の列）
+  html: <div class="c-data_table"><table class="c-data_table__table" aria-label="コーチごとの通話品質（直近 30 日）"><thead><tr><th
+    class="c-data_table__th" scope="col">コーチ</th><th class="c-data_table__th c-data_table__num" scope="col">品質スコア</th><th
+    class="c-data_table__th" scope="col">通話品質</th></tr></thead><tbody><tr><td class="c-data_table__td">佐藤
+    健</td><td class="c-data_table__td c-data_table__num">62</td><td class="c-data_table__td"><span class="c-data_table__tag"><i
+    class="c-data_table__dot c-data_table__dot--danger"></i>低品質</span></td></tr><tr class="c-data_table__row--selected"
+    aria-selected="true"><td class="c-data_table__td">山田 花子</td><td class="c-data_table__td c-data_table__num">74</td><td
+    class="c-data_table__td"><span class="c-data_table__tag"><i class="c-data_table__dot"></i>やや低い</span></td></tr></tbody></table></div>

@@ -36,7 +36,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  # 日時と回数の数字の書体（specs/design/tokens.yaml の typography.families.numeric）。SIL OFL 1.1 で、OFL.txt を LicenseRegistry に載せる
+  # 日時と回数の数字の書体（specs/design/tokens.source.yaml の typography.families.numeric）。SIL OFL 1.1 で、OFL.txt を LicenseRegistry に載せる
   fonts:
     - family: Barlow Condensed
       fonts:

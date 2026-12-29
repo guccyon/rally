@@ -1,6 +1,6 @@
 import type { IconName } from "./icons/paths";
 
-// 状態の色（specs/design/tokens.yaml の color.status と booking_state・slot_state の neutral）。
+// 状態の色（specs/design/tokens.source.yaml の color.status と booking_state・slot_state の neutral）。
 // 状態は色の点かアイコンと一緒に、必ず glossary の呼び名の文字を出す。container の面の札と知らせは使わない（0.5.0）。
 
 export type Status = "info" | "success" | "warning" | "danger" | "neutral";
@@ -41,7 +41,7 @@ export const STATUS_ICONS: Record<Status, IconName> = {
   neutral: "do_not_disturb_on",
 };
 
-/** スロットの状態（glossary の slot.states）と色の対応（tokens.yaml の color.slot_state）。 */
+/** スロットの状態（glossary の slot.states）と色の対応（tokens.source.yaml の color.slot_state）。 */
 export const SLOT_STATE_STATUS: Record<"open" | "booked" | "closed", Status> = {
   open: "info",
   booked: "success",

@@ -39,7 +39,7 @@ class _StudentAppState extends State<StudentApp> {
       supportedLocales: rallySupportedLocales,
       localizationsDelegates: rallyLocalizationsDelegates,
       theme: buildRallyTheme(),
-      // 明るい配色だけ（specs/design/tokens.yaml の color.dark_mode.gen1）
+      // 明るい配色だけ（specs/design/tokens.source.yaml の color.dark_mode.gen1）
       themeMode: ThemeMode.light,
       routerDelegate: _routerDelegate,
       routeInformationParser: const StudentRouteInformationParser(),

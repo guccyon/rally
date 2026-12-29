@@ -1,0 +1,19 @@
+id: text_field
+name: 入力欄
+use: 文字を 1 行か数行入れる（表示名・チャットの本文・評価の一言）。見えるラベルを付け、誤りは欄の下に直し方を書く
+platform: flutter
+implementation: Flutter の TextField に inputDecorationTheme（apps/student-app/lib/ui/theme/rally_theme.dart:183）を当てたもの
+css: |-
+  .c-text_field{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-text_field__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-text_field__field{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+  .c-text_field--error .c-text_field__field{border:2px solid var(--color-status-danger-fg)}
+  .c-text_field--disabled .c-text_field__field{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+  .c-text_field__helper{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-text_field__error{display:flex;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+previews:
+- state: 通常・誤り
+  html: <div style="display:flex;flex-direction:column;gap:16px"><div class="c-text_field"><label class="c-text_field__label">一言</label><div
+    class="c-text_field__field">フォームを見てもらえて助かりました</div><p class="c-text_field__helper">200 文字まで・17 / 200</p></div><div
+    class="c-text_field c-text_field--error"><label class="c-text_field__label">表示名</label><div class="c-text_field__field"></div><div
+    class="c-text_field__error" role="alert">表示名は 1〜20 文字で入れてください。</div></div></div>

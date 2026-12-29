@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'rally_tokens.dart';
 
-/// 生徒アプリのテーマ。specs/design/tokens.yaml の色・書体・余白・角丸から作る（影は使わない）。
+/// 生徒アプリのテーマ。specs/design/tokens.source.yaml の色・書体・余白・角丸から作る（影は使わない）。
 /// 明るい配色だけで、端末がダークでもこのテーマで出す（color.dark_mode.gen1）。
 /// ボタンは角丸 md・高さ 56px・太さ 900 で、ピル型と線だけの副のボタンは使わない（components.yaml の button）。
 /// 画面に残る OutlinedButton も副のボタン（primary_container の塗り・線なし）の見た目で出す。

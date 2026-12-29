@@ -1,0 +1,17 @@
+id: description_list
+name: ラベルと値の並び
+use: 1 件の項目をラベルと値の組で並べる（予約の詳細・送る前の確認）。600px 未満は stacked
+platform: flutter
+implementation: DescriptionList（apps/student-app/lib/ui/components/description_list.dart）
+css: |-
+  .c-description_list{margin:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-description_list__item{display:grid;grid-template-columns:1fr;row-gap:var(--spacing-scale_px-xs);padding:var(--spacing-scale_px-sm) 0;border-top:1px solid var(--color-roles-border)}
+  .c-description_list__item:first-child{border-top:0}
+  .c-description_list__term{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted)}
+  .c-description_list__value{margin:0;font-size:var(--typography-scale-body-size);font-variant-numeric:tabular-nums}
+previews:
+- state: stacked（スマホ幅）
+  html: <dl class="c-description_list"><div class="c-description_list__item"><dt class="c-description_list__term">枠の時刻</dt><dd
+    class="c-description_list__value">10/28（水）12:00〜12:30</dd></div><div class="c-description_list__item"><dt
+    class="c-description_list__term">コーチ</dt><dd class="c-description_list__value">山田 花子</dd></div><div
+    class="c-description_list__item"><dt class="c-description_list__term">キャンセルした人</dt><dd class="c-description_list__value">—</dd></div></dl>

@@ -1,0 +1,17 @@
+id: status_tag
+name: 状態のタグ
+use: 予約・動画添削・スロットの状態を点と字で出す（呼び名は glossary）。淡い面の札にしない
+platform: flutter
+implementation: StatusTag（apps/student-app/lib/ui/components/status_tag.dart）
+css: |-
+  .c-status_tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text);white-space:nowrap}
+  .c-status_tag--neutral{color:var(--color-roles-text_muted)}
+  .c-status_tag__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+  .c-status_tag__dot--success{background:var(--color-status-success-fg)}
+  .c-status_tag__dot--warning{background:var(--color-status-warning-fg)}
+  .c-status_tag__dot--info{background:var(--color-status-info-fg)}
+previews:
+- state: 予約の状態（booking_state）
+  html: <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="c-status_tag"><i class="c-status_tag__dot
+    c-status_tag__dot--warning"></i>確定待ち</span><span class="c-status_tag"><i class="c-status_tag__dot
+    c-status_tag__dot--success"></i>確定済み</span><span class="c-status_tag c-status_tag--neutral"><i class="c-status_tag__dot"></i>キャンセル済み</span></div>

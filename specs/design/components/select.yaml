@@ -1,0 +1,20 @@
+id: select
+name: 選択欄
+use: admin-web で決まった選択肢から 1 つを選ぶ（絞り込み・お知らせの対象）。端末の select をそのまま使い、先頭は「すべて」
+platform: web
+implementation: Select（apps/admin-web/src/components/ui/Select.tsx）
+css: |-
+  .c-select{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);min-width:10em;max-width:20em;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-select__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-select__field{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-scale_px-sm);min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+  .c-select--disabled .c-select__field{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+  .c-select__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+previews:
+- state: 通常
+  html: <div class="c-select"><label class="c-select__label">コーチ</label><div class="c-select__field"><span>すべて</span><svg
+    width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path
+    d="M6 9l6 6 6-6"/></svg></div></div>
+- state: 失敗（選択肢を読めない）
+  html: <div class="c-select c-select--disabled"><label class="c-select__label">レッスンメニュー</label><div class="c-select__field"><span>すべて</span><svg
+    width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path
+    d="M6 9l6 6 6-6"/></svg></div><div class="c-select__error" role="alert">レッスンメニューの一覧を読めませんでした。画面を更新すると、もう一度読み込めます。</div></div>

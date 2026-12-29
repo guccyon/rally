@@ -1,0 +1,19 @@
+id: level_meter
+name: 音の大きさの表示
+use: 入室前チェックでマイクに届いた声の大きさを 10 段で見せる。文が変わったときだけ読み上げる
+platform: flutter
+implementation: LevelMeter（apps/student-app/lib/ui/components/level_meter.dart）
+css: |-
+  .c-level_meter{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-level_meter__label{margin:0;font-size:var(--typography-scale-small-size)}
+  .c-level_meter__segments{display:flex;align-items:center;gap:var(--spacing-scale_px-xs);height:24px}
+  .c-level_meter__seg{flex:1;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-primary_container)}
+  .c-level_meter__seg--on{background:var(--color-roles-primary)}
+previews:
+- state: 通常（届いている）
+  html: <div class="c-level_meter"><p class="c-level_meter__label" role="status">音が届いています</p><div class="c-level_meter__segments"
+    aria-hidden="true"><i class="c-level_meter__seg c-level_meter__seg--on"></i><i class="c-level_meter__seg
+    c-level_meter__seg--on"></i><i class="c-level_meter__seg c-level_meter__seg--on"></i><i class="c-level_meter__seg
+    c-level_meter__seg--on"></i><i class="c-level_meter__seg c-level_meter__seg--on"></i><i class="c-level_meter__seg
+    c-level_meter__seg--on"></i><i class="c-level_meter__seg"></i><i class="c-level_meter__seg"></i><i
+    class="c-level_meter__seg"></i><i class="c-level_meter__seg"></i></div></div>

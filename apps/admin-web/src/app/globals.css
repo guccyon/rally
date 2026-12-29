@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 /*
- * デザインシステムの基礎（トークン）の写し。正本は specs/design/tokens.yaml（コンセプト rally-court）。
- * 名前は tokens.yaml の役割を kebab-case にしたもの（color.roles.text_muted → --color-text-muted → text-text-muted）。
- * Tailwind の既定の色・角丸・影は消し、トークンの名前だけを使えるようにする。値を変えるときは tokens.yaml を先に直す。
+ * デザインシステムの基礎（トークン）の写し。正本は specs/design/tokens.source.yaml（コンセプト rally-court）。
+ * 名前は tokens.source.yaml の役割を kebab-case にしたもの（color.roles.text_muted → --color-text-muted → text-text-muted）。
+ * Tailwind の既定の色・角丸・影は消し、トークンの名前だけを使えるようにする。値を変えるときは tokens.source.yaml を先に直す。
  */
 /*
- * 数字の書体 Barlow Condensed（tokens.yaml の typography.families.numeric）。public/fonts/ に同梱した woff2 を同じオリジンから読む
+ * 数字の書体 Barlow Condensed（tokens.source.yaml の typography.families.numeric）。public/fonts/ に同梱した woff2 を同じオリジンから読む
  * （外の URL と next/font/google は使わない）。ライセンスは public/fonts/OFL.txt。
  */
 @font-face {

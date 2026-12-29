@@ -1,0 +1,22 @@
+id: kpi_figure
+name: 指標の値の組
+use: admin-web で 1 つの指標の今月と前月を、単位・見方・出せないときの「—」と理由まで 1 組で出す。hero は北極星だけ
+platform: web
+implementation: KpiFigure（apps/admin-web/src/components/ui/KpiFigure.tsx）
+css: |-
+  .c-kpi_figure{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-kpi_figure__label{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-kpi_figure__row{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--spacing-scale_px-md)}
+  .c-kpi_figure__value{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);font-weight:var(--typography-scale-figure-weight);font-variant-numeric:tabular-nums}
+  .c-kpi_figure__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-kpi_figure__reason{margin:0;font-size:var(--typography-scale-small-size)}
+previews:
+- state: hero・通常（北極星）
+  html: '<div class="c-kpi_figure" role="group" aria-label="初回レッスン後の 1 ヶ月継続率、今月 62.4%、前月 58.1%、高いほど良い"><div
+    class="c-kpi_figure__label">初回レッスン後の 1 ヶ月継続率</div><div class="c-kpi_figure__row"><span class="c-kpi_figure__value">62.4%</span><span
+    class="c-kpi_figure__sub">前月 58.1%</span></div><p class="c-kpi_figure__sub">見方: 高いほど良い</p></div>'
+- state: hero・出せない（unavailable）
+  html: '<div class="c-kpi_figure" role="group"><div class="c-kpi_figure__label">初回レッスン後の 1 ヶ月継続率</div><div
+    class="c-kpi_figure__row"><span class="c-kpi_figure__value" aria-label="出せません">—</span><span class="c-kpi_figure__sub">前月
+    58.1%</span></div><p class="c-kpi_figure__reason">集計の期間が終わっていないため、11/30（月）に出ます。</p><p class="c-kpi_figure__sub">見方:
+    高いほど良い</p></div>'

@@ -1,0 +1,20 @@
+id: admin_description_list
+name: ラベルと値の並び（admin-web）
+use: admin-web の詳細の項目をラベル（10em）と値の組で並べる。600px 未満と複数行の値は stacked
+platform: web
+implementation: DescriptionList（apps/admin-web/src/components/ui/DescriptionList.tsx）
+css: |-
+  .c-admin_description_list{margin:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_description_list__item{display:grid;grid-template-columns:10em 1fr;column-gap:var(--spacing-scale_px-md);align-items:baseline;padding:var(--spacing-scale_px-sm) 0;border-top:1px solid var(--color-roles-border)}
+  .c-admin_description_list__item:first-child{border-top:0}
+  .c-admin_description_list--stacked .c-admin_description_list__item{grid-template-columns:1fr;row-gap:var(--spacing-scale_px-xs)}
+  .c-admin_description_list__term{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted)}
+  .c-admin_description_list__value{margin:0;font-size:var(--typography-scale-body-size);font-variant-numeric:tabular-nums}
+previews:
+- state: inline（予約の詳細）
+  html: <dl class="c-admin_description_list" aria-label="予約の詳細"><div class="c-admin_description_list__item"><dt
+    class="c-admin_description_list__term">枠の時刻</dt><dd class="c-admin_description_list__value">10/28（水）12:00〜12:30</dd></div><div
+    class="c-admin_description_list__item"><dt class="c-admin_description_list__term">今の状態</dt><dd class="c-admin_description_list__value">確定済み</dd></div></dl>
+- state: stacked（600px 未満）
+  html: <dl class="c-admin_description_list c-admin_description_list--stacked" style="max-width:360px"><div
+    class="c-admin_description_list__item"><dt class="c-admin_description_list__term">本文</dt><dd class="c-admin_description_list__value">11/3（火）は設備の点検のため、ビデオ通話を使えません。</dd></div></dl>

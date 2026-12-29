@@ -1,0 +1,29 @@
+id: button
+name: ボタン
+use: 画面の操作を 1 つ実行する（予約する・送る・保存する）。primary は 1 画面に 1 つ。文言は動詞で終える
+platform: flutter
+implementation: RallyButton（apps/student-app/lib/ui/components/rally_button.dart）。高さ 56・角丸 md・16px 900。primary・secondary・onDark・danger・text
+css: |-
+  .c-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);font-size:16px;font-weight:var(--typography-weights-black);line-height:1.25;white-space:nowrap;transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+  .c-button--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+  .c-button--primary.c-button--pressed{background:var(--color-roles-primary_pressed)}
+  .c-button--secondary{background:var(--color-roles-primary_container);color:var(--color-roles-text)}
+  .c-button--secondary.c-button--pressed{background:var(--color-roles-primary_container_pressed)}
+  .c-button--on_dark{background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+  .c-button--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+  .c-button--text{color:var(--color-roles-primary);padding:0 var(--spacing-scale_px-sm);text-decoration:underline 2px;text-underline-offset:4px}
+  .c-button--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+  .c-button--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+  .c-button__spinner{width:16px;height:16px;border-radius:var(--shape-radius_px-pill);border:2px solid currentColor;border-right-color:transparent}
+  .c-button__hint{margin:var(--spacing-scale_px-xs) 0 0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+previews:
+- state: primary・押下・フォーカス・secondary・text
+  html: <div style="display:flex;flex-wrap:wrap;gap:8px"><span class="c-button c-button--primary" role="button">予約する</span><span
+    class="c-button c-button--primary c-button--pressed" role="button">予約する</span><span class="c-button
+    c-button--primary c-button--focus" role="button">予約する</span><span class="c-button c-button--secondary"
+    role="button">コーチを探す</span><span class="c-button c-button--text" role="button">予約をすべて見る</span></div>
+- state: 無効・読み込み中・danger
+  html: <div style="display:flex;flex-direction:column;gap:12px;align-items:flex-start"><div><span class="c-button
+    c-button--disabled" role="button" aria-disabled="true">予約する</span><p class="c-button__hint">スロットを選ぶと予約できます。</p></div><span
+    class="c-button c-button--primary" role="button" aria-busy="true"><span class="c-button__spinner"></span>予約する</span><span
+    class="c-button c-button--danger" role="button">キャンセルする</span></div>

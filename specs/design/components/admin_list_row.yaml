@@ -1,0 +1,16 @@
+id: admin_list_row
+name: 一覧の行（admin-web）
+use: admin-web で同じ形のものを並べ、押すと詳細へ移る（お知らせ・スレッド）。選んだ行は面と左の線
+platform: web
+implementation: ListRow（apps/admin-web/src/components/ui/ListRow.tsx）
+css: |-
+  .c-admin_list_row{box-sizing:border-box;display:flex;align-items:center;min-height:56px;padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_list_row--selected{background:var(--color-roles-primary_container);border-left:4px solid var(--color-roles-primary)}
+  .c-admin_list_row__title{font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold)}
+  .c-admin_list_row__sub{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+previews:
+- state: 通常・選択中
+  html: <div><div class="c-admin_list_row"><div><div class="c-admin_list_row__title">佐藤 健さんとのスレッド</div><div
+    class="c-admin_list_row__sub">10/27 18:04</div></div></div><div class="c-admin_list_row c-admin_list_row--selected"
+    aria-selected="true"><div><div class="c-admin_list_row__title">山田 花子さんとのスレッド</div><div class="c-admin_list_row__sub">10/26
+    9:30</div></div></div></div>

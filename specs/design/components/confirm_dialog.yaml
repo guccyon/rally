@@ -1,0 +1,20 @@
+id: confirm_dialog
+name: 確認のダイアログ
+use: 送る前の確認と取り消せない操作（予約のキャンセル）。後ろに scrim、本文に対象と結果を省かずに書く
+platform: flutter
+implementation: confirm_dialog.dart（apps/student-app/lib/ui/components/confirm_dialog.dart）。後ろは RallyColors.scrim（rally_theme.dart
+  の barrierColor）
+css: |-
+  .c-confirm_dialog{box-sizing:border-box;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-scrim);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-confirm_dialog__box{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);max-width:400px;margin:0 auto;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background)}
+  .c-confirm_dialog__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-confirm_dialog__body{margin:0;font-size:var(--typography-scale-body-size)}
+  .c-confirm_dialog__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+  .c-confirm_dialog__btn{display:inline-flex;align-items:center;min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-black)}
+  .c-confirm_dialog__btn--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+previews:
+- state: 取り消せない操作（danger）
+  html: <div class="c-confirm_dialog"><div class="c-confirm_dialog__box" role="dialog" aria-modal="true"><h4
+    class="c-confirm_dialog__title">予約をキャンセルしますか？</h4><p class="c-confirm_dialog__body">10/28（水）12:00〜12:30
+    のテニスの予約をキャンセルします。今キャンセルすると、今月のビデオ通話の枠を 1 回使います。</p><div class="c-confirm_dialog__actions"><span class="c-confirm_dialog__btn"
+    role="button">やめる</span><span class="c-confirm_dialog__btn c-confirm_dialog__btn--danger" role="button">キャンセルする</span></div></div></div>

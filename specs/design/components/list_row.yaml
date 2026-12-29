@@ -1,0 +1,19 @@
+id: list_row
+name: 一覧の行
+use: 同じ形のものを並べ、押すと詳細へ移る（お知らせ・スレッド・受けたレッスン）。未読は左の線と「未読」のしるし
+platform: flutter
+implementation: ListRow（apps/student-app/lib/ui/components/list_row.dart）。最小の高さ 56・未読は左に primary の 4px
+css: |-
+  .c-list_row{box-sizing:border-box;display:flex;align-items:center;gap:var(--spacing-scale_px-md);min-height:56px;padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-list_row--unread{border-left:4px solid var(--color-roles-primary)}
+  .c-list_row--pressed{background:var(--color-roles-primary_container)}
+  .c-list_row__main{flex:1;min-width:0}
+  .c-list_row__title{font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold)}
+  .c-list_row__sub{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-list_row__mark{display:inline-block;padding:0 var(--spacing-scale_px-xs);margin-right:var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-size:var(--typography-scale-caption-size)}
+previews:
+- state: 未読・押下
+  html: <div><div class="c-list_row c-list_row--unread"><div class="c-list_row__main"><div class="c-list_row__title"><span
+    class="c-list_row__mark">未読</span>コーチから返事が届きました</div><div class="c-list_row__sub">10/27 18:04</div></div></div><div
+    class="c-list_row c-list_row--pressed"><div class="c-list_row__main"><div class="c-list_row__title">受けたレッスン</div><div
+    class="c-list_row__sub">12 件</div></div></div></div>

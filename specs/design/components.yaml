@@ -1,4 +1,4 @@
-# 部品。オンボーディングでは基本の部品だけ。値は tokens.yaml の名前で書く
+# 部品。オンボーディングでは基本の部品だけ。値は tokens.source.yaml の名前で書く
 # 状態の共通: pressed は fast 120ms / disabled は押せない理由を文で / loading は二度押しを止める
 schema_version: "0.1"
 status: draft
@@ -522,7 +522,7 @@ components:
     ja: 状態のタグ
     lifecycle: trial
     use: 予約・動画添削・スロット・通話品質の状態を出す（呼び名は glossary の states）
-    colors: 予約は booking_state、スロットは slot_state（tokens.yaml）、通話品質は下の call_quality_state の対応で色を選ぶ
+    colors: 予約は booking_state、スロットは slot_state（tokens.source.yaml）、通話品質は下の call_quality_state の対応で色を選ぶ
     call_quality_state:   # 通話品質の 4 つの値と色（0.13.0。#1465）。キー・境の点は契約で決まるまで仮
       low: danger         # 低品質
       fair: warning       # low と ok のあいだ（「やや低い」）

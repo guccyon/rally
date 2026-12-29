@@ -1,0 +1,19 @@
+id: score_panel
+name: スコアの面
+use: 生徒アプリの画面の主役の数字を 1 つ見せる（ビデオ通話の残り・次のレッスンの日時）。1 画面に 1 つまで
+platform: flutter
+implementation: ScorePanel（apps/student-app/lib/ui/components/score_panel.dart）。inverse_surface・角丸 md・padding
+  24
+css: |-
+  .c-score_panel{box-sizing:border-box;position:relative;overflow:hidden;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);font-family:var(--typography-families-sans)}
+  .c-score_panel__deco{position:absolute;right:-24px;top:16px;width:120px;height:16px;background:var(--color-roles-secondary);transform:rotate(-12deg)}
+  .c-score_panel__eyebrow,.c-score_panel__note{position:relative;font-size:var(--typography-scale-small-size);color:var(--color-roles-on_inverse_surface_muted)}
+  .c-score_panel__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size)}
+  .c-score_panel__num{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-display-size);font-weight:var(--typography-scale-display-weight);line-height:var(--typography-scale-display-line_height);border-bottom:4px solid var(--color-roles-secondary);padding-bottom:var(--spacing-scale_px-xs)}
+  .c-score_panel__unit{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+previews:
+- state: 残りの回数
+  html: '<div class="c-score_panel" aria-label="今月のビデオ通話、残り 2 回、月 2 回のうち"><i class="c-score_panel__deco"></i><div
+    class="c-score_panel__eyebrow">今月のビデオ通話</div><div class="c-score_panel__row"><span>残り</span><span
+    class="c-score_panel__num">2</span><span class="c-score_panel__unit">回</span></div><div class="c-score_panel__note">月
+    2 回のうち（プラン: スタンダード）</div></div>'

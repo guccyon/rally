@@ -1,0 +1,13 @@
+id: result_message
+name: 操作の結果の 1 行
+use: admin-web で保存・停止などの操作のすぐ下に結果を 1 行で出す（成功は status、失敗は alert）
+platform: web
+implementation: ResultMessage（apps/admin-web/src/components/ui/ResultMessage.tsx）。components.yaml には無い
+  admin-web の共通部品
+css: |-
+  .c-result_message{margin:0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text)}
+  .c-result_message--error{color:var(--color-status-danger-fg)}
+previews:
+- state: 成功・失敗
+  html: <div><p class="c-result_message" role="status">受付を停止しました</p><p class="c-result_message c-result_message--error"
+    role="alert">受付を停止できませんでした。画面を更新して、もう一度試してください。</p></div>

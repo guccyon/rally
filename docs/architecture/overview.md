@@ -70,7 +70,7 @@
   - name: admin-web
   - role: 本部の運営画面（コーチの操作の同居は ADR 0002 Q3、入口の分け直しは ADR 0011）
   - entry: npm run dev（localhost:3000）
-  - depends_on: backend（/api/* を rewrites で中継）, specs/design/tokens.yaml, specs/design/components.yaml
+  - depends_on: backend（/api/* を rewrites で中継）, specs/design/tokens.source.yaml, specs/design/components.yaml
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/README.md#L1-L14, guccyon/rally@e989ed1:apps/admin-web/package.json#L1-L40
 - apps/admin-web/screenshots は PR の前後比較用に admin-web の全画面を撮る Playwright の撮影（テストではない）
   - name: admin-web screenshots
@@ -101,7 +101,7 @@
   - name: apps/student-app
   - role: Rally の生徒アプリ（Gen1 の一周シナリオの生徒側：登録・スロット検索と体験予約・確定・入室前チェックとビデオ通話・動画添削・完了と評価・月額契約・チャット・お知らせ）
   - state: flutter_riverpod
-  - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.yaml, specs/design/components.yaml, apps/backend（HTTP）
+  - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.source.yaml, specs/design/components.yaml, apps/backend（HTTP）
   - public_interfaces: iOS アプリ（Mac ランナーでビルド）, Web 版イメージ rally-student-web:<版>（Dockerfile）
   - 出どころ: guccyon/rally@6c72ea5:apps/student-app/pubspec.yaml#L1-L29, guccyon/rally@6c72ea5:apps/student-app/README.md#L1-L26
 - apps/student-app/deploy は生徒 Web 版を配信する依存なしの node サーバー
@@ -178,7 +178,7 @@
 - specs/design はデザインシステムの正本（コンセプト rally-court）
   - name: specs/design
   - role: 原則・トーン・トークン・部品・型・文言・a11y・運用の正本と生成したカタログ
-  - public: tokens.yaml, components.yaml, patterns.yaml, content.yaml, accessibility.yaml, governance.yaml, principles.yaml, concept_tone.yaml, catalog/
+  - public: tokens.source.yaml, components.yaml, patterns.yaml, content.yaml, accessibility.yaml, governance.yaml, principles.yaml, concept_tone.yaml, catalog/
   - used_by: apps/admin-web（src/components/ui・tests/design*）, apps/student-app（lib/ui・test/ui）, tools/design-catalog
   - 出どころ: guccyon/rally@154445e:specs/design/principles.yaml#L1-L5, guccyon/rally@154445e:tools/design-catalog/README.md#L12-L18
 - student-app/lib/session は登録の結果（トークンと生徒）だけを端末に残すポート SessionStore

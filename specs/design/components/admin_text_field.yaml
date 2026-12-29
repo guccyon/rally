@@ -1,0 +1,19 @@
+id: admin_text_field
+name: 入力欄（admin-web）
+use: admin-web の文字の欄（お知らせの本文・レッスンメニューの名前）。見えるラベル・helper・誤りの文
+platform: web
+implementation: TextField（apps/admin-web/src/components/ui/TextField.tsx）
+css: |-
+  .c-admin_text_field{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);max-width:480px;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_text_field__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-admin_text_field__field{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+  .c-admin_text_field--error .c-admin_text_field__field{border:2px solid var(--color-status-danger-fg)}
+  .c-admin_text_field__helper{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-admin_text_field__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+previews:
+- state: 通常・誤り
+  html: <div style="display:flex;flex-direction:column;gap:16px"><div class="c-admin_text_field"><label
+    class="c-admin_text_field__label">レッスンメニューの名前</label><div class="c-admin_text_field__field">フォーム改善</div><p
+    class="c-admin_text_field__helper">40 文字まで</p></div><div class="c-admin_text_field c-admin_text_field--error"><label
+    class="c-admin_text_field__label">お知らせの題</label><div class="c-admin_text_field__field"></div><div
+    class="c-admin_text_field__error" role="alert">お知らせの題が空いています。1〜60 文字で入れてください。</div></div></div>

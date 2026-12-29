@@ -1,0 +1,28 @@
+id: chip
+name: チップ（選択）
+use: student-app で並ぶ 2〜6 個から 1 つを選ぶ（習いたいスポーツ）。選んだものは面・check・太さで示す
+platform: flutter
+implementation: RallyChoiceChips（apps/student-app/lib/ui/components/rally_choice_chips.dart）。高さ 48・角丸
+  pill・border_strong 1px
+css: |-
+  .c-chip{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-chip__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-chip__group{display:flex;flex-wrap:wrap;gap:var(--spacing-scale_px-sm)}
+  .c-chip__item{box-sizing:border-box;display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-pill);background:var(--color-roles-background);font-size:var(--typography-scale-small-size);white-space:nowrap}
+  .c-chip__item--on{background:var(--color-roles-primary_container);color:var(--color-roles-on_primary_container);font-weight:var(--typography-weights-bold)}
+  .c-chip__item--pressed{background:var(--color-roles-surface)}
+  .c-chip__item--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+  .c-chip__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+previews:
+- state: 通常（テニスを選んだ）・押下・フォーカス
+  html: <div class="c-chip"><span class="c-chip__label">習いたいスポーツ</span><div class="c-chip__group" role="radiogroup"><span
+    class="c-chip__item c-chip__item--on c-chip__item--focus" role="radio" aria-checked="true"><svg width="16"
+    height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path
+    d="M5 12l5 5 9-10"/></svg>テニス</span><span class="c-chip__item c-chip__item--pressed" role="radio"
+    aria-checked="false">野球</span><span class="c-chip__item" role="radio" aria-checked="false">サッカー</span><span
+    class="c-chip__item" role="radio" aria-checked="false">バスケットボール</span><span class="c-chip__item" role="radio"
+    aria-checked="false">水泳</span></div></div>
+- state: 誤り（選んでいない）
+  html: <div class="c-chip"><span class="c-chip__label">習いたいスポーツ</span><div class="c-chip__group"><span
+    class="c-chip__item">テニス</span><span class="c-chip__item">野球</span><span class="c-chip__item">サッカー</span></div><div
+    class="c-chip__error" role="alert">習いたいスポーツが選ばれていません。1 つ選んでください。</div></div>

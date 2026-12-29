@@ -3,7 +3,7 @@ import { BOOKING_STATUS_LABELS } from "@/components/labels";
 import { StatusTag } from "@/components/ui/StatusTag";
 import type { Status } from "@/components/ui/status";
 
-/** 予約の状態と色の対応（specs/design/tokens.yaml の color.booking_state）。 */
+/** 予約の状態と色の対応（specs/design/tokens.source.yaml の color.booking_state）。 */
 const BOOKING_STATE_STATUS: Record<Schemas["BookingStatus"], Status> = {
   pending: "warning",
   confirmed: "success",

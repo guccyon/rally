@@ -10,7 +10,7 @@ import { clearSession, ROLE_LABELS, type Role, type Session } from "@/session/se
 import { useSession } from "@/session/useSession";
 
 /**
- * 1 段の幅（specs/design/tokens.yaml の spacing.content_width_px）。reading は読む画面（最大 768px）、
+ * 1 段の幅（specs/design/tokens.source.yaml の spacing.content_width_px）。reading は読む画面（最大 768px）、
  * wide は本部の一覧の画面（data_table が主役。最大 1280px）。wide でも表の外の文は 1 行 40em まで（spacing.wide_rules）。
  */
 export type ContentWidth = "reading" | "wide";
