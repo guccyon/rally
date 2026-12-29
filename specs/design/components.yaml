@@ -534,6 +534,11 @@ components:
     variants: {default: 点と字, urgent: data_table の急ぎの行だけ。字も danger.fg}
     states: {default: 点と字, pressed: 押せない, disabled: 使わない, loading: 置き場の loading に任せる, error: 置かず「—」}
     call_quality: 低品質も default。urgent にしない。品質スコアは別の列か字で添える
+    call_quality_label: >-
+      #1465 の本部の「ビデオ通話の品質」の画面（specs/ux/issue-1465.yaml の列「品質」）に限る、rules の must
+      「glossary の呼び名の文字を出す」の例外。is_low_quality が false の行は ok の色（neutral）で、字は glossary の
+      「問題なし」でなく応答の low_quality_threshold から作る「{しきい値} 以上」（今は「80 以上」）。true の行は low の
+      「低品質」。fair・no_data はこの画面で使わない。色だけに頼らず字を出す（must の why）は守る。ok のキー・呼び名・色は変えない
     rules:
       - level: must
         statement: 状態は色だけでなく、glossary の呼び名の文字を出す
