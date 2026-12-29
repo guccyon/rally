@@ -1,6 +1,6 @@
 // デザインシステムの正本（specs/design/）から部品のカタログを組み立てる。
-// 色・書体・余白・角丸は tokens.yaml、部品の見本は components.yaml の preview と preview_css、コピーは concept_tone.yaml の copy。
-// 正本だけを読み、手で書いた見本を持たない。Web フォントは読まない（書体は tokens.yaml の typography.families の sans と numeric の名前で指定するだけ）。
+// 色・書体・余白・角丸は tokens.source.yaml、部品の見本は components.yaml の preview と preview_css、コピーは concept_tone.yaml の copy。
+// 正本だけを読み、手で書いた見本を持たない。Web フォントは読まない（書体は tokens.source.yaml の typography.families の sans と numeric の名前で指定するだけ）。
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +15,7 @@ export const OUT_DIR = join(SPEC_DIR, "catalog");
 export function readSpec(specDir = SPEC_DIR) {
   const read = (name) => parse(readFileSync(join(specDir, name), "utf8"));
   return {
-    tokens: read("tokens.yaml"),
+    tokens: read("tokens.source.yaml"),
     components: read("components.yaml"),
     concept: read("concept_tone.yaml"),
     governance: read("governance.yaml"),
@@ -28,7 +28,7 @@ const escape = (text) =>
   String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 
 /**
- * tokens.yaml を CSS の変数にする。名前は admin-web の @theme と同じ写し方（color-primary・radius-md）。
+ * tokens.source.yaml を CSS の変数にする。名前は admin-web の @theme と同じ写し方（color-primary・radius-md）。
  * 状態の色は preview_css が使う color-<状態>-fg / -container / -on-container。
  */
 export function tokenVariables(tokens) {

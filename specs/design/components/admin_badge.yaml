@@ -1,0 +1,12 @@
+id: admin_badge
+name: しるし（admin-web）
+use: admin-web の未読の数と未読の印
+platform: web
+implementation: Badge（apps/admin-web/src/components/ui/Badge.tsx）
+css: |-
+  .c-admin_badge{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-family:var(--typography-families-sans);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+  .c-admin_badge--dot{min-width:8px;width:8px;height:8px;padding:0;border-radius:var(--shape-radius_px-pill)}
+previews:
+- state: count・dot
+  html: <div style="display:flex;gap:16px;align-items:center;font-family:sans-serif">チャット <span class="c-admin_badge"
+    aria-label="未読 3 件">3</span> お知らせ <span class="c-admin_badge c-admin_badge--dot" aria-label="未読あり"></span></div>

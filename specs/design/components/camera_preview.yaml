@@ -1,0 +1,18 @@
+id: camera_preview
+name: カメラの映りの枠
+use: 入室前チェックで自分のカメラの映りを 4:3 で見せる。許可待ち・切・使えないも同じ枠で示す
+platform: flutter
+implementation: RallyCameraPreview（apps/student-app/lib/ui/components/rally_camera_preview.dart）。比 4:3
+css: |-
+  .c-camera_preview{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);width:100%;aspect-ratio:4/3;padding:0 var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);font-family:var(--typography-families-sans);text-align:center}
+  .c-camera_preview__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-camera_preview__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-on_inverse_surface_muted)}
+  .c-camera_preview--off{background:var(--color-roles-surface);color:var(--color-roles-text)}
+  .c-camera_preview--off .c-camera_preview__sub{color:var(--color-roles-text_muted)}
+previews:
+- state: 読み込み中（許可待ち）
+  html: <div class="c-camera_preview" role="status"><p class="c-camera_preview__title">カメラの許可を待っています</p><p
+    class="c-camera_preview__sub">端末の確かめで許可すると、ここに映ります</p></div>
+- state: 無効（切）
+  html: <div class="c-camera_preview c-camera_preview--off"><p class="c-camera_preview__title">カメラを切っています</p><p
+    class="c-camera_preview__sub">入室したあとも切ったままです</p></div>

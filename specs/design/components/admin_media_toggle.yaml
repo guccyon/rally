@@ -1,0 +1,13 @@
+id: admin_media_toggle
+name: 入・切の切り替えボタン（admin-web）
+use: admin-web の入室前チェックでマイク・カメラの入と切を切り替える（高さ 48）
+platform: web
+implementation: MediaToggle（apps/admin-web/src/components/ui/MediaToggle.tsx）
+css: |-
+  .c-admin_media_toggle{display:flex;gap:var(--spacing-scale_px-sm);max-width:512px;font-family:var(--typography-families-sans)}
+  .c-admin_media_toggle__btn{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:48px;border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);color:var(--color-roles-text);font-size:16px;font-weight:var(--typography-weights-bold)}
+  .c-admin_media_toggle__btn--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+previews:
+- state: 入（切る）・無効
+  html: <div class="c-admin_media_toggle"><span class="c-admin_media_toggle__btn" role="button">マイクを切る</span><span
+    class="c-admin_media_toggle__btn c-admin_media_toggle__btn--disabled" role="button" aria-disabled="true">カメラを入れる</span></div>

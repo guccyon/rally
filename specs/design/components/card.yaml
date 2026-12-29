@@ -1,0 +1,25 @@
+id: card
+name: カード
+use: 1 件のまとまり（予約・コーチ・添削）を border の 1px で囲む。ライムの日付のコマは次のレッスンだけ
+platform: flutter
+implementation: RallyCard（apps/student-app/lib/ui/components/rally_card.dart）と RallyBookingCard（booking_card.dart）
+css: |-
+  .c-card{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-card--booking{flex-direction:row;gap:var(--spacing-scale_px-md)}
+  .c-card__date{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;padding:var(--spacing-scale_px-sm) 0;border-radius:var(--shape-radius_px-sm);background:var(--color-roles-surface);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+  .c-card__date--next{background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+  .c-card__day{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);line-height:1}
+  .c-card__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size);font-weight:var(--typography-scale-figure_sm-weight)}
+  .c-card__title{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-card__meta{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-card__tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-card__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-status-success-fg)}
+previews:
+- state: 予約（次のレッスン）
+  html: '<div class="c-card c-card--booking"><div class="c-card__date c-card__date--next"><span>10月</span><span
+    class="c-card__day">28</span><span>水</span></div><div style="display:flex;flex-direction:column;gap:4px"><div
+    class="c-card__time">12:00〜12:30</div><div class="c-card__meta">テニス・コーチ: 山田</div><span class="c-card__tag"><i
+    class="c-card__dot"></i>確定済み</span></div></div>'
+- state: plain（コーチ）
+  html: <div class="c-card"><div class="c-card__title">山田 花子</div><div class="c-card__meta">テニス・評価 4.8（12
+    件）</div></div>

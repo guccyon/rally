@@ -1,0 +1,27 @@
+id: app_bar
+name: アプリバー
+use: student-app の画面の上端に戻る操作と題を置く。送信中は戻るを止め、下に読み込みの bar
+platform: flutter
+implementation: RallyAppBar（apps/student-app/lib/ui/components/rally_app_bar.dart）。高さ 56・下に border 1px・アイコンのボタン
+  48px
+css: |-
+  .c-app_bar{box-sizing:border-box;display:flex;align-items:center;width:100%;height:56px;padding:0 var(--spacing-scale_px-xs);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);color:var(--color-roles-text);font-family:var(--typography-families-sans)}
+  .c-app_bar--busy{border-bottom-color:transparent}
+  .c-app_bar__title{flex:1;min-width:0;padding-left:var(--spacing-scale_px-md);font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .c-app_bar__icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:var(--shape-radius_px-pill);transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+  .c-app_bar__icon--pressed{background:var(--color-roles-primary_container)}
+  .c-app_bar--busy .c-app_bar__icon{color:var(--color-roles-text_muted)}
+  .c-app_bar__progress{display:block;height:4px;background:var(--color-roles-primary_container)}
+  .c-app_bar__fill{display:block;width:40%;height:100%;background:var(--color-roles-primary)}
+  .c-app_bar__status{margin:var(--spacing-scale_px-sm) var(--spacing-scale_px-md) 0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+previews:
+- state: back（脇の画面）・押下
+  html: <div class="c-app_bar"><span class="c-app_bar__icon c-app_bar__icon--pressed" role="button" aria-label="戻る"><svg
+    width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"
+    aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><span class="c-app_bar__title">自分の予約</span></div>
+- state: 送信中（戻るを止める・読み込みの bar）
+  html: <div><div class="c-app_bar c-app_bar--busy"><span class="c-app_bar__icon" role="button" aria-label="戻る"
+    aria-disabled="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></span><span
+    class="c-app_bar__title">ログイン</span></div><span class="c-app_bar__progress"><span class="c-app_bar__fill"></span></span><p
+    class="c-app_bar__status" role="status">ログインしています…</p></div>

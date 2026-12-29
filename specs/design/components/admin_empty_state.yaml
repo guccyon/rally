@@ -1,0 +1,11 @@
+id: admin_empty_state
+name: 空の表示（管理画面）
+use: 管理画面の一覧や欄が 0 件のとき。条件の変え方か次の操作を書く
+platform: web
+implementation: EmptyState（apps/admin-web/src/components/ui/EmptyState.tsx）
+css: |-
+  .c-admin_empty_state{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-scale_px-md);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_empty_state__message{margin:0;font-size:var(--typography-scale-body-size)}
+previews:
+- state: 欄の中（ほかに主のボタンがある）
+  html: <div class="c-admin_empty_state"><p class="c-admin_empty_state__message">この期間の予約はありません。期間を変えると、ほかの予約を探せます。</p></div>

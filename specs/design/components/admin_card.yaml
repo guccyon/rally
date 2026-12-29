@@ -1,0 +1,14 @@
+id: admin_card
+name: カード（admin-web）
+use: admin-web の 1 件のまとまり（まとめの数・コーチ・添削）を border の 1px で囲む。影なし
+platform: web
+implementation: Card（apps/admin-web/src/components/ui/Card.tsx）
+css: |-
+  .c-admin_card{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_card__title{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-admin_card__figure{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);font-weight:var(--typography-scale-figure-weight);line-height:1}
+  .c-admin_card__meta{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+previews:
+- state: plain（まとめの数）
+  html: <div class="c-admin_card" style="max-width:320px"><div class="c-admin_card__title">確定待ちの予約</div><div
+    class="c-admin_card__figure">12</div><div class="c-admin_card__meta">うち 3 件は開始まで 24 時間以内</div></div>

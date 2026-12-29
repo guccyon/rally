@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-// デザインシステムの基礎（トークン）の写し。正本は specs/design/tokens.yaml（コンセプト rally-court）。
-// 名前は tokens.yaml の <分類>.<役割> を lowerCamelCase にしたもの（color.roles.primary → RallyColors.primary）。
-// 値を変えるときは tokens.yaml を先に直す（governance.yaml）。
+// デザインシステムの基礎（トークン）の写し。正本は specs/design/tokens.source.yaml（コンセプト rally-court）。
+// 名前は tokens.source.yaml の <分類>.<役割> を lowerCamelCase にしたもの（color.roles.primary → RallyColors.primary）。
+// 値を変えるときは tokens.source.yaml を先に直す（governance.yaml）。
 
 /// 色の役割（color.roles）。明るい配色だけ（color.dark_mode.gen1）。
 /// 0.5.0 で青をやめ、primary をインク・灰を中立の灰にした（「スコアボード」の方向）。
@@ -175,7 +175,7 @@ abstract final class RallyMotion {
   static const exit = Cubic(0.3, 0, 1, 1);
 }
 
-/// 書体（typography）。大きさ・太さ・行間・字間は tokens.yaml の scale。
+/// 書体（typography）。大きさ・太さ・行間・字間は tokens.source.yaml の scale。
 /// 日時と回数の大きな数字（display・figure・figureSm）は numeric の Barlow Condensed（pubspec の fonts に同梱、OFL 1.1）。
 /// それ以外は sans の Noto Sans CJK JP で、数字は等幅。
 abstract final class RallyTypography {

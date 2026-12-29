@@ -1,0 +1,14 @@
+id: badge
+name: しるし
+use: 未読の数（count）・未読の小さな印（dot）。入口のラベルに数を足して読む
+platform: flutter
+implementation: RallyAppBar の Badge（rally_app_bar.dart:146）と RallyNavigationBar の _CountBadge・_DotBadge（apps/student-app/lib/ui/components/rally_navigation_bar.dart）
+css: |-
+  .c-badge{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-family:var(--typography-families-sans);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+  .c-badge--dot{min-width:8px;width:8px;height:8px;padding:0;border-radius:var(--shape-radius_px-pill)}
+  .c-badge__entry{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+previews:
+- state: count・99+・dot
+  html: <div style="display:flex;gap:24px;flex-wrap:wrap"><span class="c-badge__entry">チャット <span class="c-badge"
+    aria-label="未読 3 件">3</span></span><span class="c-badge__entry">チャット <span class="c-badge">99+</span></span><span
+    class="c-badge__entry">お知らせ <span class="c-badge c-badge--dot" aria-label="未読あり"></span></span></div>

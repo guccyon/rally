@@ -1,0 +1,14 @@
+id: value_note
+name: 値の注記
+use: 表のセルと詳細の値に、そのまま読むと誤る事情を短い語（「（参考）」）で添え、語の意味を表の下に 1 文で書く
+platform: web
+implementation: ValueNote（apps/admin-web/src/components/ui/ValueNote.tsx）
+css: |-
+  .c-value_note{font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text)}
+  .c-value_note__value{font-variant-numeric:tabular-nums}
+  .c-value_note__label{margin-right:var(--spacing-scale_px-xs);color:var(--color-roles-text_muted)}
+  .c-value_note__note{margin:var(--spacing-scale_px-sm) 0 0;color:var(--color-roles-text_muted)}
+previews:
+- state: 通常（値の左に語）と表の下の説明
+  html: <div class="c-value_note"><span class="c-value_note__value"><span class="c-value_note__label">（参考）</span>67%</span><p
+    class="c-value_note__note">（参考）は、公開した枠が 5 件未満で、割合が動きやすい値です。</p></div>

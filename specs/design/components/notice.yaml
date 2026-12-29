@@ -1,0 +1,17 @@
+id: notice
+name: 知らせ
+use: 操作の結果と読めなかったことを伝える。失敗は inline で消さず、成功は濃い面と完了の印
+platform: flutter
+implementation: Notice（apps/student-app/lib/ui/components/notice.dart）。完了の印は _DoneMark
+css: |-
+  .c-notice{box-sizing:border-box;display:flex;gap:var(--spacing-scale_px-sm);align-items:flex-start;padding:var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-left:4px solid var(--color-status-danger-fg);font-family:var(--typography-families-sans);font-size:var(--typography-scale-body-size);color:var(--color-roles-text)}
+  .c-notice__text{margin:0}
+  .c-notice__icon{flex:none;color:var(--color-status-danger-fg);font-weight:var(--typography-weights-black)}
+  .c-notice--success{background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);border:0;font-weight:var(--typography-weights-bold)}
+  .c-notice__mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+previews:
+- state: 成功（濃い面と完了の印）
+  html: <div class="c-notice c-notice--success" role="status"><span class="c-notice__mark">✓</span><p
+    class="c-notice__text">予約が確定しました</p></div>
+- state: 失敗（inline）
+  html: <div class="c-notice" role="alert"><span class="c-notice__icon">!</span><p class="c-notice__text">予約を読み込めませんでした。「ホームを更新する」でもう一度読み込めます。</p></div>

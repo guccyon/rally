@@ -1,0 +1,13 @@
+id: admin_camera_preview
+name: カメラの映りの枠（admin-web）
+use: admin-web の入室前チェックで自分のカメラの映りを 16:9（512px まで）で見せる
+platform: web
+implementation: CameraPreview（apps/admin-web/src/components/ui/CameraPreview.tsx）。比 16:9・最大 512px
+css: |-
+  .c-admin_camera_preview{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);width:100%;max-width:512px;aspect-ratio:16/9;padding:0 var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);color:var(--color-roles-text);font-family:var(--typography-families-sans);text-align:center}
+  .c-admin_camera_preview__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-admin_camera_preview__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+previews:
+- state: 失敗（使えない）
+  html: <div class="c-admin_camera_preview" role="status"><p class="c-admin_camera_preview__title">カメラが使えません</p><p
+    class="c-admin_camera_preview__sub">ブラウザーの設定で許可すると確かめられます。入室は開始時刻からできます。</p></div>

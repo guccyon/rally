@@ -1,0 +1,14 @@
+id: empty_state
+name: 空の表示
+use: 一覧や欄が 0 件のとき、背中を押す一言と次の操作を出す。画面にほかの主のボタンが無ければ淡い面の大きな形、あれば欄の中の線で囲った形にする
+platform: flutter
+implementation: EmptyState（apps/student-app/lib/ui/components/empty_state.dart）
+css: |-
+  .c-empty_state{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-scale_px-md);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-empty_state--section{background:var(--color-roles-background);border:1px solid var(--color-roles-border)}
+  .c-empty_state__message{margin:0;font-size:var(--typography-scale-body-size)}
+  .c-empty_state__action{display:inline-flex;align-items:center;min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary);color:var(--color-roles-on_primary);font-size:16px;font-weight:var(--typography-weights-black)}
+previews:
+- state: 画面の主役（ほかに主のボタンが無い）
+  html: <div class="c-empty_state"><p class="c-empty_state__message">まだこれからの予約はありません。コーチを探して始めましょう</p><span
+    class="c-empty_state__action" role="button">コーチを探す</span></div>

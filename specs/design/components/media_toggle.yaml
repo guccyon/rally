@@ -1,0 +1,17 @@
+id: media_toggle
+name: 入・切の切り替えボタン
+use: 入室前チェックでマイク・カメラの入と切、試し音を切り替える。文言とアイコンを入れ替え、面の色は変えない
+platform: flutter
+implementation: MediaToggle（apps/student-app/lib/ui/components/media_toggle.dart）。高さ 56・primary_container
+css: |-
+  .c-media_toggle{display:flex;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans)}
+  .c-media_toggle__btn{box-sizing:border-box;flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:56px;padding:0 var(--spacing-scale_px-sm);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);color:var(--color-roles-text);font-size:16px;font-weight:var(--typography-weights-black)}
+  .c-media_toggle__btn--pressed{background:var(--color-roles-primary_container_pressed)}
+previews:
+- state: 切（入れる）・押下
+  html: <div class="c-media_toggle"><span class="c-media_toggle__btn" role="button"><svg width="20" height="20"
+    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect
+    x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M4 4l16 16"/></svg>マイクを入れる</span><span
+    class="c-media_toggle__btn c-media_toggle__btn--pressed" role="button"><svg width="20" height="20"
+    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect
+    x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3M3 3l18 18"/></svg>カメラを入れる</span></div>

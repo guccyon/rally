@@ -7,7 +7,7 @@ standard: WCAG 2.2 AA
 rules:
   - id: contrast-text
     level: must
-    statement: 文字と背景の組み合わせは tokens.yaml の contrast_checked にあるものだけを使う（文字 4.5 以上、24px 以上か 19px 700 以上の文字は 3 以上）
+    statement: 文字と背景の組み合わせは tokens.source.yaml の contrast_checked にあるものだけを使う（文字 4.5 以上、24px 以上か 19px 700 以上の文字は 3 以上）
     why: 屋外のまぶしい場所や、見えにくさのある生徒も読める
     check: deterministic
     examples:
@@ -50,7 +50,7 @@ rules:
     check: design_inspector
   - id: motion
     level: should
-    statement: 動きを減らす設定では、tokens.yaml の motion.reduced_motion に従う
+    statement: 動きを減らす設定では、tokens.source.yaml の motion.reduced_motion に従う
     why: 動きで気分が悪くなる人を守る
     check: design_inspector
   - id: live-region

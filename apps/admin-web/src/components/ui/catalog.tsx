@@ -101,7 +101,7 @@ const STATUS_EXAMPLES: { status: Status; label: string }[] = [
   { status: "neutral", label: "キャンセル済み" },
 ];
 
-/** スロットの状態（glossary の slot.states）の見本。色は tokens.yaml の color.slot_state。 */
+/** スロットの状態（glossary の slot.states）の見本。色は tokens.source.yaml の color.slot_state。 */
 const SLOT_STATE_EXAMPLES: {
   state: keyof typeof SLOT_STATE_STATUS;
   label: string;

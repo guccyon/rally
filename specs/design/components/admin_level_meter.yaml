@@ -1,0 +1,17 @@
+id: admin_level_meter
+name: 音の大きさの表示（admin-web）
+use: admin-web の入室前チェックでマイクに届いた声の大きさを 10 段で見せる
+platform: web
+implementation: LevelMeter（apps/admin-web/src/components/ui/LevelMeter.tsx）
+css: |-
+  .c-admin_level_meter{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);max-width:512px;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_level_meter__label{margin:0;font-size:var(--typography-scale-small-size)}
+  .c-admin_level_meter__segments{display:flex;align-items:center;gap:var(--spacing-scale_px-xs);height:24px}
+  .c-admin_level_meter__seg{flex:1;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-surface)}
+previews:
+- state: 無効（マイクを切った）
+  html: <div class="c-admin_level_meter"><p class="c-admin_level_meter__label" role="status">マイクを切っています</p><div
+    class="c-admin_level_meter__segments" aria-hidden="true"><i class="c-admin_level_meter__seg"></i><i
+    class="c-admin_level_meter__seg"></i><i class="c-admin_level_meter__seg"></i><i class="c-admin_level_meter__seg"></i><i
+    class="c-admin_level_meter__seg"></i><i class="c-admin_level_meter__seg"></i><i class="c-admin_level_meter__seg"></i><i
+    class="c-admin_level_meter__seg"></i><i class="c-admin_level_meter__seg"></i><i class="c-admin_level_meter__seg"></i></div></div>

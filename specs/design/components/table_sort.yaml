@@ -1,0 +1,19 @@
+id: table_sort
+name: 表の並べ替え
+use: admin-web の data_table で見出しを押して並べ方を変える。API の並べ方の引数で読み直し、表の上に今の並びを字で出す
+platform: web
+implementation: DataTable の並べ替えの見出し（apps/admin-web/src/components/ui/DataTable.tsx）
+css: |-
+  .c-table_sort{font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-table_sort__order{margin:0 0 var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-table_sort__table{border-collapse:collapse;font-size:var(--typography-scale-small-size)}
+  .c-table_sort__th{padding:0 var(--spacing-scale_px-sm);min-height:48px;height:48px;text-align:left;font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted);border-bottom:2px solid var(--color-roles-primary)}
+  .c-table_sort__th--current{color:var(--color-roles-text)}
+  .c-table_sort__td{height:48px;padding:var(--spacing-scale_px-sm);border-top:1px solid var(--color-roles-border)}
+previews:
+- state: 通常（新しい順）
+  html: <div class="c-table_sort"><p class="c-table_sort__order">12 件・開始の新しい順</p><table class="c-table_sort__table"
+    aria-label="予約"><thead><tr><th class="c-table_sort__th c-table_sort__th--current" scope="col" aria-sort="descending">開始
+    ↓</th><th class="c-table_sort__th" scope="col">予約された枠 ↕</th></tr></thead><tbody><tr><td class="c-table_sort__td">10/28（水）12:00</td><td
+    class="c-table_sort__td">9 件</td></tr><tr><td class="c-table_sort__td">10/28（水）9:00</td><td class="c-table_sort__td">4
+    件</td></tr></tbody></table></div>

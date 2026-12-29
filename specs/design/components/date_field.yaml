@@ -1,0 +1,20 @@
+id: date_field
+name: 日付の欄
+use: admin-web の一覧の絞り込みで日付か期間を選ぶ。期間の誤りは直す欄だけに印を付ける
+platform: web
+implementation: DateField（apps/admin-web/src/components/ui/DateField.tsx）と dateRange.ts
+css: |-
+  .c-date_field{border:0;margin:0;padding:0;min-width:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-date_field__legend{padding:0;margin-bottom:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-date_field__row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--spacing-scale_px-sm)}
+  .c-date_field__col{flex:1;min-width:10em;display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-date_field__input{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-regular);font-variant-numeric:tabular-nums}
+  .c-date_field__input--error{border:2px solid var(--color-status-danger-fg)}
+  .c-date_field__sep{display:flex;align-items:center;min-height:48px;color:var(--color-roles-text_muted)}
+  .c-date_field__error{margin-top:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+previews:
+- state: 誤り（終わりが始まりより前）
+  html: <fieldset class="c-date_field"><legend class="c-date_field__legend">期間</legend><div class="c-date_field__row"><label
+    class="c-date_field__col">開始日<span class="c-date_field__input">2026/11/03</span></label><span class="c-date_field__sep">〜</span><label
+    class="c-date_field__col">終了日<span class="c-date_field__input c-date_field__input--error" aria-invalid="true">2026/10/28</span></label></div><div
+    class="c-date_field__error" role="alert">終了日が開始日より前です。終了日は開始日と同じか、それより後の日付にしてください。</div></fieldset>

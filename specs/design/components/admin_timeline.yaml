@@ -1,0 +1,19 @@
+id: admin_timeline
+name: 経緯の並び（admin-web）
+use: admin-web で 1 件の状態が変わった記録を古い順に点と線でつなぐ。11 件以上は data_table
+platform: web
+implementation: Timeline（apps/admin-web/src/components/ui/Timeline.tsx）
+css: |-
+  .c-admin_timeline{list-style:none;margin:0;padding:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_timeline__event{display:flex;gap:var(--spacing-scale_px-sm);padding:0 0 var(--spacing-scale_px-md) var(--spacing-scale_px-sm);margin-left:3px;border-left:2px solid var(--color-roles-border)}
+  .c-admin_timeline__event:last-child{border-left-color:transparent}
+  .c-admin_timeline__dot{flex:none;width:8px;height:8px;margin:var(--spacing-scale_px-sm) 0 0 -13px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+  .c-admin_timeline__dot--success{background:var(--color-status-success-fg)}
+  .c-admin_timeline__time{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-admin_timeline__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+previews:
+- state: 通常
+  html: '<ol class="c-admin_timeline" aria-label="状態が変わった記録"><li class="c-admin_timeline__event"><i class="c-admin_timeline__dot
+    c-admin_timeline__dot--success"></i><div><p class="c-admin_timeline__time">10/21（水）8:30</p><span class="c-admin_timeline__label">確定済み</span></div></li><li
+    class="c-admin_timeline__event"><i class="c-admin_timeline__dot"></i><div><p class="c-admin_timeline__time">10/27（火）18:04</p><span
+    class="c-admin_timeline__label">キャンセル済み</span><p class="c-admin_timeline__time">理由: コーチのお休み・本部: 鈴木</p></div></li></ol>'

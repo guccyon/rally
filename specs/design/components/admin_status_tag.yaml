@@ -1,0 +1,21 @@
+id: admin_status_tag
+name: 状態のタグ（admin-web）
+use: admin-web で予約・スロット・通話品質の状態を点と字で出す。urgent は表の急ぎの行だけ
+platform: web
+implementation: StatusTag（apps/admin-web/src/components/ui/StatusTag.tsx）と status.ts
+css: |-
+  .c-admin_status_tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text);white-space:nowrap}
+  .c-admin_status_tag--neutral{color:var(--color-roles-text_muted)}
+  .c-admin_status_tag--urgent{color:var(--color-status-danger-fg)}
+  .c-admin_status_tag__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+  .c-admin_status_tag__dot--warning{background:var(--color-status-warning-fg)}
+  .c-admin_status_tag__dot--danger{background:var(--color-status-danger-fg)}
+  .c-admin_status_tag__dot--info{background:var(--color-status-info-fg)}
+previews:
+- state: 通話品質（call_quality_state）・urgent・スロット
+  html: <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="c-admin_status_tag"><i class="c-admin_status_tag__dot
+    c-admin_status_tag__dot--danger"></i>低品質</span><span class="c-admin_status_tag"><i class="c-admin_status_tag__dot
+    c-admin_status_tag__dot--warning"></i>やや低い</span><span class="c-admin_status_tag c-admin_status_tag--neutral"><i
+    class="c-admin_status_tag__dot"></i>問題なし</span><span class="c-admin_status_tag c-admin_status_tag--urgent"><i
+    class="c-admin_status_tag__dot c-admin_status_tag__dot--danger"></i>開始まで 24 時間以内</span><span class="c-admin_status_tag"><i
+    class="c-admin_status_tag__dot c-admin_status_tag__dot--info"></i>公開中</span></div>

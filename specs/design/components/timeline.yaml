@@ -1,0 +1,20 @@
+id: timeline
+name: 経緯の並び
+use: 1 件に起きた出来事を古い順に点と線でつなぐ（予約の状態が変わった記録）
+platform: flutter
+implementation: Timeline（apps/student-app/lib/ui/components/timeline.dart）
+css: |-
+  .c-timeline{list-style:none;margin:0;padding:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-timeline__event{display:flex;gap:var(--spacing-scale_px-sm);padding-bottom:var(--spacing-scale_px-md);border-left:2px solid var(--color-roles-border);margin-left:3px;padding-left:var(--spacing-scale_px-sm)}
+  .c-timeline__event:last-child{border-left-color:transparent}
+  .c-timeline__dot{flex:none;width:8px;height:8px;margin:var(--spacing-scale_px-sm) 0 0 -13px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+  .c-timeline__dot--warning{background:var(--color-status-warning-fg)}
+  .c-timeline__dot--success{background:var(--color-status-success-fg)}
+  .c-timeline__time{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-timeline__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+previews:
+- state: 通常（予約の状態が変わった記録）
+  html: <ol class="c-timeline" aria-label="状態が変わった記録"><li class="c-timeline__event"><i class="c-timeline__dot
+    c-timeline__dot--warning"></i><div><p class="c-timeline__time">10/20（火）9:12</p><span class="c-timeline__label">確定待ち</span></div></li><li
+    class="c-timeline__event"><i class="c-timeline__dot c-timeline__dot--success"></i><div><p class="c-timeline__time">10/21（水）8:30</p><span
+    class="c-timeline__label">確定済み</span></div></li></ol>

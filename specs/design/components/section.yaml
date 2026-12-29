@@ -1,0 +1,13 @@
+id: section
+name: 欄
+use: admin-web の画面の中のまとまり。面で囲わず title の見出しの下に中身を置き、欄と欄は xl 40px あける
+platform: web
+implementation: Section（apps/admin-web/src/components/ui/Section.tsx）。components.yaml には無い admin-web の共通部品
+css: |-
+  .c-section{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-section__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-section__lead{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+previews:
+- state: 通常
+  html: <section class="c-section"><h2 class="c-section__title">確定待ちの予約</h2><p class="c-section__lead">3
+    件・開始の近い順</p></section>

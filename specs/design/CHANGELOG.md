@@ -99,3 +99,10 @@
 - 理由: #1465 の画面の設計で部品が足りなかった（プロダクトデザイナー役、ADR 0025。#1527）。row_highlight を低品質に広げると急ぎの予約の印が薄まる（one-hot-spot）。低品質は時間で急がないので、並び順（API）・品質の列・status_tag の danger の点で示す。デザイナー役の正本は 0.9.0 として書かれていたが、0.9.0〜0.11.0 は kpi_figure（#1462）・app_bar と chip（#1404）・table_sort と value_note（#1466）で、0.12.0 は navigation_bar（#1541）で使っていたので、status_tag と data_table の書き足しだけを今の正本に足して 0.13.0 にした（正本の他の部品の見本の絞り込みは、今の正本と食い違うので写していない）。トークンと既存の名前・値は変えていない。must の追加はない
 - 効く画面: 正本の上では #1465 の本部の通話品質の画面（id は #1465 で足す）と、status_tag と data_table のある admin-web の画面と `design-catalog`。この版で画面が変わるのは admin-web の `design-catalog` だけ。student-app は変わらない（data_table は `not_for` に student-app、通話品質は本部だけが見る）
 - 承認: 工場（対応・部品の状態・should・lint の追加。must はない）
+
+## 未公開（2026-12-29）
+
+- 変えたもの: 独自の形の `tokens.yaml` を `tokens.source.yaml` に改名した（中身は同じ）。開発部の共通の形の `README.md`・`tokens.yaml`・`system.yaml`・`components/<部品の id>.yaml`（44 個）を追加した。アプリの試験・`tools/design-catalog`・文書とコメントの参照は `tokens.source.yaml` を指す
+- 理由: 共通の形のトークンと名前がぶつかるため（#1864）。値・部品・画面は変えていない
+- 効く画面: なし（コメントと試験の読み先だけ）
+- 承認: 工場（名前の変更と追加。値の変更はない）

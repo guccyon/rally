@@ -9,7 +9,7 @@ common_layout:
     欄は面で囲まず background のまま、中のカードだけを border の 1px で囲う（0.5.0）。下のタブを出す画面は下に navigation_bar
   admin_web: >-
     見出し（headline 28px）→ Section（background のまま面で囲わない。title の見出しの下に中身。0.5.0 で surface の面・md の角丸・padding 16px をやめた）を xl 40px あけて 1 段で並べる。score_panel は使わない。
-    1 段の幅は tokens.yaml の content_width_px で、本部の一覧の画面（data_table が主役）は wide 1280px、そのほかは reading 768px（0.3.0）
+    1 段の幅は tokens.source.yaml の content_width_px で、本部の一覧の画面（data_table が主役）は wide 1280px、そのほかは reading 768px（0.3.0）
 
 patterns:
   - id: list

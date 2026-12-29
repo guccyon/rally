@@ -1,0 +1,20 @@
+id: admin_confirm_dialog
+name: 確認のダイアログ（admin-web）
+use: admin-web の取り消せない操作（受付の停止・メニューの非公開）の前の確認。後ろに scrim
+platform: web
+implementation: ConfirmDialog（apps/admin-web/src/components/ui/ConfirmDialog.tsx）。後ろは bg-scrim（globals.css
+  の --color-scrim）
+css: |-
+  .c-admin_confirm_dialog{box-sizing:border-box;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-scrim);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_confirm_dialog__box{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);max-width:400px;margin:0 auto;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background)}
+  .c-admin_confirm_dialog__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+  .c-admin_confirm_dialog__body{margin:0;font-size:var(--typography-scale-body-size)}
+  .c-admin_confirm_dialog__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+  .c-admin_confirm_dialog__btn{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-bold)}
+  .c-admin_confirm_dialog__btn--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+previews:
+- state: 取り消せない操作（danger）
+  html: <div class="c-admin_confirm_dialog"><div class="c-admin_confirm_dialog__box" role="dialog" aria-modal="true"><h4
+    class="c-admin_confirm_dialog__title">山田 花子さんの受付を停止しますか？</h4><p class="c-admin_confirm_dialog__body">停止すると、公開中のスロットに新しい予約が入らなくなります。確定済みの予約はそのまま残ります。</p><div
+    class="c-admin_confirm_dialog__actions"><span class="c-admin_confirm_dialog__btn" role="button">やめる</span><span
+    class="c-admin_confirm_dialog__btn c-admin_confirm_dialog__btn--danger" role="button">受付を停止する</span></div></div></div>

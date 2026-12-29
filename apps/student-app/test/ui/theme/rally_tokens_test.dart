@@ -6,10 +6,10 @@ import 'package:rally_student_app/ui/theme/rally_theme.dart';
 import 'package:rally_student_app/ui/theme/rally_tokens.dart';
 import 'package:yaml/yaml.dart';
 
-/// lib/ui/theme のトークンが正本（specs/design/tokens.yaml）と同じ値を持ち、テーマがそれを使うことを確かめる。
+/// lib/ui/theme のトークンが正本（specs/design/tokens.source.yaml）と同じ値を持ち、テーマがそれを使うことを確かめる。
 void main() {
   final tokens = loadYaml(
-    File('../../specs/design/tokens.yaml').readAsStringSync(),
+    File('../../specs/design/tokens.source.yaml').readAsStringSync(),
   ) as YamlMap;
   final color = tokens['color'] as YamlMap;
   final roles = color['roles'] as YamlMap;
@@ -18,7 +18,7 @@ void main() {
   Color hex(Object? value) =>
       Color(int.parse('FF${(value as String).substring(1)}', radix: 16));
 
-  test('色の役割は tokens.yaml の color.roles と同じ', () {
+  test('色の役割は tokens.source.yaml の color.roles と同じ', () {
     final dart = <String, Color>{
       'primary': RallyColors.primary,
       'on_primary': RallyColors.onPrimary,
@@ -49,7 +49,7 @@ void main() {
     expect(RallyColors.scrim.toARGB32(), 0x8F0E1013);
   });
 
-  test('状態の色は tokens.yaml の color.status と同じ', () {
+  test('状態の色は tokens.source.yaml の color.status と同じ', () {
     final dart = {
       'info': RallyColors.info,
       'success': RallyColors.success,
@@ -65,7 +65,7 @@ void main() {
     }
   });
 
-  test('予約の状態の色は tokens.yaml の color.booking_state と同じ', () {
+  test('予約の状態の色は tokens.source.yaml の color.booking_state と同じ', () {
     final bookingState = color['booking_state'] as YamlMap;
     final dart = {
       for (final state in RallyBookingState.values)
@@ -76,7 +76,7 @@ void main() {
     });
   });
 
-  test('スロットの状態の色は tokens.yaml の color.slot_state と同じ', () {
+  test('スロットの状態の色は tokens.source.yaml の color.slot_state と同じ', () {
     final slotState = color['slot_state'] as YamlMap;
     final dart = {
       for (final state in RallySlotState.values) state.name: state.status.name,
@@ -86,7 +86,7 @@ void main() {
     });
   });
 
-  test('余白・角丸・動きの段は tokens.yaml と同じ', () {
+  test('余白・角丸・動きの段は tokens.source.yaml と同じ', () {
     final spacing = (tokens['spacing'] as YamlMap)['scale_px'] as YamlMap;
     expect(
       [
@@ -120,7 +120,7 @@ void main() {
     );
   });
 
-  test('書体の段は tokens.yaml の typography.scale と同じ大きさ・太さ・行間・書体', () {
+  test('書体の段は tokens.source.yaml の typography.scale と同じ大きさ・太さ・行間・書体', () {
     final typography = tokens['typography'] as YamlMap;
     final scale = typography['scale'] as YamlMap;
     final dart = {

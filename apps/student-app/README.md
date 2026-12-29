@@ -51,7 +51,7 @@ flutter run --dart-define=RALLY_API_URL=http://127.0.0.1:8080   # 接続先（�
 
 ## テーマと部品
 
-- テーマは `lib/ui/theme/rally_theme.dart` の `buildRallyTheme()`。色・書体・余白・角丸は `lib/ui/theme/rally_tokens.dart`（`RallyColors` など）で、正本は `specs/design/tokens.yaml`。値が正本と同じことを `test/ui/theme/rally_tokens_test.dart` が確かめる
+- テーマは `lib/ui/theme/rally_theme.dart` の `buildRallyTheme()`。色・書体・余白・角丸は `lib/ui/theme/rally_tokens.dart`（`RallyColors` など）で、正本は `specs/design/tokens.source.yaml`。値が正本と同じことを `test/ui/theme/rally_tokens_test.dart` が確かめる
 - 日時と回数の大きな数字の書体 Barlow Condensed（700・800）は `assets/fonts/` に同梱し、pubspec の `fonts` で読む（`RallyTypography.numericFamily`）。SIL OFL 1.1 で、`assets/fonts/OFL.txt` を `main.dart` で `LicenseRegistry` に載せる
 - 基本の部品（`specs/design/components.yaml`）は `lib/ui/components/`（`RallyButton`・`StatusTag`・`ScorePanel`・`Notice`・`EmptyState`・`SectionLoading`・`RallyCard`・`ListRow`・`showConfirmDialog`）。入力欄・しるし・読み込み中の bar はテーマ（`InputDecorationTheme` など）で合わせる
 - 部品の種類と状態の見本を `lib/ui/design_catalog.dart` に並べ、`lib/screens/design_catalog_screen.dart` で見る（アプリの流れからは開けない）。画面のキャプチャの `design-catalog`（縦に伸ばして下まで 1 枚）なので、部品を変えると PR のキャプチャに出る

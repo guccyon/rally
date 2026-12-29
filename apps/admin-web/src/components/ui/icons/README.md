@@ -1,6 +1,6 @@
 # 同梱のアイコン
 
-`specs/design/tokens.yaml` の `iconography.set` に従い、admin-web は Material Symbols Rounded の SVG を同梱する（外から読み込まない）。使う分だけを置く。
+`specs/design/tokens.source.yaml` の `iconography.set` に従い、admin-web は Material Symbols Rounded の SVG を同梱する（外から読み込まない）。使う分だけを置く。
 
 - 出どころ: [google/material-design-icons](https://github.com/google/material-design-icons) の `symbols/web/<名前>/materialsymbolsrounded/<名前>_24px.svg`（取得 2026-11-01）。中身は変えていない
 - ライセンス: Apache License 2.0（同じフォルダの `LICENSE`）

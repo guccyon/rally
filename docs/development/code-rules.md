@@ -94,7 +94,7 @@
   - CHANGED_RATIO: 0.0005
   - COLOR_THRESHOLD: 0.1
   - 出どころ: guccyon/rally@e989ed1:tools/screenshots/compare.mjs#L21-L24, guccyon/rally@e989ed1:tools/screenshots/compare.mjs#L86-L90
-- design-catalog の出力は Web フォントも外の URL も読まない。書体は tokens.yaml の sans と numeric の名前で指定するだけなので、catalog.png は撮った端末に Noto Sans CJK JP と Barlow Condensed が無いと別の書体で出る
+- design-catalog の出力は Web フォントも外の URL も読まない。書体は tokens.source.yaml の sans と numeric の名前で指定するだけなので、catalog.png は撮った端末に Noto Sans CJK JP と Barlow Condensed が無いと別の書体で出る
   - rule: @import・@font-face・http(s):// を出力に入れない
   - checked_by: build.test.mjs
   - 出どころ: guccyon/rally@e989ed1:tools/design-catalog/build.test.mjs#L33-L44, guccyon/rally@e989ed1:tools/design-catalog/README.md#L18-L20
@@ -231,7 +231,7 @@
   - env: SCREENSHOT_PORT（既定 3100）, SCREENSHOT_BASE_URL, SCREENSHOT_DIR（既定 screenshots/out）, PLAYWRIGHT_CHROMIUM_PATH
   - retries: 1
   - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/playwright.config.ts#L3-L36
-- 数字の書体 Barlow Condensed（SIL OFL 1.1）は assets/fonts に同梱し、OFL.txt を assets に載せて LicenseRegistry に登録する。正本は specs/design/tokens.yaml の typography.families.numeric
+- 数字の書体 Barlow Condensed（SIL OFL 1.1）は assets/fonts に同梱し、OFL.txt を assets に載せて LicenseRegistry に登録する。正本は specs/design/tokens.source.yaml の typography.families.numeric
   - file: apps/student-app/pubspec.yaml
   - font: Barlow Condensed 700/800
   - 出どころ: guccyon/rally@6c72ea5:apps/student-app/pubspec.yaml#L37-L50
@@ -296,7 +296,7 @@
 - Postgres を使う server の結合テストは既定では走らない（#[ignore]）。DATABASE_URL を設定して cargo test -p server --test it <mod>:: -- --include-ignored で走らせ、テストごとに #[sqlx::test] が作る DB に向ける
   - command: cargo test -p server --test it startup:: -- --include-ignored
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/tests/it/startup.rs#L6-L8
-- RoleGate の width は読む画面が reading（最大 768px）、本部の一覧（data_table が主役）が wide（最大 1280px、表の外の文は 40em まで）で、specs/design/tokens.yaml の spacing.content_width_px に合わせる
+- RoleGate の width は読む画面が reading（最大 768px）、本部の一覧（data_table が主役）が wide（最大 1280px、表の外の文は 40em まで）で、specs/design/tokens.source.yaml の spacing.content_width_px に合わせる
   - wide: max-w-[1280px]
   - reading: max-w-[768px]
   - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/RoleGate.tsx#L12-L21
@@ -323,7 +323,7 @@
   - file: specs/change-scenarios.yaml
   - fields: id, title, description, expected_contexts, rationale, status, decision
   - 出どころ: guccyon/rally@e989ed1:specs/change-scenarios.yaml#L1-L19, guccyon/rally@e989ed1:specs/product-context.md#L8-L8, guccyon/rally@e989ed1:apps/backend/crates/infra/migrations/20261028000003_expand_swimming.sql#L1-L1
-- components.yaml の部品は id・ja・lifecycle・use・not_for・parts・variants・style・states・behavior・a11y・rules（level・statement・why・check）・examples・preview の形で書き、値は tokens.yaml の名前で書く。新しい部品は lifecycle trial から
+- components.yaml の部品は id・ja・lifecycle・use・not_for・parts・variants・style・states・behavior・a11y・rules（level・statement・why・check）・examples・preview の形で書き、値は tokens.source.yaml の名前で書く。新しい部品は lifecycle trial から
   - file: specs/design/components.yaml
   - 出どころ: guccyon/rally@154445e:specs/design/components.yaml#L1-L48
 - compose で必須のイメージ指定は `${VAR:?理由}`、任意の設定は `${VAR:-既定}` で書き、値（秘密を含む）はファイルに置かず shipper の環境変数で受ける

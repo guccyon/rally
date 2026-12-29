@@ -1,0 +1,17 @@
+id: join_bar
+name: 入室の帯
+use: 入室前チェックで開始時刻・残り時間・入室の条件と「入室する」を画面の下に置く。開始前は無効にして理由を書く
+platform: flutter
+implementation: JoinBar（apps/student-app/lib/ui/components/join_bar.dart）。ボタンは幅いっぱい
+css: |-
+  .c-join_bar{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-join_bar__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+  .c-join_bar__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size)}
+  .c-join_bar__count{margin-left:auto}
+  .c-join_bar__reason{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  .c-join_bar__btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);color:var(--color-roles-text_muted);font-size:16px;font-weight:var(--typography-weights-black)}
+previews:
+- state: 無効（開始時刻の前）
+  html: <div class="c-join_bar" role="region" aria-label="入室"><div class="c-join_bar__row"><span>開始</span><span
+    class="c-join_bar__time">12:00</span><span class="c-join_bar__count">あと <span class="c-join_bar__time">2:48</span></span></div><p
+    class="c-join_bar__reason">開始時刻になると入室できます</p><span class="c-join_bar__btn" role="button" aria-disabled="true">入室する</span></div>
