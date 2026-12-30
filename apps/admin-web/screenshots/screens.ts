@@ -260,6 +260,16 @@ export const SCREENS: Screen[] = [
     },
   },
   { id: "coach-reviews", title: "コーチ: 自分の評価", role: "coach", path: "/coach", open: coachTab("自分の評価") },
+  {
+    id: "coach-reviews-unreplied",
+    title: "コーチ: 自分の評価（返信していない評価に絞る）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("自分の評価")(page);
+      await page.getByRole("combobox", { name: "表示する評価" }).selectOption({ label: "返信していない評価" });
+    },
+  },
   { id: "coach-profile", title: "コーチ: 自己紹介", role: "coach", path: "/coach", open: coachTab("自己紹介") },
   {
     id: "coach-notifications",

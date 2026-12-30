@@ -4,6 +4,7 @@ import type { Result } from "@/api/call";
 import type { Schemas } from "@/api/client";
 import { CoachReviewList } from "@/components/CoachReviewList";
 import { formatDay } from "@/components/labels";
+import { ValueNote } from "@/components/ui/ValueNote";
 
 export type CoachReviewsApi = {
   getCoachReviewSummary: (coachId: string) => Promise<Result<Schemas["CoachReviewSummary"]>>;
@@ -52,6 +53,9 @@ export async function loadCoachReviews(
  * `maxRating`・`period` は一覧をその点以下・その期間（評価の付いた日付）に絞って読んだとき（本部の画面だけ）。
  * `coachName` を渡すと件数と平均の上に「コーチ」としてその表示名を出す（コーチの「自分の評価」。内部のコーチ ID は出さない #1446）。
  * 空なら「表示名未設定」と出す。本部の画面はコーチを表示名で選ぶので渡さない（#897）。
+ * `filterControl` は件数と平均の下・一覧の見出しの上に置く絞り込みの欄（コーチの「自分の評価」の「表示する評価」）。
+ * `condition` は手元で絞っているときの条件（見出しに添える）、`countNote` はそのとき件数の値に添える注記（件数は絞らないため）、
+ * `emptyMessage` は絞って 0 件のときの文言（渡せば点・期間の文言より優先）。
  * 一覧の見出しと 0 件の文言に条件を添える（件数と平均は絞らないので、その見出しは変えない）。
  */
 export function CoachReviewSummaryView({
@@ -62,14 +66,23 @@ export function CoachReviewSummaryView({
   maxRating = null,
   period = null,
   coachName,
+  filterControl,
+  condition,
+  countNote,
+  emptyMessage,
 }: CoachReviews & {
   showLessonMenu?: boolean;
   renderReply?: (review: Schemas["CoachReview"]) => ReactNode;
   maxRating?: number | null;
   period?: { from: string; to: string } | null;
   coachName?: string;
+  filterControl?: ReactNode;
+  condition?: string;
+  countNote?: string;
+  emptyMessage?: string;
 }) {
   const conditions = [
+    ...(condition === undefined ? [] : [condition]),
     ...(period === null ? [] : [`${formatDay(period.from)} 〜 ${formatDay(period.to)}`]),
     ...(maxRating === null ? [] : [`${maxRating} 点以下`]),
   ];
@@ -83,10 +96,17 @@ export function CoachReviewSummaryView({
           </>
         )}
         <dt>評価の件数</dt>
-        <dd>{summary.review_count} 件</dd>
+        <dd>
+          {countNote === undefined ? (
+            `${summary.review_count} 件`
+          ) : (
+            <ValueNote note={countNote}>{summary.review_count} 件</ValueNote>
+          )}
+        </dd>
         <dt>点の平均（1〜5）</dt>
         <dd>{formatAverageRating(summary.average_rating)}</dd>
       </dl>
+      {filterControl}
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">
           {`受けた評価（${[...conditions, "新しい順"].join("・")}）`}
@@ -95,7 +115,7 @@ export function CoachReviewSummaryView({
           reviews={reviews}
           showLessonMenu={showLessonMenu}
           renderReply={renderReply}
-          emptyMessage={emptyMessageOf(maxRating, period)}
+          emptyMessage={emptyMessage ?? emptyMessageOf(maxRating, period)}
         />
       </div>
     </>

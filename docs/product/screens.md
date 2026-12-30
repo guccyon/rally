@@ -12,6 +12,7 @@
   - name: コーチの画面
   - path: /coach?tab=
   - role: コーチの日々の作業。対応待ちは未対応件数、お知らせは未読数をバッジ表示
+  - note: 「自分の評価」は「表示する評価」で「返信していない評価」だけに手元で絞れる（既定は「すべて」。API は呼び直さず、件数と平均は絞らない）
   - main_actions: 枠の公開, メニュー編集, 添削の返却, チャット, 通話参加, 自己紹介の編集
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/coach/CoachHome.tsx#L22-L216
 - デザインカタログ（/design）: specs/design/components.yaml の部品を種類・状態ごとに並べる。本番メニューには出さない
