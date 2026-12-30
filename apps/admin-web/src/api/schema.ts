@@ -37,6 +37,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/slots/weekly-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 毎週のスロットの公開の確かめ（コーチ）
+         * @description 認証したコーチが、同じ曜日・時刻のスロットを何週か先までまとめて公開する前に、どの回がどうなるかを回ごとに確かめる
+         *     （`publishWeeklySlots` の前に使う）。コーチの役割のトークンだけが呼べる（本部・生徒は 403）。
+         *     照会だけで、何も保存しない。行動イベント・境界間イベントは発火しない。
+         *
+         *     - 常に全部の回（`weeks` 件）を第 1 回から開始の早い順に判定して返す。公開しない週を外すのは画面の中で行う
+         *     - 回ごとの `outcome` は `publishable`（公開できる）・`starts_in_the_past`（開始が過去）・`starts_too_far_ahead`
+         *       （開始が 366 日より先）・`overlaps`（同じコーチの時間を占める枠と重なる。重なった枠は `overlapping_slot_id`）。
+         *       判定の順は 過去 → 遠すぎ → 重なり で、1 回に理由は 1 つ。判定は `publishWeeklySlots` と同じ規則（backend の 1 か所）
+         *     - 判定の結果で公開できる回が 0 件でも 200（`publishable_count` が 0）で、回ごとの結果を返す
+         *     - 422 `validation_failed`（`message` に理由）にするのは依頼の全体の誤りだけ: `weeks` が 2〜12 の外、
+         *       `first_starts_at` が `first_ends_at` 以上、長さが 7 日以上、`capacity` が 1〜6 の外、
+         *       `lesson_menu_id` のメニューがない・条件に合わない（`publishSlot` と同じ）。回ごとの理由は 422 にせず `outcome` で返す
+         *     - 本文に `excluded_starts_at`（公開しない週。`publishWeeklySlots` の項目）が来ても、契約に無い項目として読み捨てて
+         *       結果に影響させない（422 にしない・`excluded` の行も出さない）
+         */
+        post: operations["previewWeeklySlots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/slots/weekly": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 毎週のスロットのまとめ公開（コーチ）
+         * @description 認証したコーチが、同じ曜日・時刻のスロットを `weeks` 週分まとめて公開する。コーチの役割のトークンだけが呼べる
+         *     （本部・生徒は 403）。公開できない回（過去・366 日より先・重なり）と、`excluded_starts_at` で外した回を除き、
+         *     残りの回を 1 つのまとまりとして保存する（部分成功）。作られるのは `publishSlot` と同じふつうのスロットで、
+         *     毎週の規則は保存しない。判定の規則は `previewWeeklySlots` と同じ（backend の 1 か所）。
+         *
+         *     - 200 `WeeklySlotPublicationResult`: 依頼の全体の誤り（下）を通れば、判定の結果（重なり・過去・遠すぎ）で 1 件も
+         *       公開されなかったときも 200 で、`published_count` が 0 になる。何かを作ったかは `published_count` で見る。
+         *       回ごとの結果は `occurrences`（第 1 回から開始の早い順に `weeks` 件。外した回は `excluded` で載る）。
+         *       判定の順は 外した → 過去 → 遠すぎ → 重なり で、1 回に理由は 1 つ。確かめた後に別の枠が入った回は `overlaps` になる
+         *     - 422 `validation_failed`（`message` に理由。何も公開しない）にするのは依頼の全体の誤りだけ: `weeks` が 2〜12 の外、
+         *       `first_starts_at` が `first_ends_at` 以上、長さが 7 日以上、`capacity` が 1〜6 の外、メニューがない・条件に合わない
+         *       （`publishSlot` と同じ）、`excluded_starts_at` に並びにない時刻がある、外した残りが 0 件（同じ時刻の重複を 1 つに
+         *       まとめた後の外した週の数が `weeks` と同じ）。「公開する回が 0 件」を 422 にするのはこの最後の 1 つだけで、
+         *       判定の結果で 0 件になったときは 422 にしない
+         *     - 回ごとの理由（過去・遠すぎ・重なり）は 422 にせず `outcome` で返す。新しい `ErrorCode` は足さない
+         *     - 保存先の障害は 5xx で、1 件も保存しない
+         *     - 公開した回（`published`）ごとに行動イベント `slot.published` を、保存した後に 1 回ずつ発火する。外した回・公開できなかった回では発火しない
+         */
+        post: operations["publishWeeklySlots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/slot-supply": {
         parameters: {
             query?: never;
@@ -2684,6 +2753,79 @@ export interface components {
             lesson_menu_id?: string;
         };
         /**
+         * @description 毎週のスロットの並びの条件（`previewWeeklySlots` の本文）。公開しない週（`excluded_starts_at`）は持たない
+         *     （`WeeklySlotPublicationRequest` にだけある）。glossary の weekly_slot_publication
+         */
+        WeeklySlotSeriesConditions: {
+            sport: components["schemas"]["Sport"];
+            /**
+             * Format: date-time
+             * @description 第 1 回の開始。第 k 回はこの k×7×24 時間後
+             */
+            first_starts_at: string;
+            /**
+             * Format: date-time
+             * @description 第 1 回の終了（開始より後・開始から 7 日未満）
+             */
+            first_ends_at: string;
+            /** @description 回の数（2〜12） */
+            weeks: number;
+            /** @description 定員（1〜6）。省いたら 1（マンツーマン）。`publishSlot` と同じ */
+            capacity?: number;
+            /**
+             * Format: uuid
+             * @description 各回に結びつける自分のレッスンメニュー（任意）。条件は `publishSlot` の説明と同じ
+             */
+            lesson_menu_id?: string;
+        };
+        /**
+         * @description 毎週のスロットのまとめ公開（`publishWeeklySlots`）の本文。`WeeklySlotSeriesConditions` に、公開しない週
+         *     `excluded_starts_at` を足したもの
+         */
+        WeeklySlotPublicationRequest: components["schemas"]["WeeklySlotSeriesConditions"] & {
+            /** @description 公開しない週。回の開始時刻で指す（何回目かの番号では指さない）。省けば空（全部の回を公開の対象にする）。同じ時刻が 2 度あれば 1 つとして扱う */
+            excluded_starts_at?: string[];
+        };
+        /**
+         * @description 回ごとの結果。`publishable` は `previewWeeklySlots` だけ、`published` と `excluded` は `publishWeeklySlots` の結果だけに出る。
+         *     publishable: 公開できる / published: 公開した / excluded: 公開しない週として外した /
+         *     starts_in_the_past: 開始が過去 / starts_too_far_ahead: 開始が 366 日より先 / overlaps: 同じコーチの枠と重なる
+         * @enum {string}
+         */
+        WeeklySlotOutcome: "publishable" | "published" | "excluded" | "starts_in_the_past" | "starts_too_far_ahead" | "overlaps";
+        /** @description 並びの 1 回（1 週）の結果 */
+        WeeklySlotOccurrence: {
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at: string;
+            outcome: components["schemas"]["WeeklySlotOutcome"];
+            /**
+             * Format: uuid
+             * @description 作ったスロットの ID。`outcome` が `published` のときだけ
+             */
+            slot_id?: string;
+            /**
+             * Format: uuid
+             * @description 重なった既存のスロットの ID。`outcome` が `overlaps` のときだけ
+             */
+            overlapping_slot_id?: string;
+        };
+        /** @description 確かめた結果（`previewWeeklySlots`） */
+        WeeklySlotPreview: {
+            /** @description 第 1 回から開始の早い順に `weeks` 件 */
+            occurrences: components["schemas"]["WeeklySlotOccurrence"][];
+            /** @description `outcome` が `publishable` の回の数 */
+            publishable_count: number;
+        };
+        /** @description まとめ公開の結果（`publishWeeklySlots`） */
+        WeeklySlotPublicationResult: {
+            /** @description 第 1 回から開始の早い順に `weeks` 件（外した回も `excluded` で載る） */
+            occurrences: components["schemas"]["WeeklySlotOccurrence"][];
+            /** @description 公開した回の数。判定の結果で 1 件も公開されなかったときは 0 */
+            published_count: number;
+        };
+        /**
          * @description student-app の BookingStatus と同じ値。pending: 未確定 / confirmed: 確定 / cancelled: キャンセル済み
          * @enum {string}
          */
@@ -4695,6 +4837,60 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    previewWeeklySlots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklySlotSeriesConditions"];
+            };
+        };
+        responses: {
+            /** @description 回ごとの判定 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklySlotPreview"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    publishWeeklySlots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeeklySlotPublicationRequest"];
+            };
+        };
+        responses: {
+            /** @description 回ごとの結果（`published_count` が 0 のこともある） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WeeklySlotPublicationResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["UnprocessableEntity"];
         };
     };
