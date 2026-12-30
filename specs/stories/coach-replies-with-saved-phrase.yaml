@@ -1,0 +1,48 @@
+type: UserStory
+id: coach-replies-with-saved-phrase
+title: "コーチが、よく使う文を定型文として残し、スマホの幅でもチャットや評価への返信の欄から呼び出して、生徒に合わせて直してから送る"
+actor: coach
+goal: "同じ文を毎回打ち直す手間を減らし、書き忘れや打ち間違いを防ぐ"
+reader: [coach]
+entry: "コーチが admin-web のコーチの画面でタブ「定型文」を開く"
+exit: "コーチが返信の欄から定型文を呼び出し、直して「送る」（評価への返信は「保存する」）で出せる"
+preconditions:
+  - "コーチのロールでログインしている"
+steps:
+  - where: "admin-web コーチのタブ「定型文」"
+    do: "「追加する」で題（例「持ち物」）と本文を書いて保存する"
+    sees: "一覧に新しい順で出る。題は 50 文字・本文は 200 文字までで、30 件に達していると追加できず理由が出る"
+  - where: "admin-web コーチのチャットの返信欄（スマホの幅 600px 未満を含む）"
+    do: "「定型文」を押し、一覧から 1 つ選ぶ"
+    sees: "本文が入力欄に入る（空なら置き換え、文があれば改行を挟んで末尾に足す）。この時点では何も送られない。直してから「送る」で送れる"
+  - where: "admin-web コーチの自分の評価への返信欄"
+    do: "「定型文」を押して 1 つ選び、直して「保存する」を押す"
+    sees: "選んだだけでは保存されず、「保存する」を押したときに保存される"
+  - where: "admin-web コーチの返信欄の定型文の一覧"
+    do: "「定型文を管理する」を押す"
+    sees: "新しいブラウザーのタブで定型文の管理が開き、元のタブの書きかけの返信はそのまま残る"
+  - where: "admin-web コーチのタブ「定型文」"
+    do: "別のタブで先に直された定型文を、古い画面のまま直す・消す"
+    sees: "上書きされず、別の画面で先に直されている知らせが出る"
+must_not:
+  - "定型文を選んだだけで、メッセージが送られる・評価への返信が保存される"
+  - "チャットで入れると 2000 文字を超えるのに、一部だけ入る（入れないか、全部入れるかのどちらか。切り捨てない）"
+  - "ほかのコーチ・本部・生徒に定型文が見える・読める・書ける（ほかのコーチの定型文は、在ることも明かさず「見つからない」）"
+  - "「定型文を管理する」を押すと、書きかけの返信が消える"
+  - "別の画面で直された定型文を、古い画面の保存が黙って上書きする"
+touches:
+  apps: [admin-web]
+  contexts: [messaging]
+  terms: [coach_reply_phrase, coach, message, lesson_review_reply]
+  operations:
+    - admin-web.listMyReplyPhrases
+    - admin-web.createMyReplyPhrase
+    - admin-web.updateMyReplyPhrase
+    - admin-web.deleteMyReplyPhrase
+origin:
+  issues: ["guccyon/rally#1909"]
+  note: "コーチが、よく使う文を残しておき、生徒への返信で呼び出せるようにする（tk-129 / t-658 の設計書 §10。契約は tk-133。決定は docs/adr/0022-coach-reply-phrase.md）"
+known_gaps:
+  - step: 1
+    note: "admin-web の画面（タブ「定型文」・返信欄の「定型文」）と backend（表・4 操作の処理）は未実装。いまは admin-web の openapi の契約と呼び出しだけがある。実装が入ったら消す"
+status: active

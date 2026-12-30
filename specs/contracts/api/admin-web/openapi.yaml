@@ -2436,6 +2436,156 @@ paths:
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
 
+  /coaches/me/reply-phrases:
+    get:
+      operationId: listMyReplyPhrases
+      summary: 自分の定型文の一覧（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+
+        - 自分の定型文を全部（最大 `max_phrases` 件）返す。本文は全文を載せる（返信の入力欄の「定型文」の選ぶ欄が、この一覧だけで入力欄に写すため。1 往復で済ませる）
+        - 並べ方: `created_at` の新しい順。同じなら `phrase_id` の順
+        - ページングはしない。0 件なら `phrases` は空の配列
+        - 照会だけで、何も保存しない
+
+        行動イベントは発火しない。
+      tags: [messaging]
+      x-context: messaging
+      x-analytics-events: []
+      responses:
+        "200":
+          description: 自分の定型文の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachReplyPhraseList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createMyReplyPhrase
+      summary: 定型文の追加（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+
+        - 題は 1〜50 文字、本文は 1〜200 文字。空・空白だけ・上限超えは 422 `validation_failed`。422 は件数より先に判定する（誤った入力は、30 件あっても 422）
+        - 1 人が持てるのは `max_phrases` 件（今は 30）まで。すでにその件数あれば 409 `reply_phrase_limit_reached`（作らない）。
+          入力の形の誤りでなく「今の持ち数」で断るので、422 でなく 409（状態の誤りと同じ扱い）。同時に 2 件作っても上限を超えない
+        - 作れたら版 1（`revision`）で 201。応答は作った `CoachReplyPhrase`
+
+        行動イベントは発火しない。
+      tags: [messaging]
+      x-context: messaging
+      x-analytics-events: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCoachReplyPhraseRequest"
+      responses:
+        "201":
+          description: 作った定型文
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachReplyPhrase"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /coaches/me/reply-phrases/{phrase_id}:
+    put:
+      operationId: updateMyReplyPhrase
+      summary: 定型文の変更（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+
+        - 題・本文の誤り（空・空白だけ・上限超え）は 422 `validation_failed`。422 は版より先に判定する
+        - `phrase_id` が無い・ほかのコーチの・UUID でないときは、どれも同じ 404 `not_found`（あることを明かさない）
+        - 画面が開いたときの版 `expected_revision` が今の版と違えば 409 `reply_phrase_revision_conflict`（変えない。ほかの画面で先に直された定型文を黙って上書きしない）
+        - 合えば版を 1 上げ、`updated_at` を今にする。内容が同じでも版は上げる
+        - 応答は直したあとの `CoachReplyPhrase`
+
+        行動イベントは発火しない。
+      tags: [messaging]
+      x-context: messaging
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/PhraseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCoachReplyPhraseRequest"
+      responses:
+        "200":
+          description: 直したあとの定型文
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachReplyPhrase"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      operationId: deleteMyReplyPhrase
+      summary: 定型文の削除（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+
+        - 開いたときの版を `expected_revision`（必須。1 以上の整数）で送る。無い・整数でない・1 未満のときは 422 `validation_failed`。422 は版より先に判定する
+        - `phrase_id` が無い・ほかのコーチの・UUID でないときは、何も消さず 200（何度消しても同じ）
+        - 版が違えば 409 `reply_phrase_revision_conflict`（変えない）。合えば消す（物理削除）
+        - 応答は消したあとの `CoachReplyPhraseList`
+
+        行動イベントは発火しない。
+      tags: [messaging]
+      x-context: messaging
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/PhraseId"
+        - name: expected_revision
+          in: query
+          required: true
+          description: 画面が開いたときの `revision`
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: 消したあとの定型文の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachReplyPhraseList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
   /lesson-menus:
     get:
       operationId: listLessonMenus
@@ -4325,6 +4475,14 @@ components:
       in: path
       required: true
       description: 生徒のアカウント ID
+      schema:
+        type: string
+        format: uuid
+    PhraseId:
+      name: phrase_id
+      in: path
+      required: true
+      description: コーチの定型文の ID
       schema:
         type: string
         format: uuid
@@ -7448,6 +7606,82 @@ components:
           minimum: 1
           description: 画面が開いたときの `note.revision`。メモが無かったなら null
 
+    CoachReplyPhraseList:
+      type: object
+      description: コーチの自分の定型文の一覧（並べ方は `listMyReplyPhrases` の説明）
+      required: [phrases, max_phrases]
+      properties:
+        phrases:
+          type: array
+          maxItems: 30
+          items:
+            $ref: "#/components/schemas/CoachReplyPhrase"
+        max_phrases:
+          type: integer
+          minimum: 1
+          description: 1 人が持てる件数（今は 30）。画面の文言はこの値を使い、30 を書き込まない
+
+    CoachReplyPhrase:
+      type: object
+      description: コーチが返信で呼び出すために残す自分だけの文（glossary の coach_reply_phrase）
+      required: [phrase_id, title, body, revision, created_at, updated_at]
+      properties:
+        phrase_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: 題（書いたとおり）。上限はコードポイントの数
+        body:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 本文（書いたとおり）。上限はコードポイントの数
+        revision:
+          type: integer
+          minimum: 1
+          description: 版。直すたびに 1 ずつ増える。直す・消すで `expected_revision` に送り返す
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateCoachReplyPhraseRequest:
+      type: object
+      description: 定型文の追加（`createMyReplyPhrase`）
+      required: [title, body]
+      properties:
+        title:
+          type: string
+          maxLength: 50
+          description: 題。空・空白だけは 422 `validation_failed`。50 文字（コードポイント）を超えても 422
+        body:
+          type: string
+          maxLength: 200
+          description: 本文。空・空白だけは 422 `validation_failed`。200 文字（コードポイント）を超えても 422
+
+    UpdateCoachReplyPhraseRequest:
+      type: object
+      description: 定型文の変更（`updateMyReplyPhrase`）
+      required: [title, body, expected_revision]
+      properties:
+        title:
+          type: string
+          maxLength: 50
+          description: 題。空・空白だけは 422 `validation_failed`。50 文字（コードポイント）を超えても 422
+        body:
+          type: string
+          maxLength: 200
+          description: 本文。空・空白だけは 422 `validation_failed`。200 文字（コードポイント）を超えても 422
+        expected_revision:
+          type: integer
+          minimum: 1
+          description: 画面が開いたときの `revision`
+
     ErrorCode:
       type: string
       description: |
@@ -7478,6 +7712,8 @@ components:
         - coach_leave_overlaps
         - email_already_registered
         - note_revision_conflict
+        - reply_phrase_limit_reached
+        - reply_phrase_revision_conflict
 
     Error:
       type: object

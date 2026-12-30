@@ -8,7 +8,7 @@
 //   - 週数の選択肢の value は数（"4"）。選べない週数は option が無いか disabled
 //   - 行は <li> か <tr>。日時は「10/28（水）10:00〜11:00」の 1 つの文字列（日本時間）。行の操作は「10/28（水）を外す」「…を戻す」
 //   - 確認のダイアログは ConfirmDialog（role=alertdialog・題は「n 件のスロットを公開する」）
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
@@ -668,5 +668,57 @@ describe("phone 幅（600px 未満）", () => {
       expect(element.className, element.tagName).not.toMatch(/\boverflow-x-(auto|scroll)\b/);
       expect(element.className, element.tagName).not.toMatch(/\bmin-w-\[\d+px\]/);
     }
+  });
+});
+
+// 承認済みのデザイン coach-slots-bulk の欄 1「内容を確かめる」: 押すと欄 2 を出し、そこへ移す（スクリーンリーダーには見出しを読ませる）。
+// phone 幅では一覧が押したボタンより下の画面の外に出るので、成功でも失敗でもフォーカスとスクロールを欄「内容の確認」へ移す（検査の指摘 f1）。
+// jsdom には scrollIntoView が無いので差し替え、終わったら戻す。
+describe("「内容を確かめる」の後、欄「内容の確認」へ移す", () => {
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  let scrollIntoView: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView as unknown as Element["scrollIntoView"];
+  });
+
+  afterEach(() => {
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
+  /** フォーカスが見出し「内容の確認」か、それを含む欄の包み（条件の欄やページ全体ではない）にある。 */
+  function expectFocusOnCheckSection() {
+    const heading = screen.getByRole("heading", { name: "内容の確認" });
+    const active = document.activeElement as HTMLElement | null;
+    expect(active).not.toBeNull();
+    expect(active).not.toBe(document.body);
+    expect(active!.contains(heading), `フォーカスは <${active!.tagName}> にある`).toBe(true);
+    expect(active!.contains(screen.getByRole("button", { name: "内容を確かめる" }))).toBe(false);
+  }
+
+  test("成功の応答: 一覧が出たとき、フォーカスは見出し「内容の確認」に移り、scrollIntoView が呼ばれる", async () => {
+    const user = userEvent.setup();
+    renderBulk();
+    await check(user);
+
+    await waitFor(() => expectFocusOnCheckSection());
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
+  test("失敗の応答: 直し方が出たときも、フォーカスは見出し「内容の確認」に移り、scrollIntoView が呼ばれる", async () => {
+    const user = userEvent.setup();
+    renderBulk({
+      previewWeeklySlots: vi.fn<CoachApi["previewWeeklySlots"]>(async () => ({
+        ok: false,
+        message: "サーバーに接続できません。",
+      })),
+    });
+    await fillConditions(user);
+    await user.click(screen.getByRole("button", { name: "内容を確かめる" }));
+    await screen.findByRole("alert");
+
+    await waitFor(() => expectFocusOnCheckSection());
+    expect(scrollIntoView).toHaveBeenCalled();
   });
 });

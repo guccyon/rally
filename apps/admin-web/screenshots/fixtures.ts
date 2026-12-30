@@ -583,6 +583,43 @@ function weeklyOccurrence(week: number, outcome: Schemas["WeeklySlotOutcome"]): 
   };
 }
 
+// コーチの定型文の一覧（coach-phrases・coach-chat-phrase-picker・coach-review-reply-phrase-picker）。
+// 数件の版を FIXTURES の応答にし、空の版は後の画面の子が一覧の応答を差し替えるときに使う。
+export const COACH_REPLY_PHRASES = {
+  phrases: [
+    {
+      phrase_id: "b0000000-0000-4000-8000-000000000001",
+      title: "お礼",
+      body: "本日はありがとうございました。次回もよろしくお願いします。",
+      revision: 1,
+      created_at: "2026-10-20T01:00:00Z",
+      updated_at: "2026-10-20T01:00:00Z",
+    },
+    {
+      phrase_id: "b0000000-0000-4000-8000-000000000002",
+      title: "持ち物",
+      body: "次回はラケットとタオル、飲み物をお持ちください。",
+      revision: 2,
+      created_at: "2026-10-18T01:00:00Z",
+      updated_at: "2026-10-19T05:00:00Z",
+    },
+    {
+      phrase_id: "b0000000-0000-4000-8000-000000000003",
+      title: "次回の案内",
+      body: "次回はスプリットステップの練習から始めます。動画で見直しておいてください。",
+      revision: 1,
+      created_at: "2026-10-15T01:00:00Z",
+      updated_at: "2026-10-15T01:00:00Z",
+    },
+  ],
+  max_phrases: 30,
+} satisfies Schemas["CoachReplyPhraseList"];
+
+export const COACH_REPLY_PHRASES_EMPTY = {
+  phrases: [],
+  max_phrases: 30,
+} satisfies Schemas["CoachReplyPhraseList"];
+
 export type Fixture = {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
@@ -670,6 +707,7 @@ export const FIXTURES: Fixture[] = [
     path: "/coaches/me/students/{student_id}/note",
     body: { student_id: STUDENT_ID, student_display_name: YAMADA.name, note: null } satisfies Schemas["CoachStudentNoteDetail"],
   },
+  { method: "GET", path: "/coaches/me/reply-phrases", body: COACH_REPLY_PHRASES },
   { method: "GET", path: "/coaches/me/bookings", body: { bookings: BOOKINGS } satisfies Schemas["CoachBookingList"] },
   {
     // 入室前チェックの「入室する」（coach-prejoin-check-failed）。端末の時計が進んでいて、サーバーはまだ開始時刻の前と断る

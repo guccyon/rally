@@ -186,11 +186,21 @@ domain は列挙型と値（`AccountId` は `u128`）だけを持ち、外部の
 - お気に入りは matching の持ち物（Postgres の `matching` スキーマ。マイグレーション `20261101000001_expand_favorite_coaches.sql`。生徒は役割つきの外部キー、相手は `identity.coaches`）。入れる・一覧のコーチの表示名と提供スポーツは catalog の `CreateLessonMenu` と同じく `AccountRepository::find` で読み、評価の件数と平均は `CoachReviewSummaryLookup`
 - テスト: `crates/domain/src/matching/favorite_coach.rs`（生徒だけ・相手はコーチだけ）、`application::matching::add_favorite_coach`（1 件で最初の時刻・ない / ゴルフだけのコーチ・生徒でない・コーチでない）・`remove_favorite_coach`・`list_favorite_coaches`（並べ方・表示名・評価・ないコーチは載せない）、`crates/interface/tests/it/favorite_coaches.rs`（契約の形・200・404・401・403）、`crates/infra/tests/it/pg_favorite_coach_repository.rs`・`schema.rs`（Postgres の往復・組で 1 件・役割の外部キー。`--include-ignored`）、`crates/server/tests/it/favorite_coaches.rs`（Postgres の組み立てで `is_favorite` まで通す。`--include-ignored`）
 
-## matching: コーチの生徒のメモの保存先（t-602 の c2）
+## matching: コーチの生徒のメモ（t-602 の c2・c3）
 
-- 保存先は Postgres の `matching.coach_student_notes`（移行 `20261231000001_expand_coach_student_notes.sql`。新しい表を足すだけ）。コーチと生徒の組で 1 行、版 `revision` は 1 から。API は続きの PR（c3）で足す
+- 保存先は Postgres の `matching.coach_student_notes`（移行 `20261231000001_expand_coach_student_notes.sql`。新しい表を足すだけ）。コーチと生徒の組で 1 行、版 `revision` は 1 から
 - 実装は 2 つ。`infra::PgCoachStudentNoteRepository`（Create は `INSERT ... ON CONFLICT DO NOTHING`、Update・Delete は `WHERE coach_id・student_id・revision = 前の版` で 0 行なら `NoteSaveError::Conflict`）と、`infra::PgCoachStudentLookup`（「自分の生徒」= そのコーチのスロットへの予約〈状態を問わない〉か、`async_lesson.videos.coach_id` が本人の動画。`lessons_around` はキャンセル済みを除く）。本文（body）はログにも誤りの文にも出さない
 - テスト: `crates/infra/tests/it/pg_coach_student_note_repository.rs`・`pg_coach_student_lookup.rs`・`schema.rs`（Postgres が要るので既定では走らない）。`DATABASE_URL` を設定して `cargo test -p infra -- --include-ignored` で流す
+- API（c3。`interface::coach_student_notes_router`。コーチだけで本部・生徒は 403、トークンなしは 401）: `GET /coaches/me/student-notes`（`listMyStudentNotes`。`note=with|without`・ほかの値は 422。各生徒に冒頭 `excerpt` と `updated_at`）、`GET`・`PUT`・`DELETE /coaches/me/students/{student_id}/note`（`getMyStudentNote`・`saveMyStudentNote`・`deleteMyStudentNote`。詳細に `next_lesson`・`previous_lesson`）。UUID でない・自分の生徒でない・いない・ほかのコーチの生徒は本文のない 404 `not_found`。2000 文字（コードポイント）まで、2001 文字・`expected_revision` の欠け・型違い・値違い（`DELETE` は必須の整数）は 422 `validation_failed`、古い版（同時の 2 つ目の保存を含む）は 409 `note_revision_conflict` で変えない。本文はログにも誤りの文にも出さない。ハンドラーは `crates/interface/src/coach_student_notes.rs`、組み立ては `crates/server/src/features/coach_student_notes.rs`（インメモリは `InMemoryCoachStudentNoteRepository`・`InMemoryCoachStudentLookup`、Postgres は上の 2 つの実装）
+- API のテスト: `crates/interface/tests/it/coach_student_notes.rs`（インメモリの偽物で組み、応答を admin-web の契約で検査。`cargo test -p interface --test it coach_student_notes`）、`crates/server/tests/it/coach_student_notes.rs`（`server::router_with_postgres` を通す結合。作る・直す・消す・一覧・詳細・403 / 404・409・同時の 2 つの保存・2000 / 2001 文字。Postgres が要るので既定では走らない。`DATABASE_URL` を設定して `cargo test -p server -- --include-ignored` で流す）
+
+## messaging: コーチの定型文（t-658 の t2・tk-134）
+
+- コーチが返信に呼び出せる自分用の定型文。コーチ 1 人に最大 30 件（`CoachReplyPhrase::MAX_PER_COACH`）。この件は domain・application・in_memory だけで、保存先（Postgres）・API・契約・移行は後続の子の範囲（どの API の応答も変わらない）
+- domain（`crates/domain/src/messaging/`）: `CoachReplyPhraseTitle`（1〜50 コードポイント）・`CoachReplyPhraseBody`（1〜200 コードポイント）は空白だけを断り、前後の空白・改行を含め書いたとおりに保つ。`CoachReplyPhraseRevision`（1 から。直すたびに +1、内容が同じでも上げる）・`CoachReplyPhraseId`（`u128`。UUID との変換は境界のアダプタ）。判定は `CoachReplyPhrase::decide_create`（件数が 30 以上なら `ReplyPhraseLimitReached`）・`decide_update`（無い・他人のものは `ReplyPhraseNotFound`、版違いは `ReplyPhraseRevisionConflict`）・`decide_delete`（無ければ `Unchanged`、版違いは衝突）で、結果は `CoachReplyPhraseChange`。誤りは `MessagingError` の 7 変種（文言・HTTP の状態・ErrorCode の文字列は interface が決める）
+- application（`crates/application/src/messaging/`）: ポート `CoachReplyPhraseRepository`（`list_by_coach`・`find`・`create`・`apply`）、ユースケース `ListMyReplyPhrases`・`CreateMyReplyPhrase`・`UpdateMyReplyPhrase`・`DeleteMyReplyPhrase`。誤りの順は 題・本文の誤り → 版 0（衝突）→ 無い・他人の定型文 → 版違い。保存先が断った同時の 2 つ目（`ReplyPhraseSaveError::Conflict`）も同じ衝突で返す。消すは消したあとの一覧を返す
+- in_memory: `InMemoryCoachReplyPhraseRepository`（`create` は件数を数えて `decide_create`、`apply` は持ち主と版が合うときだけ反映）。一覧は `created_at` の新しい順・同じなら `phrase_id` の順
+- テスト: 各ファイルの `#[cfg(test)]`（題 0/1/50/51・本文 0/1/200/201・30 件・版・並び）と `in_memory.rs` の `coach_reply_phrase_tests`。DB は要らない。`cd apps/backend && cargo test -p domain -p application`（messaging の絞り込みは `cargo test -p domain -p application reply_phrase`）
 
 ## profile: 生徒が見るコーチの紹介（D98）
 

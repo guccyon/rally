@@ -329,6 +329,18 @@ terms:
       新しく書けるのは「自分の生徒」（そのコーチのスロットへの予約が状態を問わずある、またはそのコーチに動画を送った生徒）だけ。
       保存は版（revision）を送り返す楽観的な排他で、版が違えば 409 note_revision_conflict。空の本文で保存するとメモが無くなる。
       上限 2000 文字・表の置き場所 matching・コーチ交代時（見せない）・退会時（残す）・行動イベント（足さない）は事業主の確かめ待ちの仮決め（docs/adr/0020-coach-student-note.md）。
+  - id: coach_reply_phrase
+    ja: "定型文"
+    definition: "コーチが、生徒への返信でよく使う文を自分用に残しておくもので、題（1〜50 文字）・本文（1〜200 文字）・作った時刻・最後に直した時刻・版を持ち、1 人のコーチが 30 件まで持てる。読む・作る・直す・消すのは持ち主のコーチ本人だけで、生徒・本部・ほかのコーチには見せない。返信の入力欄に呼び出すと本文が文字どおり入力欄に入るだけで、送られも保存もされない。"
+    context: messaging
+    code: [CoachReplyPhrase, CoachReplyPhraseList, CreateCoachReplyPhraseRequest, UpdateCoachReplyPhraseRequest, messaging.coach_reply_phrases, listMyReplyPhrases, createMyReplyPhrase, updateMyReplyPhrase, deleteMyReplyPhrase]
+    note: >-
+      coach_student_note（生徒 1 人ごとに残すコーチだけの覚え書き。context は matching）とは別の概念で、生徒に結び付かず、型・表・契約のスキーマを共有しない。
+      message（チャットのメッセージ。当事者の両方に見える）とは別で、定型文は返信の下書きの素材にすぎず、呼び出しても message は作られない（送る操作は今の sendMessage のまま）。
+      lesson_review_reply（評価への返信。生徒に見える）とも別で、呼び出して入れた文を保存するのは今の replyToLessonReview。
+      定型文の項目は admin-web のコーチ専用の 4 操作のスキーマにだけ載せ、student-app の契約・MessageThread・Message・LessonReviewReply・境界間イベント・行動イベントには載せない。
+      保存先の context（messaging）・上限（題 50・本文 200・30 件）・差し込みなし・行動イベントなしは docs/adr/0022-coach-reply-phrase.md。
+      直す・消すは版（revision）を送り返す楽観的な排他で、版が違えば 409 reply_phrase_revision_conflict。31 件目の追加は 409 reply_phrase_limit_reached。
   - id: weekly_slot_publication
     ja: "毎週のまとめ公開"
     definition: "コーチが、同じ曜日・同じ時刻・同じ長さのスロットを、第 1 回の開始から 7 日おきに 2〜12 回（週）分、1 回の操作でまとめて公開すること。公開の前に回ごとに確かめられ、休む週を外せる。作られるのはふつうのスロットで、毎週の規則は保存しない。"

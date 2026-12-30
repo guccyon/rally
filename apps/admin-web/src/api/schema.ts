@@ -1499,6 +1499,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coaches/me/reply-phrases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 自分の定型文の一覧（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+         *
+         *     - 自分の定型文を全部（最大 `max_phrases` 件）返す。本文は全文を載せる（返信の入力欄の「定型文」の選ぶ欄が、この一覧だけで入力欄に写すため。1 往復で済ませる）
+         *     - 並べ方: `created_at` の新しい順。同じなら `phrase_id` の順
+         *     - ページングはしない。0 件なら `phrases` は空の配列
+         *     - 照会だけで、何も保存しない
+         *
+         *     行動イベントは発火しない。
+         */
+        get: operations["listMyReplyPhrases"];
+        put?: never;
+        /**
+         * 定型文の追加（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+         *
+         *     - 題は 1〜50 文字、本文は 1〜200 文字。空・空白だけ・上限超えは 422 `validation_failed`。422 は件数より先に判定する（誤った入力は、30 件あっても 422）
+         *     - 1 人が持てるのは `max_phrases` 件（今は 30）まで。すでにその件数あれば 409 `reply_phrase_limit_reached`（作らない）。
+         *       入力の形の誤りでなく「今の持ち数」で断るので、422 でなく 409（状態の誤りと同じ扱い）。同時に 2 件作っても上限を超えない
+         *     - 作れたら版 1（`revision`）で 201。応答は作った `CoachReplyPhrase`
+         *
+         *     行動イベントは発火しない。
+         */
+        post: operations["createMyReplyPhrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coaches/me/reply-phrases/{phrase_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 定型文の変更（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+         *
+         *     - 題・本文の誤り（空・空白だけ・上限超え）は 422 `validation_failed`。422 は版より先に判定する
+         *     - `phrase_id` が無い・ほかのコーチの・UUID でないときは、どれも同じ 404 `not_found`（あることを明かさない）
+         *     - 画面が開いたときの版 `expected_revision` が今の版と違えば 409 `reply_phrase_revision_conflict`（変えない。ほかの画面で先に直された定型文を黙って上書きしない）
+         *     - 合えば版を 1 上げ、`updated_at` を今にする。内容が同じでも版は上げる
+         *     - 応答は直したあとの `CoachReplyPhrase`
+         *
+         *     行動イベントは発火しない。
+         */
+        put: operations["updateMyReplyPhrase"];
+        post?: never;
+        /**
+         * 定型文の削除（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。定型文は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     文字数は Unicode のコードポイントで数える。題・本文は書いたとおりに保つ（前後の空白も改行も切らない）。空白だけは不可。本文をログに出さない。
+         *
+         *     - 開いたときの版を `expected_revision`（必須。1 以上の整数）で送る。無い・整数でない・1 未満のときは 422 `validation_failed`。422 は版より先に判定する
+         *     - `phrase_id` が無い・ほかのコーチの・UUID でないときは、何も消さず 200（何度消しても同じ）
+         *     - 版が違えば 409 `reply_phrase_revision_conflict`（変えない）。合えば消す（物理削除）
+         *     - 応答は消したあとの `CoachReplyPhraseList`
+         *
+         *     行動イベントは発火しない。
+         */
+        delete: operations["deleteMyReplyPhrase"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lesson-menus": {
         parameters: {
             query?: never;
@@ -4743,11 +4824,48 @@ export interface components {
             /** @description 画面が開いたときの `note.revision`。メモが無かったなら null */
             expected_revision: number | null;
         };
+        /** @description コーチの自分の定型文の一覧（並べ方は `listMyReplyPhrases` の説明） */
+        CoachReplyPhraseList: {
+            phrases: components["schemas"]["CoachReplyPhrase"][];
+            /** @description 1 人が持てる件数（今は 30）。画面の文言はこの値を使い、30 を書き込まない */
+            max_phrases: number;
+        };
+        /** @description コーチが返信で呼び出すために残す自分だけの文（glossary の coach_reply_phrase） */
+        CoachReplyPhrase: {
+            /** Format: uuid */
+            phrase_id: string;
+            /** @description 題（書いたとおり）。上限はコードポイントの数 */
+            title: string;
+            /** @description 本文（書いたとおり）。上限はコードポイントの数 */
+            body: string;
+            /** @description 版。直すたびに 1 ずつ増える。直す・消すで `expected_revision` に送り返す */
+            revision: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description 定型文の追加（`createMyReplyPhrase`） */
+        CreateCoachReplyPhraseRequest: {
+            /** @description 題。空・空白だけは 422 `validation_failed`。50 文字（コードポイント）を超えても 422 */
+            title: string;
+            /** @description 本文。空・空白だけは 422 `validation_failed`。200 文字（コードポイント）を超えても 422 */
+            body: string;
+        };
+        /** @description 定型文の変更（`updateMyReplyPhrase`） */
+        UpdateCoachReplyPhraseRequest: {
+            /** @description 題。空・空白だけは 422 `validation_failed`。50 文字（コードポイント）を超えても 422 */
+            title: string;
+            /** @description 本文。空・空白だけは 422 `validation_failed`。200 文字（コードポイント）を超えても 422 */
+            body: string;
+            /** @description 画面が開いたときの `revision` */
+            expected_revision: number;
+        };
         /**
          * @description 機械可読のエラー種別。値は追加しうる（クライアントは未知の値を汎用エラーとして扱う）。
          * @enum {string}
          */
-        ErrorCode: "unauthorized" | "forbidden" | "not_found" | "validation_failed" | "slot_overlaps" | "slot_has_active_booking" | "slot_already_started" | "slot_already_closed" | "slot_not_started" | "invalid_booking_state" | "invalid_session_state" | "invalid_video_state" | "review_payment_not_confirmed" | "chat_not_entitled" | "coach_already_suspended" | "coach_not_suspended" | "lesson_menu_unpublished_by_headquarters" | "lesson_menu_already_unpublished_by_headquarters" | "lesson_menu_not_unpublished_by_headquarters" | "lesson_review_not_low_rated" | "announcement_already_withdrawn" | "leave_preview_outdated" | "coach_leave_overlaps" | "email_already_registered" | "note_revision_conflict";
+        ErrorCode: "unauthorized" | "forbidden" | "not_found" | "validation_failed" | "slot_overlaps" | "slot_has_active_booking" | "slot_already_started" | "slot_already_closed" | "slot_not_started" | "invalid_booking_state" | "invalid_session_state" | "invalid_video_state" | "review_payment_not_confirmed" | "chat_not_entitled" | "coach_already_suspended" | "coach_not_suspended" | "lesson_menu_unpublished_by_headquarters" | "lesson_menu_already_unpublished_by_headquarters" | "lesson_menu_not_unpublished_by_headquarters" | "lesson_review_not_low_rated" | "announcement_already_withdrawn" | "leave_preview_outdated" | "coach_leave_overlaps" | "email_already_registered" | "note_revision_conflict" | "reply_phrase_limit_reached" | "reply_phrase_revision_conflict";
         Error: {
             code: components["schemas"]["ErrorCode"];
             /** @description 人間向けの説明（表示用ではない） */
@@ -4804,6 +4922,8 @@ export interface components {
     parameters: {
         /** @description 生徒のアカウント ID */
         StudentId: string;
+        /** @description コーチの定型文の ID */
+        PhraseId: string;
         MessageThreadId: string;
     };
     requestBodies: never;
@@ -5951,6 +6071,118 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listMyReplyPhrases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 自分の定型文の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachReplyPhraseList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createMyReplyPhrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCoachReplyPhraseRequest"];
+            };
+        };
+        responses: {
+            /** @description 作った定型文 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachReplyPhrase"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    updateMyReplyPhrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description コーチの定型文の ID */
+                phrase_id: components["parameters"]["PhraseId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCoachReplyPhraseRequest"];
+            };
+        };
+        responses: {
+            /** @description 直したあとの定型文 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachReplyPhrase"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    deleteMyReplyPhrase: {
+        parameters: {
+            query: {
+                /** @description 画面が開いたときの `revision` */
+                expected_revision: number;
+            };
+            header?: never;
+            path: {
+                /** @description コーチの定型文の ID */
+                phrase_id: components["parameters"]["PhraseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 消したあとの定型文の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachReplyPhraseList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };

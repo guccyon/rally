@@ -115,6 +115,25 @@ export function coachApi(client: ApiClient) {
           },
         }),
       ),
+    listMyReplyPhrases: () => call(() => client.GET("/coaches/me/reply-phrases")),
+    createMyReplyPhrase: (body: Schemas["CreateCoachReplyPhraseRequest"]) =>
+      call(() => client.POST("/coaches/me/reply-phrases", { body })),
+    updateMyReplyPhrase: (phraseId: string, body: Schemas["UpdateCoachReplyPhraseRequest"]) =>
+      call(() =>
+        client.PUT("/coaches/me/reply-phrases/{phrase_id}", {
+          params: { path: { phrase_id: phraseId } },
+          body,
+        }),
+      ),
+    deleteMyReplyPhrase: (phraseId: string, expectedRevision: number) =>
+      call(() =>
+        client.DELETE("/coaches/me/reply-phrases/{phrase_id}", {
+          params: {
+            path: { phrase_id: phraseId },
+            query: { expected_revision: expectedRevision },
+          },
+        }),
+      ),
   };
 }
 
