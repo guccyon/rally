@@ -429,6 +429,31 @@ mod tests {
         }
     }
 
+    /// 366 日（1 年のうるう日を含む長さ）の時間数。
+    const YEAR_HOURS: u64 = 366 * 24;
+
+    #[test]
+    fn slot_must_start_within_366_days_of_now_to_be_published() {
+        // 開始 = now + 366 日ちょうどは公開できる。1 ナノ秒でも先なら先すぎる
+        let now = at(10);
+        let slot = slot(1, 10 + YEAR_HOURS, 11 + YEAR_HOURS);
+        assert_eq!(slot.ensure_starts_within(now), Ok(()));
+        assert_eq!(
+            slot.ensure_starts_within(now - Duration::from_nanos(1)),
+            Err(SchedulingError::SlotStartsTooFarAhead)
+        );
+        // 近い開始と、何年も先の開始（年の打ち間違い）
+        assert_eq!(slot_ok_within(10 + 1, now), Ok(()));
+        assert_eq!(
+            slot_ok_within(10 + 24 * 365 * 5, now),
+            Err(SchedulingError::SlotStartsTooFarAhead)
+        );
+    }
+
+    fn slot_ok_within(from: u64, now: SystemTime) -> Result<(), SchedulingError> {
+        slot(1, from, from + 1).ensure_starts_within(now)
+    }
+
     #[test]
     fn booking_fills_only_an_open_slot() {
         let mut slot = slot(1, 10, 11);
