@@ -8,7 +8,7 @@ use crate::Unavailable;
 /// コーチの「自分の生徒」と、メモに添えるレッスンの日時を読むポート（scheduling・async-lesson を読むだけ）。
 /// 「自分の生徒」の判定はここ 1 か所: そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を
 /// 送った生徒。一度成り立てば消えない。実装はテスト・ローカル起動用の
-/// [`crate::in_memory::InMemoryCoachStudentLookup`]（Postgres の実装は続きの PR）。
+/// [`crate::in_memory::InMemoryCoachStudentLookup`]、Postgres の実装は `infra::PgCoachStudentLookup`。
 pub trait CoachStudentLookup: Send + Sync {
     /// コーチ `coach` の生徒と、それぞれの直近の接点の時刻（並びは決めない。並べるのはユースケース）。
     fn list_students(
