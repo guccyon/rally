@@ -2404,3 +2404,492 @@ async fn only_authenticated_coaches_can_list_their_slots() {
         assert_coach_slot_list_contract(status, &body);
     }
 }
+
+// --- POST /bookings/{booking_id}/cancel: 任意の本文（理由 `cancel_reason`・一言 `cancel_reason_note`。tk-111）---
+//
+// 本文は任意で、Content-Type も見ない（契約 `CancelBookingRequest`）。生徒が付けられる 5 つの理由と、`other` のときだけの
+// 500 字までの一言を受けて予約に残す。理由はキャンセルの成否・`consumes_quota`・`BookingCancelled`・`booking.cancelled` に効かない。
+// 付けられない値・読めない本文は 422 `validation_failed` で、予約はそのまま・席も戻らず・イベントも出ない。
+// 字数は `domain::scheduling::BookingCancelReasonNote`（前後の空白を除いた Unicode の文字数）に従う。
+
+/// 本文 `body`（生の文字列）を、Content-Type `content_type`（無ければ付けない）で `POST /bookings/{id}/cancel` する。
+async fn post_cancel_raw(
+    router: &Router,
+    booking_id: &str,
+    content_type: Option<&str>,
+    body: &str,
+) -> (StatusCode, Value) {
+    let mut request = Request::post(format!("/bookings/{booking_id}/cancel"))
+        .header(header::AUTHORIZATION, format!("Bearer {STUDENT}"));
+    if let Some(content_type) = content_type {
+        request = request.header(header::CONTENT_TYPE, content_type);
+    }
+    send(router, request.body(Body::from(body.to_string())).unwrap()).await
+}
+
+/// 開始の 23 時間前（月額の生徒なので回数を消費する）の確定済みの予約。
+async fn confirmed_booking_23h_before() -> (App, String) {
+    let app = app_with_monthly([slot_starting_in(23, 23)]);
+    let booking_id = create(&app.router, STUDENT, 23, false).await;
+    let (status, body) = post_confirm(&app.router, Some(STUDENT), &booking_id).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    (app, booking_id)
+}
+
+/// 予約 `booking_id`（1 件だけのはず）の今の姿。
+fn stored_booking(app: &App, booking_id: &str) -> domain::scheduling::Booking {
+    let id = booking_id_uuid::parse(booking_id).unwrap();
+    app.bookings
+        .all()
+        .into_iter()
+        .find(|booking| booking.id() == id)
+        .unwrap_or_else(|| panic!("予約 {booking_id} がない"))
+}
+
+/// キャンセルの結果のうち、答えの有無で変わってはいけないもの（`event_id` は毎回違うので入れない）。
+#[derive(Debug, PartialEq)]
+struct CancelOutcome {
+    status: String,
+    cancelled_at: Value,
+    slot: SlotStatus,
+    domain_events: Vec<(&'static str, Option<bool>)>,
+    /// 行動イベントの名前と `booking.cancelled` の `hours_before_start`（予約の ID は毎回違うので入れない）
+    analytics: Vec<(&'static str, Option<i64>)>,
+}
+
+fn cancel_outcome(app: &App, body: &Value, slot: u128) -> CancelOutcome {
+    CancelOutcome {
+        status: body["status"].as_str().unwrap().to_string(),
+        cancelled_at: body["cancelled_at"].clone(),
+        slot: slot_status(app, slot),
+        domain_events: app
+            .events
+            .events()
+            .iter()
+            .map(|event| match event {
+                DomainEvent::BookingCancelled { consumes_quota, .. } => {
+                    (event.name(), Some(*consumes_quota))
+                }
+                _ => (event.name(), None),
+            })
+            .collect(),
+        analytics: app
+            .analytics
+            .events()
+            .iter()
+            .map(|event| match event {
+                AnalyticsEvent::BookingCancelled {
+                    hours_before_start, ..
+                } => (event.name(), Some(*hours_before_start)),
+                _ => (event.name(), None),
+            })
+            .collect(),
+    }
+}
+
+/// 答えが残っていないこと（理由も一言も無い）。
+fn assert_no_answer(app: &App, booking_id: &str) {
+    let booking = stored_booking(app, booking_id);
+    assert_eq!(booking.cancel_reason(), None, "{booking:?}");
+    assert_eq!(booking.cancel_reason_note(), None, "{booking:?}");
+}
+
+#[tokio::test]
+async fn cancelling_without_an_answer_gives_the_same_result_however_the_body_is_left_out() {
+    // 本文なし・Content-Type なし／本文なし・JSON／空の本文・JSON／`{}`／Content-Type なしの `{}`／空白だけの本文
+    let (baseline_app, id) = confirmed_booking_23h_before().await;
+    let (status, body) = post_cancel(&baseline_app.router, Some(STUDENT), &id, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_cancel_contract(status, &body);
+    let baseline = cancel_outcome(&baseline_app, &body, 23);
+    assert_eq!(baseline.status, "cancelled");
+    assert_eq!(baseline.cancelled_at, "2026-10-26T00:00:00Z");
+    assert_eq!(baseline.slot, SlotStatus::Open);
+    assert_eq!(
+        baseline.domain_events,
+        [("BookingConfirmed", None), ("BookingCancelled", Some(true))]
+    );
+    assert_no_answer(&baseline_app, &id);
+
+    for (content_type, raw) in [
+        (None, ""),
+        (Some("application/json"), ""),
+        (Some("application/json"), "{}"),
+        (None, "{}"),
+        (Some("application/json"), " \n"),
+        (Some("text/plain"), "{}"),
+    ] {
+        let (app, id) = confirmed_booking_23h_before().await;
+        let (status, body) = post_cancel_raw(&app.router, &id, content_type, raw).await;
+        assert_eq!(status, StatusCode::OK, "{content_type:?} {raw:?}: {body}");
+        assert_cancel_contract(status, &body);
+        assert_eq!(
+            cancel_outcome(&app, &body, 23),
+            baseline,
+            "{content_type:?} {raw:?}"
+        );
+        assert_no_answer(&app, &id);
+    }
+}
+
+#[tokio::test]
+async fn cancelling_with_only_the_deprecated_reason_succeeds_and_keeps_nothing() {
+    let (baseline_app, id) = confirmed_booking_23h_before().await;
+    let (status, body) = post_cancel(&baseline_app.router, Some(STUDENT), &id, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let baseline = cancel_outcome(&baseline_app, &body, 23);
+
+    let (app, id) = confirmed_booking_23h_before().await;
+    let (status, body) = post_cancel(
+        &app.router,
+        Some(STUDENT),
+        &id,
+        Some(json!({ "reason": "都合が悪くなった" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_cancel_contract(status, &body);
+    assert_eq!(cancel_outcome(&app, &body, 23), baseline);
+    assert_no_answer(&app, &id);
+}
+
+#[tokio::test]
+async fn each_of_the_five_reasons_is_kept_on_the_booking() {
+    use domain::scheduling::BookingCancelReason as Reason;
+    for (wire, expected) in [
+        ("schedule_conflict", Reason::ScheduleConflict),
+        ("illness_or_injury", Reason::IllnessOrInjury),
+        ("coach_mismatch", Reason::CoachMismatch),
+        ("app_trouble", Reason::AppTrouble),
+        ("other", Reason::Other),
+    ] {
+        let (app, id) = confirmed_booking_23h_before().await;
+        let (status, body) = post_cancel(
+            &app.router,
+            Some(STUDENT),
+            &id,
+            Some(json!({ "cancel_reason": wire })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{wire}: {body}");
+        assert_cancel_contract(status, &body);
+        assert_eq!(body["status"], "cancelled", "{wire}");
+        assert!(
+            body.get("cancel_reason").is_none() && body.get("cancel_reason_note").is_none(),
+            "生徒への応答に理由も一言も載せない: {body}"
+        );
+        let booking = stored_booking(&app, &id);
+        assert_eq!(booking.cancel_reason(), Some(expected), "{wire}");
+        assert_eq!(booking.cancel_reason_note(), None, "{wire}");
+    }
+}
+
+#[tokio::test]
+async fn other_with_a_note_keeps_the_trimmed_note() {
+    let (app, id) = confirmed_booking_23h_before().await;
+    let (status, body) = post_cancel(
+        &app.router,
+        Some(STUDENT),
+        &id,
+        Some(json!({ "cancel_reason": "other", "cancel_reason_note": "  引っ越しで通えなくなりました\n" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_cancel_contract(status, &body);
+    let booking = stored_booking(&app, &id);
+    assert_eq!(
+        booking.cancel_reason(),
+        Some(domain::scheduling::BookingCancelReason::Other)
+    );
+    assert_eq!(
+        booking.cancel_reason_note().map(|note| note.as_str()),
+        Some("引っ越しで通えなくなりました")
+    );
+}
+
+#[tokio::test]
+async fn the_answer_is_read_even_without_a_content_type() {
+    // axum の `Json` の取り出し（Content-Type を要る）に頼らない
+    let (app, id) = confirmed_booking_23h_before().await;
+    let (status, body) = post_cancel_raw(
+        &app.router,
+        &id,
+        None,
+        r#"{"cancel_reason":"other","cancel_reason_note":"一言"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let booking = stored_booking(&app, &id);
+    assert_eq!(
+        booking.cancel_reason(),
+        Some(domain::scheduling::BookingCancelReason::Other)
+    );
+    assert_eq!(
+        booking.cancel_reason_note().map(|note| note.as_str()),
+        Some("一言")
+    );
+}
+
+#[tokio::test]
+async fn a_blank_note_is_accepted_and_kept_as_no_note() {
+    use domain::scheduling::BookingCancelReason as Reason;
+    // `other` の空白だけの一言も、`other` でない理由の空白だけの一言も 422 にしない
+    for (reason, expected) in [
+        ("other", Reason::Other),
+        ("schedule_conflict", Reason::ScheduleConflict),
+    ] {
+        for note in ["", "   ", " \n\t　"] {
+            let (app, id) = confirmed_booking_23h_before().await;
+            let (status, body) = post_cancel(
+                &app.router,
+                Some(STUDENT),
+                &id,
+                Some(json!({ "cancel_reason": reason, "cancel_reason_note": note })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{reason} {note:?}: {body}");
+            assert_cancel_contract(status, &body);
+            let booking = stored_booking(&app, &id);
+            assert_eq!(booking.cancel_reason(), Some(expected), "{reason} {note:?}");
+            assert_eq!(booking.cancel_reason_note(), None, "{reason} {note:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_note_of_500_chars_is_accepted_and_501_is_422() {
+    let max = domain::scheduling::BookingCancelReasonNote::MAX_CHARS;
+    assert_eq!(max, 500, "契約の maxLength と同じ");
+
+    // 500 字（日本語。バイトではなく文字で数える）。前後の空白は数えない
+    let (app, id) = confirmed_booking_23h_before().await;
+    let note = format!("  {}  ", "あ".repeat(max));
+    let (status, body) = post_cancel(
+        &app.router,
+        Some(STUDENT),
+        &id,
+        Some(json!({ "cancel_reason": "other", "cancel_reason_note": note })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        stored_booking(&app, &id)
+            .cancel_reason_note()
+            .map(|note| note.as_str().chars().count()),
+        Some(max)
+    );
+
+    // 501 字
+    let (app, id) = confirmed_booking_23h_before().await;
+    let (status, body) = post_cancel(
+        &app.router,
+        Some(STUDENT),
+        &id,
+        Some(json!({ "cancel_reason": "other", "cancel_reason_note": "あ".repeat(max + 1) })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_cancel_contract(status, &body);
+    assert_eq!(body["code"], "validation_failed");
+    assert_untouched_after_422(&app, &id);
+}
+
+/// 422 のあと、予約が確定のまま・席が戻らず・イベントが出ていないこと。
+fn assert_untouched_after_422(app: &App, booking_id: &str) {
+    let booking = stored_booking(app, booking_id);
+    assert_eq!(
+        booking.status(),
+        domain::scheduling::BookingStatus::Confirmed
+    );
+    assert_eq!(booking.cancelled_at(), None);
+    assert_no_answer(app, booking_id);
+    assert_eq!(slot_status(app, 23), SlotStatus::Booked, "席が戻らない");
+    assert_eq!(
+        app.events
+            .events()
+            .iter()
+            .map(DomainEvent::name)
+            .collect::<Vec<_>>(),
+        ["BookingConfirmed"],
+        "BookingCancelled を出さない"
+    );
+    assert!(
+        app.analytics
+            .events()
+            .iter()
+            .all(|event| event.name() != "booking.cancelled"),
+        "booking.cancelled を出さない"
+    );
+}
+
+#[tokio::test]
+async fn an_answer_that_students_cannot_give_is_422_and_nothing_is_cancelled() {
+    let long_note = "あ".repeat(501);
+    // (Content-Type, 本文)
+    let cases: Vec<(Option<&str>, String)> = vec![
+        // 生徒が付けられない理由・知らない値
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"coach_leave"}"#.into(),
+        ),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"unknown"}"#.into(),
+        ),
+        (Some("application/json"), r#"{"cancel_reason":""}"#.into()),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"OTHER"}"#.into(),
+        ),
+        // `other` 以外への一言（理由が無いときも）
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"schedule_conflict","cancel_reason_note":"一言"}"#.into(),
+        ),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"app_trouble","cancel_reason_note":"一言"}"#.into(),
+        ),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason_note":"一言"}"#.into(),
+        ),
+        // 501 字の一言
+        (
+            Some("application/json"),
+            format!(r#"{{"cancel_reason":"other","cancel_reason_note":"{long_note}"}}"#),
+        ),
+        // 読めない JSON（Content-Type が無くても同じ）
+        (Some("application/json"), "{".into()),
+        (Some("application/json"), "not json".into()),
+        (None, "{".into()),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"other""#.into(),
+        ),
+        // 型の違う値
+        (Some("application/json"), r#"{"cancel_reason":1}"#.into()),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":["other"]}"#.into(),
+        ),
+        (Some("application/json"), r#"{"cancel_reason":true}"#.into()),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"other","cancel_reason_note":3}"#.into(),
+        ),
+        (
+            Some("application/json"),
+            r#"{"cancel_reason":"other","cancel_reason_note":["一言"]}"#.into(),
+        ),
+        (Some("application/json"), "[]".into()),
+        (Some("application/json"), r#""other""#.into()),
+    ];
+    for (content_type, raw) in cases {
+        let (app, id) = confirmed_booking_23h_before().await;
+        let shown: String = raw.chars().take(60).collect();
+        let (status, body) = post_cancel_raw(&app.router, &id, content_type, &raw).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{content_type:?} {shown}: {body}"
+        );
+        assert_cancel_contract(status, &body);
+        assert_eq!(body["code"], "validation_failed", "{shown}");
+        assert_untouched_after_422(&app, &id);
+
+        // 422 のあとも、答えなしでならキャンセルできる（予約が壊れていない）
+        let (status, body) = post_cancel(&app.router, Some(STUDENT), &id, None).await;
+        assert_eq!(status, StatusCode::OK, "{shown}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn a_pending_booking_is_not_cancelled_by_an_unreadable_answer() {
+    let app = app_with([slot_starting_in(23, 23)]);
+    let id = create(&app.router, STUDENT, 23, true).await;
+    for raw in [r#"{"cancel_reason":"coach_leave"}"#, "{"] {
+        let (status, body) = post_cancel_raw(&app.router, &id, Some("application/json"), raw).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{raw}: {body}");
+        assert_eq!(body["code"], "validation_failed");
+    }
+    let booking = stored_booking(&app, &id);
+    assert_eq!(booking.status(), domain::scheduling::BookingStatus::Pending);
+    assert_eq!(booking.cancelled_at(), None);
+    assert!(app.events.events().is_empty(), "イベントを出さない");
+    assert!(
+        app.analytics
+            .events()
+            .iter()
+            .all(|event| event.name() != "booking.cancelled")
+    );
+}
+
+#[tokio::test]
+async fn an_unreadable_answer_is_422_for_the_student_and_401_without_a_token() {
+    let (app, id) = confirmed_booking_23h_before().await;
+    let (status, body) = post_cancel_raw(
+        &app.router,
+        &id,
+        Some("application/json"),
+        r#"{"cancel_reason":"coach_leave"}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_untouched_after_422(&app, &id);
+
+    // 認証がなければ今までどおり 401（本文より先）
+    let (status, _) = send(
+        &app.router,
+        Request::post(format!("/bookings/{id}/cancel"))
+            .body(Body::from("{"))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn the_answer_does_not_change_consumes_quota_or_the_events() {
+    // 回数を消費する（23 時間前・月額）と消費しない（25 時間前）の両方で、答えの有無で結果もイベントの中身も変わらない
+    for (hours, consumes) in [(23u64, true), (25, false)] {
+        let setup = || async {
+            let app = app_with_monthly([slot_starting_in(23, hours)]);
+            let id = create(&app.router, STUDENT, 23, false).await;
+            post_confirm(&app.router, Some(STUDENT), &id).await;
+            (app, id)
+        };
+        let (baseline_app, id) = setup().await;
+        let (status, body) = post_cancel(&baseline_app.router, Some(STUDENT), &id, None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let baseline = cancel_outcome(&baseline_app, &body, 23);
+        assert_eq!(
+            baseline.domain_events.last(),
+            Some(&("BookingCancelled", Some(consumes))),
+            "前提: {hours} 時間前の consumes_quota"
+        );
+
+        for answer in [
+            json!({ "cancel_reason": "schedule_conflict" }),
+            json!({ "cancel_reason": "illness_or_injury" }),
+            json!({ "cancel_reason": "coach_mismatch" }),
+            json!({ "cancel_reason": "app_trouble" }),
+            json!({ "cancel_reason": "other" }),
+            json!({ "cancel_reason": "other", "cancel_reason_note": "一言" }),
+        ] {
+            let (app, id) = setup().await;
+            let (status, body) =
+                post_cancel(&app.router, Some(STUDENT), &id, Some(answer.clone())).await;
+            assert_eq!(status, StatusCode::OK, "{answer}: {body}");
+            assert_eq!(
+                cancel_outcome(&app, &body, 23),
+                baseline,
+                "{hours} 時間前 {answer}: 答えは結果にもイベントにも効かない"
+            );
+            assert!(
+                stored_booking(&app, &id).cancel_reason().is_some(),
+                "{answer}: 答えは残る"
+            );
+        }
+    }
+}

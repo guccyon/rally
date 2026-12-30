@@ -155,7 +155,10 @@ mod tests {
             Entitlement, EntitlementId, LiveLessonQuota, SubscriptionId, SubscriptionPlan,
             YearMonth,
         },
-        scheduling::{BookingStatus, Slot, SlotId, SlotStatus},
+        scheduling::{
+            BookingCancelReason, BookingCancelReasonNote, BookingStatus, Slot, SlotId, SlotStatus,
+            StudentCancelAnswer,
+        },
     };
 
     use super::*;
@@ -285,6 +288,18 @@ mod tests {
         CancelBookingCommand {
             student_id,
             booking_id,
+            answer: None,
+        }
+    }
+
+    fn command_with(
+        student_id: AccountId,
+        booking_id: BookingId,
+        answer: StudentCancelAnswer,
+    ) -> CancelBookingCommand {
+        CancelBookingCommand {
+            answer: Some(answer),
+            ..command(student_id, booking_id)
         }
     }
 
@@ -581,6 +596,124 @@ mod tests {
         );
         assert_eq!(use_case.events().events().len(), 1);
         assert_eq!(use_case.analytics().events().len(), 1);
+    }
+
+    fn answer(reason: BookingCancelReason, note: Option<&str>) -> StudentCancelAnswer {
+        let note = note.map(|raw| BookingCancelReasonNote::new(raw).unwrap().unwrap());
+        StudentCancelAnswer::new(reason, note).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_answer_is_kept_on_the_returned_and_the_stored_booking() {
+        for (confirm, given) in [
+            (true, answer(BookingCancelReason::ScheduleConflict, None)),
+            (false, answer(BookingCancelReason::AppTrouble, None)),
+            (true, answer(BookingCancelReason::Other, None)),
+            (
+                true,
+                answer(BookingCancelReason::Other, Some("引っ越しました")),
+            ),
+        ] {
+            let (use_case, booking) = use_case(confirm, 23 * HOUR).await;
+            let cancelled = use_case
+                .execute(command_with(STUDENT, booking.id(), given.clone()))
+                .await
+                .unwrap();
+
+            assert_eq!(cancelled.cancel_reason(), Some(given.reason()), "{given:?}");
+            assert_eq!(cancelled.cancel_reason_note(), given.note(), "{given:?}");
+            assert_eq!(
+                use_case.bookings().all(),
+                vec![cancelled],
+                "保存した予約にも同じ答えが残る"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn no_answer_keeps_no_reason_and_no_note() {
+        let (use_case, booking) = use_case(true, 23 * HOUR).await;
+        let cancelled = use_case
+            .execute(command(STUDENT, booking.id()))
+            .await
+            .unwrap();
+        assert_eq!(cancelled.cancel_reason(), None);
+        assert_eq!(cancelled.cancel_reason_note(), None);
+    }
+
+    #[tokio::test]
+    async fn the_answer_does_not_change_the_events_or_the_decision() {
+        for (confirm, before_start) in [
+            (true, 23 * HOUR),
+            (true, 25 * HOUR),
+            (false, 23 * HOUR),
+            (false, 25 * HOUR),
+        ] {
+            let (plain, booking) = use_case(confirm, before_start).await;
+            plain.execute(command(STUDENT, booking.id())).await.unwrap();
+            let expected_quota = consumes_quota(&plain);
+
+            for given in [
+                answer(BookingCancelReason::IllnessOrInjury, None),
+                answer(BookingCancelReason::Other, Some("一言")),
+            ] {
+                let (use_case, booking) = use_case(confirm, before_start).await;
+                use_case
+                    .execute(command_with(STUDENT, booking.id(), given.clone()))
+                    .await
+                    .unwrap();
+
+                assert_eq!(
+                    consumes_quota(&use_case),
+                    expected_quota,
+                    "確定済み {confirm}・開始の {before_start:?} 前・{given:?}"
+                );
+                // `event_id` は毎回違うので、残りの中身を答えなしと並べる
+                let strip = |events: Vec<DomainEvent>| -> Vec<(bool, SystemTime)> {
+                    events
+                        .into_iter()
+                        .map(|event| match event {
+                            DomainEvent::BookingCancelled {
+                                consumes_quota,
+                                cancelled_at,
+                                ..
+                            } => (consumes_quota, cancelled_at),
+                            other => panic!("{other:?}"),
+                        })
+                        .collect()
+                };
+                assert_eq!(
+                    strip(use_case.events().events()),
+                    strip(plain.events().events())
+                );
+                assert_eq!(
+                    use_case.analytics().events(),
+                    plain.analytics().events(),
+                    "booking.cancelled の中身も答えで変わらない"
+                );
+                assert_eq!(
+                    use_case.bookings().slots().all()[0].status(),
+                    plain.bookings().slots().all()[0].status()
+                );
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_rejected_cancellation_keeps_no_answer() {
+        let (use_case, booking) = use_case(true, 23 * HOUR).await;
+        let result = use_case
+            .execute(command_with(
+                OTHER_STUDENT,
+                booking.id(),
+                answer(BookingCancelReason::CoachMismatch, None),
+            ))
+            .await;
+        assert!(matches!(result, Err(CancelBookingError::Invalid(_))));
+        let stored = use_case.bookings().all();
+        assert_eq!(stored[0].status(), BookingStatus::Confirmed);
+        assert_eq!(stored[0].cancel_reason(), None);
+        assert!(use_case.events().events().is_empty());
     }
 
     #[test]
