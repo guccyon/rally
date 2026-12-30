@@ -4,9 +4,10 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
-import { formatDateTime } from "@/components/labels";
+import { formatDateTime, formatTime } from "@/components/labels";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DescriptionList } from "@/components/ui/DescriptionList";
 import { ResultMessage } from "@/components/ui/ResultMessage";
 import { TextArea } from "@/components/ui/TextField";
 
@@ -28,7 +29,9 @@ const SAVE_FAILED =
 function lessonText(
   lesson: Schemas["CoachStudentNoteLesson"] | undefined,
 ): string {
-  return lesson ? formatDateTime(lesson.starts_at) : "—";
+  return lesson
+    ? `${formatDateTime(lesson.starts_at)}〜${formatTime(lesson.ends_at)}`
+    : "—";
 }
 
 /**
@@ -157,16 +160,27 @@ export function StudentNote({
           <h3 className="text-xl font-bold">
             {detail.student_display_name ?? UNKNOWN_NAME}
           </h3>
-          <div className="space-y-1 text-sm">
-            <p>次のレッスン: {lessonText(detail.next_lesson)}</p>
-            <p>前回のレッスン: {lessonText(detail.previous_lesson)}</p>
-          </div>
+          <DescriptionList
+            label="生徒のメモの補足"
+            items={[
+              { term: "次のレッスン", value: lessonText(detail.next_lesson) },
+              {
+                term: "前回のレッスン",
+                value: lessonText(detail.previous_lesson),
+              },
+              {
+                term: "メモの更新",
+                value: note ? formatDateTime(note.updated_at) : null,
+              },
+            ]}
+          />
           <p className="text-sm">
             このメモは自分だけが見られます。生徒には表示されません。
           </p>
           <TextArea
             label="メモ"
             rows={8}
+            helper={`前回のつまずき・次に試すことなど。${STUDENT_NOTE_MAX_LENGTH.toLocaleString("ja-JP")} 字まで`}
             value={text}
             counter={`${length.toLocaleString("en-US")} / ${STUDENT_NOTE_MAX_LENGTH.toLocaleString("en-US")}`}
             error={over ? OVER : undefined}
@@ -195,7 +209,7 @@ export function StudentNote({
       <ConfirmDialog
         open={confirmingDelete}
         title="メモを削除しますか"
-        body="このメモを削除します。削除すると元に戻せません。"
+        body={`${detail?.student_display_name ?? "この生徒"}${detail?.student_display_name ? "さん" : ""}のメモを削除します。削除したメモは元に戻せません。`}
         confirmLabel="削除する"
         danger
         busy={busy}

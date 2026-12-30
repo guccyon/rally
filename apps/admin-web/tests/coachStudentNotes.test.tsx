@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
 import { CoachHome, coachPath, initialViewFrom } from "@/components/coach/CoachHome";
+import { formatDateTime, formatTime } from "@/components/labels";
 
 import { EMPTY_LESSON_STATS } from "./lessonStatsFixtures";
 import { noNotifications } from "./notificationFixtures";
@@ -392,6 +393,7 @@ describe("画面 2: メモを読む・書く・直す・消す", () => {
 
     await user.click(deleteButton()!);
     expect(await screen.findByText("メモを削除しますか")).toBeInTheDocument();
+    expect(screen.getByText("鈴木 一郎さんのメモを削除します。削除したメモは元に戻せません。")).toBeInTheDocument();
     expect(api.deleteMyStudentNote).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "やめる" }));
     expect(screen.queryByText("メモを削除しますか")).not.toBeInTheDocument();
@@ -402,6 +404,18 @@ describe("画面 2: メモを読む・書く・直す・消す", () => {
     await waitFor(() => expect(api.deleteMyStudentNote).toHaveBeenCalledWith(STUDENT_A, 3));
     await waitFor(() => expect(deleteButton()).not.toBeInTheDocument());
     expect(field).toHaveValue("");
+  });
+
+  test("名前を出せない生徒の削除の確認は「この生徒のメモを削除します。…」", async () => {
+    const { user } = await openNotesTab({
+      getMyStudentNote: vi.fn<CoachApi["getMyStudentNote"]>(async (id) => ({
+        ok: true,
+        data: detail(id, undefined, noteOf("初回。膝が痛い", 1)),
+      })),
+    });
+    await openStudent(user, NO_NAME);
+    await user.click(deleteButton()!);
+    expect(await screen.findByText("この生徒のメモを削除します。削除したメモは元に戻せません。")).toBeInTheDocument();
   });
 
   test("削除が 409 なら知らせを出し、欄の文字を残す", async () => {
@@ -418,6 +432,45 @@ describe("画面 2: メモを読む・書く・直す・消す", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(CONFLICT);
     expect(field).toHaveValue("バックハンドのテイクバックが遅れる");
+  });
+});
+
+describe("画面 2: 補足（次のレッスン・前回・メモの更新）と欄の helper", () => {
+  const termValue = (term: string) => screen.getByText(term, { selector: "dt" }).nextElementSibling as HTMLElement;
+
+  test("開いたとき「メモの更新」に updated_at が出て、次のレッスンは終わりの時刻まで、前回が無ければ「—」", async () => {
+    const { user } = await openNotesTab();
+    await openStudent(user, "鈴木 一郎");
+
+    expect(termValue("メモの更新")).toHaveTextContent(formatDateTime("2026-10-21T04:05:00Z"));
+    expect(termValue("次のレッスン")).toHaveTextContent(
+      `${formatDateTime("2026-10-28T03:00:00Z")}〜${formatTime("2026-10-28T03:30:00Z")}`,
+    );
+    expect(termValue("前回のレッスン")).toHaveTextContent("—");
+  });
+
+  test("保存の応答の updated_at に表示が変わる。メモなしの生徒は「メモの更新」が「—」", async () => {
+    const LATER = "2026-11-02T09:30:00Z";
+    const { user } = await openNotesTab({
+      saveMyStudentNote: vi.fn<CoachApi["saveMyStudentNote"]>(async (id, body) => ({
+        ok: true,
+        data: detail(id, "鈴木 一郎", { ...noteOf(body.body, 4), updated_at: LATER }),
+      })),
+    });
+    const field = await openStudent(user, "鈴木 一郎");
+    await user.type(field, "！");
+    await user.click(saveButton());
+
+    await waitFor(() => expect(termValue("メモの更新")).toHaveTextContent(formatDateTime(LATER)));
+    await user.click(screen.getByRole("button", { name: "一覧に戻る" }));
+    await openStudent(user, "佐藤 花子");
+    expect(termValue("メモの更新")).toHaveTextContent("—");
+  });
+
+  test("欄に helper「前回のつまずき・次に試すことなど。2,000 字まで」が出る", async () => {
+    const { user } = await openNotesTab();
+    await openStudent(user, "鈴木 一郎");
+    expect(screen.getByText("前回のつまずき・次に試すことなど。2,000 字まで")).toBeInTheDocument();
   });
 });
 
@@ -442,6 +495,7 @@ describe("保存せずに移る確認", () => {
     await user.click(screen.getByRole("button", { name: "一覧に戻る" }));
 
     expect(await screen.findByText("保存せずに移りますか")).toBeInTheDocument();
+    expect(screen.getByText("保存していない変更があります。移ると変更は失われます。")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "このまま編集する" }));
     expect(screen.queryByText("保存せずに移りますか")).not.toBeInTheDocument();
     expect(field).toHaveValue("バックハンドのテイクバックが遅れる未保存の追記");

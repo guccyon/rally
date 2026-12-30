@@ -248,7 +248,7 @@ export function CoachHome({
       <ConfirmDialog
         open={leaving !== null}
         title="保存せずに移りますか"
-        body="メモの変更はまだ保存されていません。移ると、変更は失われます。"
+        body="保存していない変更があります。移ると変更は失われます。"
         confirmLabel="移る"
         cancelLabel="このまま編集する"
         onConfirm={() => {
