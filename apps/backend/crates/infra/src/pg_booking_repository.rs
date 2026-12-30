@@ -17,8 +17,8 @@ use domain::{
     catalog::{LessonDuration, LessonMenuId, LessonMenuName},
     identity::AccountId,
     scheduling::{
-        Booking, BookingId, BookingLessonMenu, CancellationDecision, CoachAcceptance,
-        SchedulingError, Slot, SlotId,
+        Booking, BookingCancelReasonNote, BookingId, BookingLessonMenu, CancellationDecision,
+        CoachAcceptance, SchedulingError, Slot, SlotId,
     },
 };
 use sqlx::{
@@ -65,9 +65,9 @@ type BookingColumns = (
 /// 写しのない予約はどれも NULL（DB の `bookings_lesson_menu_shape`）。
 type LessonMenuColumns = (Option<Uuid>, Option<String>, Option<i16>);
 
-/// キャンセルの経緯の列（cancelled_by, cancel_reason, consumes_quota）。cancelled_by の NULL は生徒、cancel_reason・
-/// consumes_quota の NULL は記録なし。
-type CancellationColumns = (Option<String>, Option<String>, Option<bool>);
+/// キャンセルの経緯の列（cancelled_by, cancel_reason, cancel_reason_note, consumes_quota）。cancelled_by の NULL は生徒、
+/// cancel_reason・cancel_reason_note・consumes_quota の NULL は記録なし。
+type CancellationColumns = (Option<String>, Option<String>, Option<String>, Option<bool>);
 
 /// 予約の列（[`BookingColumns`]）と、レッスンメニューの写しの列（[`LessonMenuColumns`]）と、キャンセルの経緯の列
 /// （[`CancellationColumns`]）と、続く予約したスロットの列（[`SlotRow`]）。sqlx のタプルの `FromRow` は 16 列までなので、
@@ -92,8 +92,13 @@ impl<'r> FromRow<'r, PgRow> for BookingRow {
                 row.try_get(6)?,
             ),
             (row.try_get(7)?, row.try_get(8)?, row.try_get(9)?),
-            (row.try_get(10)?, row.try_get(11)?, row.try_get(12)?),
-            slot_row_at(row, 13)?,
+            (
+                row.try_get(10)?,
+                row.try_get(11)?,
+                row.try_get(12)?,
+                row.try_get(13)?,
+            ),
+            slot_row_at(row, 14)?,
         ))
     }
 }
@@ -104,7 +109,8 @@ macro_rules! select_bookings {
         concat!(
             "SELECT b.booking_id, b.student_id, b.is_trial, b.status, b.created_at,
         b.confirmed_at, b.cancelled_at, b.lesson_menu_id, b.lesson_menu_name,
-        b.lesson_menu_duration_minutes, b.cancelled_by, b.cancel_reason, b.consumes_quota, ",
+        b.lesson_menu_duration_minutes, b.cancelled_by, b.cancel_reason, b.cancel_reason_note,
+        b.consumes_quota, ",
             slot_columns!(),
             " FROM scheduling.bookings b JOIN scheduling.slots s ON s.slot_id = b.slot_id ",
             $where
@@ -127,14 +133,14 @@ impl PgBookingRepository {
         Self::save_slot_status(tx, slot).await
     }
 
-    /// 予約の状態と時刻と、キャンセルの経緯（キャンセルした人・理由・判定）を書く。
+    /// 予約の状態と時刻と、キャンセルの経緯（キャンセルした人・理由・「そのほか」の一言・判定）を書く。
     pub(crate) async fn save_booking(
         tx: &mut Transaction<'_, Postgres>,
         booking: &Booking,
     ) -> Result<(), sqlx::Error> {
         sqlx::query(
             "UPDATE scheduling.bookings SET status = $2, confirmed_at = $3, cancelled_at = $4,
-             cancelled_by = $5, cancel_reason = $6, consumes_quota = $7
+             cancelled_by = $5, cancel_reason = $6, consumes_quota = $7, cancel_reason_note = $8
              WHERE booking_id = $1",
         )
         .bind(booking_id_uuid::to_uuid(booking.id()))
@@ -148,6 +154,7 @@ impl PgBookingRepository {
                 .cancellation_decision()
                 .map(|decision| decision.consumes_quota),
         )
+        .bind(booking.cancel_reason_note().map(|note| note.as_str()))
         .execute(&mut **tx)
         .await?;
         Ok(())
@@ -512,7 +519,7 @@ fn booking_and_slot_from_row(
     BookingRow(
         (booking_id, student_id, is_trial, status, created_at, confirmed_at, cancelled_at),
         lesson_menu,
-        (cancelled_by, cancel_reason, consumes_quota),
+        (cancelled_by, cancel_reason, cancel_reason_note, consumes_quota),
         slot,
     ): BookingRow,
 ) -> Result<(Booking, Slot), Unavailable> {
@@ -545,6 +552,14 @@ fn booking_and_slot_from_row(
                     .ok_or_else(|| Unavailable::new(format!("未知の cancel_reason: {value}")))
             })
             .transpose()?,
+        cancel_reason_note
+            .map(|value| {
+                BookingCancelReasonNote::new(&value).map_err(|error| {
+                    Unavailable::new(format!("読めない cancel_reason_note: {error}"))
+                })
+            })
+            .transpose()?
+            .flatten(),
         consumes_quota.map(|consumes_quota| CancellationDecision { consumes_quota }),
     );
     Ok((booking, slot))

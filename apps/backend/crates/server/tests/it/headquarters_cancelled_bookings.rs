@@ -190,6 +190,7 @@ async fn headquarters_reads_cancelled_bookings_by_cancellation_date_from_postgre
                 "starts_at": "2026-11-11T01:00:00Z",
                 "cancelled_at": "2026-10-27T00:00:00Z",
                 "cancelled_by": "student",
+                "cancel_reason": null,
             },
             {
                 "booking_id": booking_ids[0],
@@ -200,6 +201,7 @@ async fn headquarters_reads_cancelled_bookings_by_cancellation_date_from_postgre
                 "starts_at": "2026-11-10T01:00:00Z",
                 "cancelled_at": "2026-10-26T01:00:00Z",
                 "cancelled_by": "student",
+                "cancel_reason": null,
             },
         ]),
         "キャンセルの新しい順。キャンセルしていない予約は出ない"

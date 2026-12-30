@@ -20,8 +20,8 @@ use domain::{
     messaging::{MessageAuthor, MessageKind, MessageSender, Stamp},
     profile::{CoachProfileField, DisplayNameQuery},
     scheduling::{
-        BookingCancelReason, BookingCanceller, BookingStatus, CoachAcceptanceStatus, SlotStatus,
-        SlotSupplyStatus,
+        BookingCancelReason, BookingCanceller, BookingStatus, CancelReasonFilter,
+        CoachAcceptanceStatus, SlotStatus, SlotSupplyStatus,
     },
 };
 use time::{Date, Month, OffsetDateTime, format_description::well_known::Rfc3339};
@@ -169,11 +169,42 @@ pub(crate) const fn booking_canceller_to_contract(canceller: BookingCanceller) -
     }
 }
 
-/// admin-web の `BookingCancelReason` の値（`BookingStatusChange.cancel_reason`）。
+/// admin-web の `BookingCancelReason` の値（`BookingStatusChange.cancel_reason`・`CancelledBooking.cancel_reason`）。本部
+/// だけが読む値で、生徒・コーチ向けの応答には生徒が付けた理由（[`BookingCancelReason::is_student_selectable`]）を載せない。
 pub(crate) const fn booking_cancel_reason_to_contract(reason: BookingCancelReason) -> &'static str {
     match reason {
         BookingCancelReason::CoachLeave => "coach_leave",
+        BookingCancelReason::ScheduleConflict => "schedule_conflict",
+        BookingCancelReason::IllnessOrInjury => "illness_or_injury",
+        BookingCancelReason::CoachMismatch => "coach_mismatch",
+        BookingCancelReason::AppTrouble => "app_trouble",
+        BookingCancelReason::Other => "other",
     }
+}
+
+/// admin-web の `BookingCancelReason` の値の全部（読むときに引く表）。
+const BOOKING_CANCEL_REASONS: [BookingCancelReason; 6] = [
+    BookingCancelReason::CoachLeave,
+    BookingCancelReason::ScheduleConflict,
+    BookingCancelReason::IllnessOrInjury,
+    BookingCancelReason::CoachMismatch,
+    BookingCancelReason::AppTrouble,
+    BookingCancelReason::Other,
+];
+
+/// admin-web の `listCancelledBookings` の `cancel_reason` を読む。`BookingCancelReason` の値か、理由の記録がないことを表す
+/// `none`。それ以外（大文字・空を含む）は 422。
+pub(crate) fn cancel_reason_filter_from_contract(
+    value: &str,
+) -> Result<CancelReasonFilter, ApiError> {
+    if value == "none" {
+        return Ok(CancelReasonFilter::None);
+    }
+    BOOKING_CANCEL_REASONS
+        .into_iter()
+        .find(|reason| booking_cancel_reason_to_contract(*reason) == value)
+        .map(CancelReasonFilter::Reason)
+        .ok_or_else(|| ApiError::validation_failed(format!("未知のキャンセルの理由: {value}")))
 }
 
 /// admin-web の `listCancelledBookings` の `cancelled_by` を読む。契約の `BookingCanceller` の enum にない値は 422。
@@ -476,11 +507,39 @@ mod tests {
     }
 
     #[test]
-    fn booking_cancel_reasons_are_coach_leave() {
+    fn booking_cancel_reasons_are_the_coach_leave_and_the_five_student_reasons() {
         assert_eq!(
-            [BookingCancelReason::CoachLeave].map(booking_cancel_reason_to_contract),
-            ["coach_leave"]
+            BOOKING_CANCEL_REASONS.map(booking_cancel_reason_to_contract),
+            [
+                "coach_leave",
+                "schedule_conflict",
+                "illness_or_injury",
+                "coach_mismatch",
+                "app_trouble",
+                "other",
+            ]
         );
+    }
+
+    #[test]
+    fn cancel_reason_filters_are_the_reasons_and_none() {
+        for reason in BOOKING_CANCEL_REASONS {
+            assert_eq!(
+                cancel_reason_filter_from_contract(booking_cancel_reason_to_contract(reason))
+                    .unwrap(),
+                CancelReasonFilter::Reason(reason)
+            );
+        }
+        assert_eq!(
+            cancel_reason_filter_from_contract("none").unwrap(),
+            CancelReasonFilter::None
+        );
+        for value in ["", "NONE", "Other", "student", "bogus"] {
+            assert!(
+                cancel_reason_filter_from_contract(value).is_err(),
+                "{value:?}"
+            );
+        }
     }
 
     #[test]
