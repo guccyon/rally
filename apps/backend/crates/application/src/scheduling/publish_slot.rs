@@ -480,6 +480,24 @@ mod tests {
             )))
         }
 
+        async fn add_series_to_calendar<F>(
+            &self,
+            _coach_id: AccountId,
+            _span: (std::time::SystemTime, std::time::SystemTime),
+            _plan: F,
+        ) -> Result<Vec<domain::scheduling::SeriesOccurrence>, AddToCalendarError>
+        where
+            F: FnOnce(
+                    &mut domain::scheduling::CoachCalendar,
+                )
+                    -> Result<Vec<domain::scheduling::SeriesOccurrence>, SchedulingError>
+                + Send,
+        {
+            Err(AddToCalendarError::Unavailable(Unavailable::new(
+                "connection refused",
+            )))
+        }
+
         async fn update<F>(
             &self,
             _slot_id: SlotId,
