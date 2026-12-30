@@ -263,6 +263,8 @@ async fn headquarters_lists_bookings_cancelled_in_the_days_newest_first() {
             "starts_at": "2026-11-19T16:00:00Z",
             "cancelled_at": "2026-11-01T01:00:00Z",
             "cancelled_by": "student",
+            // 生徒が理由を答えなかったキャンセルは、理由の記録なし（欄は省かず null）
+            "cancel_reason": null,
         })
     );
 }
@@ -784,4 +786,76 @@ async fn booking_detail_on_the_same_level_still_reads_a_booking() {
     let (status, body) = get(&app, &format!("/bookings/{id}"), HEADQUARTERS).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["booking"]["booking_id"], id);
+}
+
+/// `cancel_reason`（`BookingCancelReason` の 6 値か、理由の記録がないことを表す `none`）以外は 422。値の綴りは契約のとおり
+/// （大文字・空・未知の値は通さない）。
+#[tokio::test]
+async fn cancel_reason_query_accepts_only_the_contract_values() {
+    let admin = support::Contract::load("admin-web");
+    let (bookings, _) = bookings().await;
+    let app = app_at(nov1(10 * DAY), bookings).await;
+
+    for value in [
+        "coach_leave",
+        "schedule_conflict",
+        "illness_or_injury",
+        "coach_mismatch",
+        "app_trouble",
+        "other",
+        "none",
+    ] {
+        let (status, body) = get(
+            &app,
+            &format!("{PATH}?from=2026-11-01&to=2026-11-02&cancel_reason={value}"),
+            HEADQUARTERS,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}: {body}");
+        admin.assert_response("get", PATH, status, &body);
+    }
+    for value in ["bogus", "Other", "NONE", "student", "", "schedule-conflict"] {
+        let (status, body) = get(
+            &app,
+            &format!("{PATH}?cancel_reason={value}"),
+            HEADQUARTERS,
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value:?}: {body}");
+        admin.assert_response("get", PATH, status, &body);
+        assert_eq!(body["code"], "validation_failed", "{value:?}");
+    }
+}
+
+/// 生徒がキャンセルした（理由の記録がない）予約は `none` で出て、5 つの理由とお休みでは出ない。
+/// 今の `bookings()` は生徒のキャンセルだけで、どれも理由の記録がない。
+#[tokio::test]
+async fn cancel_reason_none_keeps_the_bookings_without_a_recorded_reason_only() {
+    let (bookings, made) = bookings().await;
+    let app = app_at(nov1(6 * DAY + 8 * HOUR), bookings).await;
+
+    let (status, body) = get(&app, &format!("{PATH}?cancel_reason=none"), HEADQUARTERS).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        booking_ids(&body),
+        ids(&made, &[5, 2, 3, 1]),
+        "理由の記録がない 4 件がそのまま並ぶ（期間と並べ方は変わらない）: {body}"
+    );
+    for value in [
+        "coach_leave",
+        "schedule_conflict",
+        "illness_or_injury",
+        "coach_mismatch",
+        "app_trouble",
+        "other",
+    ] {
+        let (status, body) = get(
+            &app,
+            &format!("{PATH}?cancel_reason={value}"),
+            HEADQUARTERS,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{value}: {body}");
+        assert_eq!(body["bookings"], json!([]), "{value}: {body}");
+    }
 }

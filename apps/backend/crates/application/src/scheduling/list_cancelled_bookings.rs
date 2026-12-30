@@ -359,6 +359,7 @@ mod tests {
             lesson_menu_id: None,
             sport: None,
             cancelled_by: None,
+            cancel_reason: None,
         }
     }
 
@@ -1055,5 +1056,92 @@ mod tests {
         assert!(list.coaches.is_empty() && list.students.is_empty());
         assert!(lookup.coaches_asked.lock().unwrap().is_empty());
         assert!(lookup.students_asked.lock().unwrap().is_empty());
+    }
+    /// 理由で絞る。コーチのお休みで本部がキャンセルした予約は `coach_leave`（お休みの記録との結びつきから戻す。
+    /// `GetBooking` と同じ規則）で、理由の記録がない生徒のキャンセルは `none`。お休みのキャンセルは `none` に入らない。
+    #[tokio::test]
+    async fn narrows_by_the_cancel_reason_with_the_coach_leave_restored() {
+        use super::super::CoachLeaveRepository as _;
+        use domain::scheduling::{
+            BookingCancelReason, CancelReasonFilter, CoachLeave, CoachLeaveId, CoachLeaveNote,
+            CoachLeaveRequest,
+        };
+
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots(
+            [(1, COACH), (2, COACH)].map(|(id, coach)| slot(id, coach)),
+        ));
+        let by_leave = book(&bookings, STUDENT, 1).await;
+        let by_student = book(&bookings, STUDENT, 2).await;
+        cancel(&bookings, &by_student, at(2, 12)).await;
+        // 枠 1（11 月 20 日 1 時）の日だけのお休みを、11 月 2 日 0 時に本部が始める
+        let day = calendar_day::of(by_leave.starts_at());
+        let period = calendar_day::days(day, day).unwrap();
+        let request = CoachLeaveRequest {
+            coach_id: COACH,
+            period,
+            note: CoachLeaveNote::new("").unwrap(),
+            requested_by: AccountId::from_u128(9),
+            expected_booking_ids: BTreeSet::from([by_leave.id()]),
+        };
+        bookings
+            .start_coach_leave(COACH, period, |slots, existing, leaves| {
+                CoachLeave::start(
+                    CoachLeaveId::from_u128(5),
+                    &request,
+                    at(2, 0),
+                    slots,
+                    existing,
+                    leaves,
+                )
+                .map(|(leave, _)| leave)
+            })
+            .await
+            .unwrap();
+
+        let ids = |filter: Option<CancelReasonFilter>| {
+            let bookings = bookings.clone();
+            async move {
+                let list = list_cancelled_bookings(bookings, RecordingLookup::default(), at(10, 0))
+                    .execute(ListCancelledBookingsQuery {
+                        cancel_reason: filter,
+                        ..query(Some(date(2)), Some(date(3)))
+                    })
+                    .await
+                    .unwrap();
+                list.bookings
+                    .iter()
+                    .map(|b| (b.slot_id().as_u128(), b.cancel_reason()))
+                    .collect::<Vec<_>>()
+            }
+        };
+        assert_eq!(
+            ids(None).await,
+            [
+                (2, None),
+                (1, Some(BookingCancelReason::CoachLeave)),
+            ],
+            "絞らなければ両方（お休みのキャンセルには理由 coach_leave が付く）"
+        );
+        assert_eq!(
+            ids(Some(CancelReasonFilter::Reason(BookingCancelReason::CoachLeave))).await,
+            [(1, Some(BookingCancelReason::CoachLeave))]
+        );
+        assert_eq!(
+            ids(Some(CancelReasonFilter::None)).await,
+            [(2, None)],
+            "お休みのキャンセルは none に入らない"
+        );
+        for reason in [
+            BookingCancelReason::ScheduleConflict,
+            BookingCancelReason::IllnessOrInjury,
+            BookingCancelReason::CoachMismatch,
+            BookingCancelReason::AppTrouble,
+            BookingCancelReason::Other,
+        ] {
+            assert!(
+                ids(Some(CancelReasonFilter::Reason(reason))).await.is_empty(),
+                "{reason:?}"
+            );
+        }
     }
 }

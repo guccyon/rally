@@ -22,6 +22,7 @@ mod group_live_lessons;
 mod group_slots;
 mod headquarters_booking_details;
 mod headquarters_bookings;
+mod headquarters_cancel_reasons;
 mod headquarters_cancelled_bookings;
 mod headquarters_live_lesson_session_ends;
 mod headquarters_live_lesson_sessions;
