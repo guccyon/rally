@@ -1331,6 +1331,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coaches/me/student-notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 自分の生徒とメモの冒頭の一覧（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+         *     「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+         *     文字数は Unicode のコードポイントで数える。
+         *
+         *     - 自分の生徒を、メモの有無にかかわらず返す。各項目にはメモがあるときだけ `note`（冒頭 `excerpt` と最後に直した時刻 `updated_at`）を載せる。
+         *       本文の全文は載せない（`getMyStudentNote`）。`excerpt` は本文の最初の「空白だけでない行」の、前後の空白を除いた先頭 100 文字
+         *     - 並べ方: 直近の接点（その生徒の予約のスロットの開始時刻と、動画を送った時刻のうち最も遅いもの）の新しい順。同じなら `student_id` の順
+         *     - `note` に `with` を付ければメモのある生徒だけ、`without` を付ければ無い生徒だけ。省けば全員。ほかの値は 422 `validation_failed`
+         *     - ページングはしない。生徒がいなければ `students` は空の配列
+         *     - 照会だけで、何も保存しない
+         *
+         *     行動イベントは発火しない。
+         */
+        get: operations["listMyStudentNotes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coaches/me/students/{student_id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 生徒 1 人のメモ（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+         *     「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+         *     `student_id` が自分の生徒でない・存在しない・UUID でないときは、どれも同じ 404 `not_found`（生徒の存在を明かさない）。
+         *     文字数は Unicode のコードポイントで数える。
+         *
+         *     - メモが無ければ `note` は null。自分の生徒でない・存在しない・UUID でないときは 404
+         *     - 次のレッスン `next_lesson`・前回のレッスン `previous_lesson` を添える。どちらもこの生徒の、自分のスロットへの予約のうち
+         *       キャンセル済みでないもの。次は開始時刻がサーバーの今以降で最も早いもの、前回は今より前で最も遅いもの。無ければ載せない
+         *     - 照会だけで、何も保存しない
+         *
+         *     行動イベントは発火しない。
+         */
+        get: operations["getMyStudentNote"];
+        /**
+         * 生徒のメモの保存（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+         *     「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+         *     `student_id` が自分の生徒でない・存在しない・UUID でないときは、どれも同じ 404 `not_found`（生徒の存在を明かさない）。
+         *     文字数は Unicode のコードポイントで数える。
+         *
+         *     メモを作る・直す・消すを 1 つの操作で行う。画面が開いたときの版 `expected_revision` を送り返し、ほかの画面で直されたメモを黙って上書きしない。
+         *     本文は前後の空白を除いて空なら「メモを消す」意味になる。2000 文字を超えれば 422 `validation_failed`。
+         *
+         *     | 前の状態 | `expected_revision` | `body` | 結果 |
+         *     |---|---|---|---|
+         *     | メモなし | null | 空でない | 作る（`revision` 1） |
+         *     | メモなし | null | 空 | 何もしない（200、`note: null`） |
+         *     | メモあり（n） | n | 空でない | 直す（`revision` n+1、`updated_at` を今に） |
+         *     | メモあり（n） | n | 空 | 消す（200、`note: null`） |
+         *     | メモあり（n） | null か n 以外 | — | 409 `note_revision_conflict`。変えない |
+         *     | メモなし | 数値 | — | 409 `note_revision_conflict`（ほかの画面で消された）。変えない |
+         *
+         *     - 自分の生徒でない・存在しない → 404（新しく書くときだけ関係を確かめる。既にメモがあれば確かめ直さない）
+         *     - 応答は保存したあとの `CoachStudentNoteDetail`（`getMyStudentNote` と同じ形）
+         *     - 本文をログに出さない
+         *
+         *     行動イベントは発火しない。
+         */
+        put: operations["saveMyStudentNote"];
+        post?: never;
+        /**
+         * 生徒のメモの削除（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+         *     「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+         *     `student_id` が自分の生徒でない・存在しない・UUID でないときは、どれも同じ 404 `not_found`（生徒の存在を明かさない）。
+         *     文字数は Unicode のコードポイントで数える。
+         *
+         *     - 開いたときの版を `expected_revision`（必須。1 以上の整数）で送る。無い・整数でないときは 422 `validation_failed`
+         *     - メモが無ければ何もせず 200（何度消しても同じ）。版が違えば 409 `note_revision_conflict`（変えない）
+         *     - 応答は消したあとの `CoachStudentNoteDetail`（`note: null`）
+         *
+         *     行動イベントは発火しない。
+         */
+        delete: operations["deleteMyStudentNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lesson-menus": {
         parameters: {
             query?: never;
@@ -4435,11 +4534,78 @@ export interface components {
             /** @description 画面にそのまま出せる理由の文（例「初回レッスンが 5 件以上のコーチがいないため、出せません。」） */
             message: string;
         };
+        /** @description コーチの自分の生徒とメモの冒頭の一覧（並べ方は `listMyStudentNotes` の説明） */
+        CoachStudentNoteList: {
+            /** @description 自分の生徒。直近の接点の新しい順（同じなら `student_id` の順）。ページングしない */
+            students: components["schemas"]["CoachStudentNoteSummary"][];
+        };
+        /** @description コーチの自分の生徒 1 人と、メモがあるときはその冒頭 */
+        CoachStudentNoteSummary: {
+            /** Format: uuid */
+            student_id: string;
+            /** @description 生徒のアカウントの表示名。引けないときは載らない */
+            student_display_name?: string;
+            note?: components["schemas"]["CoachStudentNoteExcerpt"];
+        };
+        /** @description 一覧に載せるメモの冒頭。メモがあるときだけ載る */
+        CoachStudentNoteExcerpt: {
+            /** @description 本文の最初の「空白だけでない行」の、前後の空白を除いた先頭 100 文字（切り方は backend の 1 か所。省略の「…」は画面の表示だけ） */
+            excerpt: string;
+            /**
+             * Format: date-time
+             * @description 最後に直した時刻
+             */
+            updated_at: string;
+        };
+        /** @description 生徒 1 人のメモと、次・前回のレッスンの日時（コーチ本人だけが読める） */
+        CoachStudentNoteDetail: {
+            /** Format: uuid */
+            student_id: string;
+            /** @description 生徒のアカウントの表示名。引けないときは載らない */
+            student_display_name?: string;
+            /** @description メモ。無ければ null */
+            note: components["schemas"]["CoachStudentNote"] | null;
+            next_lesson?: components["schemas"]["CoachStudentNoteLesson"];
+            previous_lesson?: components["schemas"]["CoachStudentNoteLesson"];
+        };
+        /** @description コーチが生徒ごとに残す自分だけのメモ（glossary の coach_student_note） */
+        CoachStudentNote: {
+            /** @description 本文（書いたとおり）。上限はコードポイントの数 */
+            body: string;
+            /** @description 版。直すたびに 1 ずつ増える。保存・削除で `expected_revision` に送り返す */
+            revision: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description メモに添える、この生徒の予約のレッスンの日時 */
+        CoachStudentNoteLesson: {
+            /** Format: uuid */
+            booking_id: string;
+            /**
+             * Format: date-time
+             * @description スロットの開始時刻
+             */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description スロットの終了時刻
+             */
+            ends_at: string;
+        };
+        /** @description 生徒のメモの保存（`saveMyStudentNote`）。結果の表は操作の説明 */
+        SaveCoachStudentNoteRequest: {
+            /** @description 本文。前後の空白を除いて空なら「メモを消す」意味になる。2000 文字（コードポイント）を超えれば 422 `validation_failed` */
+            body: string;
+            /** @description 画面が開いたときの `note.revision`。メモが無かったなら null */
+            expected_revision: number | null;
+        };
         /**
          * @description 機械可読のエラー種別。値は追加しうる（クライアントは未知の値を汎用エラーとして扱う）。
          * @enum {string}
          */
-        ErrorCode: "unauthorized" | "forbidden" | "not_found" | "validation_failed" | "slot_overlaps" | "slot_has_active_booking" | "slot_already_started" | "slot_already_closed" | "slot_not_started" | "invalid_booking_state" | "invalid_session_state" | "invalid_video_state" | "review_payment_not_confirmed" | "chat_not_entitled" | "coach_already_suspended" | "coach_not_suspended" | "lesson_menu_unpublished_by_headquarters" | "lesson_menu_already_unpublished_by_headquarters" | "lesson_menu_not_unpublished_by_headquarters" | "lesson_review_not_low_rated" | "announcement_already_withdrawn" | "leave_preview_outdated" | "coach_leave_overlaps" | "email_already_registered";
+        ErrorCode: "unauthorized" | "forbidden" | "not_found" | "validation_failed" | "slot_overlaps" | "slot_has_active_booking" | "slot_already_started" | "slot_already_closed" | "slot_not_started" | "invalid_booking_state" | "invalid_session_state" | "invalid_video_state" | "review_payment_not_confirmed" | "chat_not_entitled" | "coach_already_suspended" | "coach_not_suspended" | "lesson_menu_unpublished_by_headquarters" | "lesson_menu_already_unpublished_by_headquarters" | "lesson_menu_not_unpublished_by_headquarters" | "lesson_review_not_low_rated" | "announcement_already_withdrawn" | "leave_preview_outdated" | "coach_leave_overlaps" | "email_already_registered" | "note_revision_conflict";
         Error: {
             code: components["schemas"]["ErrorCode"];
             /** @description 人間向けの説明（表示用ではない） */
@@ -4474,7 +4640,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description 現在の状態では実行できない（同じコーチの枠と期間が重なる、取り下げる枠に予約が入っている、添削が返却済み、予約が未確定、通話セッションが終了済み、コーチの受付がすでに停止中・停止中でない、レッスンメニューを本部が非公開にしている・していない、お知らせがすでに取り下げてある、対応済みにする評価が低い評価でない、登録するコーチのメールアドレスがすでに登録されているなど） */
+        /** @description 現在の状態では実行できない（同じコーチの枠と期間が重なる、取り下げる枠に予約が入っている、添削が返却済み、予約が未確定、通話セッションが終了済み、コーチの受付がすでに停止中・停止中でない、レッスンメニューを本部が非公開にしている・していない、お知らせがすでに取り下げてある、対応済みにする評価が低い評価でない、登録するコーチのメールアドレスがすでに登録されている、生徒のメモがほかの画面で直されているなど） */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -4494,6 +4660,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description 生徒のアカウント ID */
+        StudentId: string;
         MessageThreadId: string;
     };
     requestBodies: never;
@@ -5466,6 +5634,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LessonMenu"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listMyStudentNotes: {
+        parameters: {
+            query?: {
+                /** @description `with` はメモのある生徒だけ、`without` は無い生徒だけ。省けば全員 */
+                note?: "with" | "without";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 自分の生徒とメモの冒頭の一覧 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachStudentNoteList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    getMyStudentNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 生徒のアカウント ID */
+                student_id: components["parameters"]["StudentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 生徒 1 人のメモ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachStudentNoteDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    saveMyStudentNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 生徒のアカウント ID */
+                student_id: components["parameters"]["StudentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCoachStudentNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description 保存したあとの生徒のメモ */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachStudentNoteDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    deleteMyStudentNote: {
+        parameters: {
+            query: {
+                /** @description 画面が開いたときの `note.revision` */
+                expected_revision: number;
+            };
+            header?: never;
+            path: {
+                /** @description 生徒のアカウント ID */
+                student_id: components["parameters"]["StudentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 消したあとの生徒のメモ（`note` は null） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachStudentNoteDetail"];
                 };
             };
             401: components["responses"]["Unauthorized"];
