@@ -9,7 +9,7 @@ use super::NoteSaveError;
 use crate::Unavailable;
 
 /// コーチの生徒のメモの保存先のポート。実装はテスト・ローカル起動用の
-/// [`crate::in_memory::InMemoryCoachStudentNoteRepository`]（Postgres の実装は続きの PR）。
+/// [`crate::in_memory::InMemoryCoachStudentNoteRepository`]、Postgres の実装は `infra::PgCoachStudentNoteRepository`。
 ///
 /// コーチと生徒の組に 1 行。読むのも書くのも、呼んだコーチの行だけ（コーチの ID で引く）。
 pub trait CoachStudentNoteRepository: Send + Sync {

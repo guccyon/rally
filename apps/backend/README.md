@@ -186,6 +186,12 @@ domain は列挙型と値（`AccountId` は `u128`）だけを持ち、外部の
 - お気に入りは matching の持ち物（Postgres の `matching` スキーマ。マイグレーション `20261101000001_expand_favorite_coaches.sql`。生徒は役割つきの外部キー、相手は `identity.coaches`）。入れる・一覧のコーチの表示名と提供スポーツは catalog の `CreateLessonMenu` と同じく `AccountRepository::find` で読み、評価の件数と平均は `CoachReviewSummaryLookup`
 - テスト: `crates/domain/src/matching/favorite_coach.rs`（生徒だけ・相手はコーチだけ）、`application::matching::add_favorite_coach`（1 件で最初の時刻・ない / ゴルフだけのコーチ・生徒でない・コーチでない）・`remove_favorite_coach`・`list_favorite_coaches`（並べ方・表示名・評価・ないコーチは載せない）、`crates/interface/tests/it/favorite_coaches.rs`（契約の形・200・404・401・403）、`crates/infra/tests/it/pg_favorite_coach_repository.rs`・`schema.rs`（Postgres の往復・組で 1 件・役割の外部キー。`--include-ignored`）、`crates/server/tests/it/favorite_coaches.rs`（Postgres の組み立てで `is_favorite` まで通す。`--include-ignored`）
 
+## matching: コーチの生徒のメモの保存先（t-602 の c2）
+
+- 保存先は Postgres の `matching.coach_student_notes`（移行 `20261231000001_expand_coach_student_notes.sql`。新しい表を足すだけ）。コーチと生徒の組で 1 行、版 `revision` は 1 から。API は続きの PR（c3）で足す
+- 実装は 2 つ。`infra::PgCoachStudentNoteRepository`（Create は `INSERT ... ON CONFLICT DO NOTHING`、Update・Delete は `WHERE coach_id・student_id・revision = 前の版` で 0 行なら `NoteSaveError::Conflict`）と、`infra::PgCoachStudentLookup`（「自分の生徒」= そのコーチのスロットへの予約〈状態を問わない〉か、`async_lesson.videos.coach_id` が本人の動画。`lessons_around` はキャンセル済みを除く）。本文（body）はログにも誤りの文にも出さない
+- テスト: `crates/infra/tests/it/pg_coach_student_note_repository.rs`・`pg_coach_student_lookup.rs`・`schema.rs`（Postgres が要るので既定では走らない）。`DATABASE_URL` を設定して `cargo test -p infra -- --include-ignored` で流す
+
 ## profile: 生徒が見るコーチの紹介（D98）
 
 - `GET /coaches/{coach_id}`（student-app の `getCoachProfile`）: 生徒だけが呼べる（`require_role(&[Role::Student])`。コーチ・本部は 403）。コーチの `coach_id`・`display_name`・`bio`（書いていなければ null）・`sports`（提供スポーツを `Sport` の順で。ゴルフは載せない）・`is_favorite`（トークンの生徒のお気に入りか。profile のポート `CoachFavoriteLookup` を matching の `MatchingCoachFavoriteLookup` が実装する）を返す。行動イベントは発火しない
