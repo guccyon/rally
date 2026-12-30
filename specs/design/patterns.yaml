@@ -25,6 +25,10 @@ patterns:
         why: 生徒と本部が同じ順で見られ、説明の文と食い違わない
         check: design_inspector
       - level: should
+        statement: 例外として、コーチを探す（student-app）は、お気に入りのコーチを上の「お気に入りのコーチ」欄に、全員を下の「すべてのコーチ」欄に分けて出す（どちらも API が返した順のまま。お気に入りが 0 人なら欄を分けない）。ホームのお気に入りの欄（入れた時刻の新しい順）とは並びが違う
+        why: 人数が増えてもお気に入りをすぐ見つけられ、全員の一覧は見比べるためにそのまま残る
+        check: design_inspector
+      - level: should
         statement: 1 行に出すのは題・日時・状態の 3 つまで。残りは詳細へ
         why: スマホで一目で見比べられる
         check: design_inspector

@@ -1446,6 +1446,17 @@ export const FIXTURES: Fixture[] = [
     } satisfies Schemas["HeadquartersBookingList"],
   },
   {
+    // 状態「確定待ち」で絞った予約の一覧（hq-bookings-by-status）。絞らない `/bookings` より前に置く。
+    method: "GET",
+    path: "/bookings",
+    query: { status: "pending" },
+    body: {
+      from: "2026-10-26",
+      to: "2026-11-01",
+      bookings: HQ_BOOKINGS.filter((item) => item.booking.status === "pending"),
+    } satisfies Schemas["HeadquartersBookingList"],
+  },
+  {
     method: "GET",
     path: "/bookings",
     body: {

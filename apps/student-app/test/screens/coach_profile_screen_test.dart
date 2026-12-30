@@ -40,7 +40,9 @@ void main() {
       initial: home,
     );
     await tapText(tester, 'コーチを探す');
-    await tapText(tester, name);
+    // お気に入りのコーチは上の欄と全員の欄に 2 行出るので、最初の行を押す
+    await tester.tap(find.text(name).first);
+    await tester.pumpAndSettle();
     return container;
   }
 
@@ -438,16 +440,18 @@ void main() {
     await tester.tap(find.byTooltip('コーチの一覧に戻る'));
     await tester.pumpAndSettle();
     expect(api.calls, ['addFavoriteCoach']);
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    // 上のお気に入りの欄と下の全員の欄の 2 行にハートが付く
+    expect(find.byIcon(Icons.favorite), findsNWidgets(2));
     expect(
       find.descendant(
         of: find.ancestor(of: find.text('佐藤'), matching: find.byType(ListTile)),
         matching: find.byIcon(Icons.favorite),
       ),
-      findsOneWidget,
+      findsNWidgets(2),
     );
 
-    await tapText(tester, '佐藤');
+    await tester.tap(find.text('佐藤').first);
+    await tester.pumpAndSettle();
     // 開き直すと紹介を読み直し、お気に入りのまま
     expect(find.text('お気に入りから外す'), findsOneWidget);
     api.calls.clear();

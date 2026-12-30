@@ -189,6 +189,7 @@ export function headquartersApi(client: ApiClient) {
       trial?: boolean;
       lesson_menu_id?: string;
       sport?: Schemas["Sport"];
+      status?: Schemas["BookingStatus"][];
     }) =>
       call(() => client.GET("/bookings", { params: { query } })),
     listCancelledBookings: (filter: {
