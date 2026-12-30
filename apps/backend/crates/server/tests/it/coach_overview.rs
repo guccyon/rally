@@ -356,7 +356,7 @@ async fn counts_bookings_of_the_coach_cancelled_in_the_last_30_days_from_postgre
     let router =
         server::router_with_postgres(pool, clock.clone(), RecordingAnalyticsSink::default());
 
-    // たなかの枠を 4 つ、いとうの枠を 1 つ開け、生徒がすべて予約する（枠の開始は 30 日後から）
+    // たなかの枠を 4 つ、いとうの枠を 1 つ開け、生徒がすべて予約する（枠の開始は固定した時計の START_AHEAD_DAYS（90）日後から）
     subscribe(&router, &taro_token).await;
     let mut bookings = Vec::new();
     for (i, token) in [
