@@ -12,7 +12,7 @@ use application::{
     },
     lesson::LessonCompletionRepository,
     live_lesson::{LiveLessonSessionRepository, VideoCallProvider},
-    matching::FavoriteCoachRepository,
+    matching::{CoachStudentLookup, CoachStudentNoteRepository, FavoriteCoachRepository},
     messaging::MessageThreadRepository,
     notification::{
         AnnouncementDraftRepository, AnnouncementRepository, NotificationRepository,
@@ -47,6 +47,8 @@ pub(crate) trait Ports {
     type LessonMenus: LessonMenuRepository + Clone + 'static;
     type CoachAcceptances: CoachAcceptanceRepository + Clone + 'static;
     type FavoriteCoaches: FavoriteCoachRepository + Clone + 'static;
+    type CoachStudentNotes: CoachStudentNoteRepository + Clone + 'static;
+    type CoachStudents: CoachStudentLookup + Clone + 'static;
     type Announcements: AnnouncementRepository + Clone + 'static;
     type AnnouncementDrafts: AnnouncementDraftRepository + Clone + 'static;
     type Clock: Clock + Clone + 'static;
@@ -71,6 +73,10 @@ pub(crate) trait Ports {
     fn lesson_menus(&self) -> Self::LessonMenus;
     fn coach_acceptances(&self) -> Self::CoachAcceptances;
     fn favorite_coaches(&self) -> Self::FavoriteCoaches;
+    /// コーチが生徒ごとに残す自分だけのメモ。
+    fn coach_student_notes(&self) -> Self::CoachStudentNotes;
+    /// コーチの「自分の生徒」と、その生徒のレッスンの日時（予約・動画の保存先から読む）。
+    fn coach_students(&self) -> Self::CoachStudents;
     /// 本部が送ったお知らせの記録。
     fn announcements(&self) -> Self::Announcements;
     /// 本部が書きかけで残したお知らせの下書き。

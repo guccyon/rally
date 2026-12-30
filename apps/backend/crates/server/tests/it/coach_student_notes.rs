@@ -310,12 +310,13 @@ async fn the_coach_creates_updates_deletes_and_lists_notes_in_postgres(pool: PgP
         body["previous_lesson"]["booking_id"],
         booking_id_uuid::format(previous_booking.id())
     );
-    let created_at = body["note"]["created_at"].clone();
 
     // 読める。一覧にはメモの冒頭が載り、note=with/without で絞れる
     let (status, body) = get(&router, sakura, &token).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["note"]["revision"], 1);
+    // 作成の応答の時刻は時計のまま（ナノ秒）で、保存した値は Postgres の精度（マイクロ秒）。直した後と比べるのは読み直した値
+    let created_at = body["note"]["created_at"].clone();
     let (_, body) = list(&router, "?note=with", &token).await;
     assert_eq!(body["students"].as_array().unwrap().len(), 1, "{body}");
     assert_eq!(
