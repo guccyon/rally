@@ -7,6 +7,7 @@
 //!
 //! 鍵のない設定（モック）で今までどおり `mock.` のトークンが通ることは、ほかの `tests/` がそのまま確かめている。
 
+use crate::future_day;
 use application::{
     identity::{TokenClaims, TokenIssuer},
     in_memory::RecordingAnalyticsSink,
@@ -94,8 +95,8 @@ async fn register_student(router: &Router) -> String {
 fn slot() -> Value {
     json!({
         "sport": "tennis",
-        "starts_at": "2099-01-01T10:00:00Z",
-        "ends_at": "2099-01-01T11:00:00Z",
+        "starts_at": format!("{}T10:00:00Z", future_day(0)),
+        "ends_at": format!("{}T11:00:00Z", future_day(0)),
     })
 }
 
@@ -136,7 +137,10 @@ async fn headquarters_coach_and_student_operations_pass_with_signed_tokens() {
     let headquarters = token(&tokens, HEADQUARTERS, Role::Headquarters);
     let (status, body) = send(
         &router,
-        get("/slot-supply?from=2099-01-01&to=2099-01-31", &headquarters),
+        get(
+            &format!("/slot-supply?from={}&to={}", future_day(0), future_day(30)),
+            &headquarters,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -162,8 +166,11 @@ async fn handmade_mock_tokens_are_rejected_for_every_role() {
 
     // 任意の ID の本部のトークン
     let headquarters = token(&MockTokenService, HEADQUARTERS, Role::Headquarters);
-    for path in ["/students", "/slot-supply?from=2099-01-01&to=2099-01-31"] {
-        let (status, body) = send(&router, get(path, &headquarters)).await;
+    for path in [
+        "/students".to_string(),
+        format!("/slot-supply?from={}&to={}", future_day(0), future_day(30)),
+    ] {
+        let (status, body) = send(&router, get(&path, &headquarters)).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}: {body}");
     }
 

@@ -8,6 +8,7 @@
 //! Postgres が要るので既定では走らない（`#[ignore]`）。`DATABASE_URL` を設定して
 //! `cargo test -p server --test it coach_acceptance:: -- --include-ignored` で走らせる。
 
+use crate::future_day;
 use application::{
     clock::SystemClock,
     identity::{
@@ -73,7 +74,7 @@ async fn register(pool: &PgPool, email: &str, role: Role, sports: Vec<Sport>) ->
     (account_id_uuid::format(account.id()), token)
 }
 
-/// `coach` が 2099-01-01 の `hour` 時から 1 時間のテニスの枠を公開し、スロット ID を返す。
+/// `coach` が 基準の日（future_day(0)）の `hour` 時から 1 時間のテニスの枠を公開し、スロット ID を返す。
 async fn publish(router: &Router, coach: &str, hour: u32) -> String {
     let (status, slot) = send(
         router,
@@ -82,8 +83,8 @@ async fn publish(router: &Router, coach: &str, hour: u32) -> String {
         coach,
         Some(json!({
             "sport": "tennis",
-            "starts_at": format!("2099-01-01T{hour}:00:00Z"),
-            "ends_at": format!("2099-01-01T{}:00:00Z", hour + 1),
+            "starts_at": format!("{}T{hour}:00:00Z", future_day(0)),
+            "ends_at": format!("{}T{}:00:00Z", future_day(0), hour + 1),
         })),
     )
     .await;

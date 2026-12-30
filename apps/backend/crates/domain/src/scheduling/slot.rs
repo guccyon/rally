@@ -8,6 +8,10 @@ use crate::{
     profile::CoachSportFilter,
 };
 
+/// 公開する枠の開始の上限（公開する時刻から 366 日）。閏年をまたいでも「ちょうど 1 年先」を含められるよう、
+/// 365 日でなく 366 日にする。
+const MAX_START_AHEAD: Duration = Duration::from_secs(366 * 24 * 60 * 60);
+
 /// スロット（glossary の slot）。コーチが公開する予約枠で、開始は終了より前。
 ///
 /// 期間は開始を含み終了を含まない（`[starts_at, ends_at)`）。前の枠の終了と次の枠の開始が
@@ -62,6 +66,16 @@ impl Slot {
     pub fn ensure_starts_after(&self, now: SystemTime) -> Result<(), SchedulingError> {
         if self.starts_at <= now {
             return Err(SchedulingError::SlotStartsInThePast);
+        }
+        Ok(())
+    }
+
+    /// 公開する枠の開始が、時刻 `now` から [`MAX_START_AHEAD`]（366 日）以内かを確かめる。それより先なら
+    /// [`SchedulingError::SlotStartsTooFarAhead`]（ちょうど 366 日先は公開できる）。公開のときだけ呼ぶ
+    /// （[`Slot::restore`] は保存した枠を読み戻すだけなので確かめない）。
+    pub fn ensure_starts_within(&self, now: SystemTime) -> Result<(), SchedulingError> {
+        if self.starts_at > now + MAX_START_AHEAD {
+            return Err(SchedulingError::SlotStartsTooFarAhead);
         }
         Ok(())
     }

@@ -11,6 +11,7 @@
 //! Postgres が要るので既定では走らない（`#[ignore]`）。`DATABASE_URL` を設定して
 //! `cargo test -p server --test it students:: -- --include-ignored` で走らせる。
 
+use crate::day_from;
 use std::time::{Duration, SystemTime};
 
 use application::{
@@ -152,8 +153,8 @@ async fn headquarters_sees_contract_and_last_booking_of_students(pool: PgPool) {
         Some(&coach),
         Some(json!({
             "sport": "tennis",
-            "starts_at": "2099-01-01T10:00:00Z",
-            "ends_at": "2099-01-01T11:00:00Z",
+            "starts_at": format!("{}T10:00:00Z", day_from(at(0), 0)),
+            "ends_at": format!("{}T11:00:00Z", day_from(at(0), 0)),
         })),
     )
     .await;
@@ -269,7 +270,7 @@ async fn headquarters_sees_contract_and_last_booking_of_students(pool: PgPool) {
     }
 }
 
-/// 生徒 `student` が月額（standard）を始め、コーチ `coach` が 2099-01-01 の `hour` 時（UTC）から 1 時間の枠を公開し、
+/// 生徒 `student` が月額（standard）を始め、コーチ `coach` が 基準の日（day_from(at(0), 0)）の `hour` 時（UTC）から 1 時間の枠を公開し、
 /// 生徒がその枠を予約する。予約の ID を返す。
 async fn book_new_slot(router: &Router, student: &str, coach: &str, hour: u32) -> String {
     let (status, body) = send(
@@ -288,8 +289,8 @@ async fn book_new_slot(router: &Router, student: &str, coach: &str, hour: u32) -
         Some(coach),
         Some(json!({
             "sport": "tennis",
-            "starts_at": format!("2099-01-01T{hour:02}:00:00Z"),
-            "ends_at": format!("2099-01-01T{:02}:00:00Z", hour + 1),
+            "starts_at": format!("{}T{hour:02}:00:00Z", day_from(at(0), 0)),
+            "ends_at": format!("{}T{:02}:00:00Z", day_from(at(0), 0), hour + 1),
         })),
     )
     .await;

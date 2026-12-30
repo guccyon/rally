@@ -6,6 +6,7 @@
 //! 枠の取り下げ（`POST /coaches/me/slots/{slot_id}/withdraw`）は予約の入っていない枠を閉じ、生徒の予約と同じ枠を
 //! 共有する（予約の入った枠は 409、閉じた枠は予約できない）。細かい検査は interface の `tests/slot_withdrawals.rs`。
 
+use crate::future_day;
 use application::identity::{TokenClaims, TokenIssuer};
 use axum::{
     Router,
@@ -43,8 +44,8 @@ async fn coach_publishes_and_student_finds_the_slot() {
         .into_string();
     let slot = json!({
         "sport": "tennis",
-        "starts_at": "2099-01-01T10:00:00Z",
-        "ends_at": "2099-01-01T11:00:00Z",
+        "starts_at": format!("{}T10:00:00Z", future_day(0)),
+        "ends_at": format!("{}T11:00:00Z", future_day(0)),
     });
 
     let (status, published) = send(&router, post_json("/slots", Some(&coach), slot.clone())).await;
@@ -101,8 +102,8 @@ async fn coach_lists_own_slots_with_whether_a_booking_is_in() {
                 Some(token),
                 json!({
                     "sport": "tennis",
-                    "starts_at": format!("2099-01-01T{hour}:00:00Z"),
-                    "ends_at": format!("2099-01-01T{hour}:30:00Z"),
+                    "starts_at": format!("{}T{hour}:00:00Z", future_day(0)),
+                    "ends_at": format!("{}T{hour}:30:00Z", future_day(0)),
                 }),
             ),
         )
@@ -181,8 +182,8 @@ async fn coach_withdraws_a_slot_without_bookings_and_students_cannot_book_it() {
                 Some(&coach),
                 json!({
                     "sport": "tennis",
-                    "starts_at": format!("2099-01-01T{hour}:00:00Z"),
-                    "ends_at": format!("2099-01-01T{hour}:30:00Z"),
+                    "starts_at": format!("{}T{hour}:00:00Z", future_day(0)),
+                    "ends_at": format!("{}T{hour}:30:00Z", future_day(0)),
                 }),
             ),
         )

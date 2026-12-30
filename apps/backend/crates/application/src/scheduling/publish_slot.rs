@@ -82,7 +82,9 @@ where
             command.ends_at,
             command.capacity,
         )?;
-        slot.ensure_starts_after(self.clock.now())?;
+        let now = self.clock.now();
+        slot.ensure_starts_after(now)?;
+        slot.ensure_starts_within(now)?;
         let slot = match command.lesson_menu_id {
             None => slot,
             Some(id) => {
