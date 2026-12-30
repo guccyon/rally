@@ -279,6 +279,7 @@ where
                             .execute(CancelBookingCommand {
                                 student_id,
                                 booking_id: current.booking.ok_or_else(|| missing("予約"))?,
+                                answer: None,
                             })
                             .await
                             .map_err(|e| failed(&who, "予約のキャンセル", e))?;

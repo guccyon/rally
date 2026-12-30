@@ -26,6 +26,7 @@ mod headquarters_cancel_reasons;
 mod headquarters_cancelled_bookings;
 mod headquarters_live_lesson_session_ends;
 mod headquarters_live_lesson_sessions;
+mod headquarters_student_cancel_answers;
 mod healthz;
 mod incomplete_coach_profiles;
 mod lesson_menu_publications;

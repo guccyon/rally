@@ -433,7 +433,7 @@ async fn recent_booking_count_leaves_out_cancelled_bookings() {
     bookings
         .update(made[0].id(), |booking, slot| {
             booking
-                .cancel(MONTHLY_STUDENT, slot, at(11), true)
+                .cancel(MONTHLY_STUDENT, slot, at(11), true, None)
                 .map(|_| ())
         })
         .await

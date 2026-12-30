@@ -199,7 +199,7 @@ async fn capacity_and_remaining_seats_round_trip(pool: PgPool) {
 
     bookings
         .update(confirmed.id(), |booking, slot| {
-            booking.cancel(first, slot, at(1), true).map(|_| ())
+            booking.cancel(first, slot, at(1), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -523,7 +523,7 @@ async fn search_excludes_full_slots_and_slots_held_by_the_student_before_the_lim
     // キャンセルすると再び出る
     bookings
         .update(held_booking.id(), |booking, slot| {
-            booking.cancel(student, slot, at(1), true).map(|_| ())
+            booking.cancel(student, slot, at(1), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -595,7 +595,7 @@ async fn slots_of_coach_reads_own_slots_of_any_status(pool: PgPool) {
     let to_cancel = reserve(&cancelled).await.unwrap();
     bookings
         .update(to_cancel.id(), |booking, slot| {
-            booking.cancel(student, slot, at(1), true).map(|_| ())
+            booking.cancel(student, slot, at(1), true, None).map(|_| ())
         })
         .await
         .unwrap();

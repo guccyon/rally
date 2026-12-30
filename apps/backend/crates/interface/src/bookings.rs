@@ -20,6 +20,7 @@ use application::{
 };
 use axum::{
     Json, Router,
+    body::Bytes,
     extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     routing::post,
@@ -27,13 +28,19 @@ use axum::{
 use domain::{
     identity::Role,
     profile::DisplayName,
-    scheduling::{Booking, BookingLessonMenu, Slot},
+    scheduling::{
+        Booking, BookingCancelReasonNote, BookingLessonMenu, Slot, StudentCancelAnswer,
+        StudentCancelAnswerError,
+    },
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     auth::{AuthenticatedAccount, TokenVerification, require_role},
-    contract::{booking_status_to_contract, date_time_to_contract, sport_to_contract},
+    contract::{
+        booking_cancel_reason_from_contract, booking_status_to_contract, date_time_to_contract,
+        sport_to_contract,
+    },
     error::ApiError,
     scheduling_error::booking_not_found,
 };
@@ -54,6 +61,39 @@ type Shared<B, J, M, G, A, P, C, K> = State<Arc<BookingsState<B, J, M, G, A, P, 
 pub struct CreateBookingRequest {
     slot_id: String,
     is_trial: bool,
+}
+
+/// student-app の `CancelBookingRequest`。どちらも任意で、未知のキー（廃止した `reason` を含む）は捨てる。
+#[derive(Deserialize)]
+struct CancelBookingRequest {
+    cancel_reason: Option<String>,
+    cancel_reason_note: Option<String>,
+}
+
+/// `cancelBooking` の本文を読む。Content-Type は見ない。空（空白だけを含む）・`{}` は答えなし。読めない本文、
+/// 未知の理由、付けられない答えは 422 `validation_failed`。
+fn cancel_answer_from_body(body: &[u8]) -> Result<Option<StudentCancelAnswer>, ApiError> {
+    if body.iter().all(u8::is_ascii_whitespace) {
+        return Ok(None);
+    }
+    let request: CancelBookingRequest = serde_json::from_slice(body)
+        .map_err(|_| ApiError::validation_failed("キャンセルの本文を読めません"))?;
+    let note = request
+        .cancel_reason_note
+        .as_deref()
+        .map(BookingCancelReasonNote::new)
+        .transpose()?
+        .flatten();
+    let Some(value) = request.cancel_reason else {
+        // 理由がないのに中身のある一言は付けられない（空白だけの一言は一言なし）
+        return match note {
+            Some(_) => Err(StudentCancelAnswerError::NoteWithoutOther.into()),
+            None => Ok(None),
+        };
+    };
+    let reason = booking_cancel_reason_from_contract(&value)
+        .ok_or_else(|| ApiError::validation_failed("未知のキャンセルの理由です"))?;
+    Ok(Some(StudentCancelAnswer::new(reason, note)?))
 }
 
 /// student-app・admin-web の `Booking`。
@@ -159,11 +199,15 @@ where
 /// `POST /bookings/{booking_id}/cancel`。生徒だけが呼べ、キャンセルできるのは自分の予約だけ。
 ///
 /// 回数を消費するかはレスポンスに含めない（契約。判定は境界間イベント `BookingCancelled` の
-/// `consumes_quota` で entitlement に渡す）。リクエストの本文（任意の `reason`）は読まない。
+/// `consumes_quota` で entitlement に渡す）。本文は任意で、省く・空・`{}` は答えなし（今までと同じ）。生徒が任意で付ける
+/// `cancel_reason`（5 値）と、`other` のときだけの `cancel_reason_note`（500 字まで）は予約に残る（本部だけが読む。
+/// 回数・イベントには効かない）。付けられない答えと読めない本文は、予約を読む前に 422 `validation_failed` にする。廃止した
+/// `reason` は今までどおり捨てる。Content-Type は見ない。
 pub async fn cancel_booking<B, J, M, G, A, P, C, K>(
     State(state): Shared<B, J, M, G, A, P, C, K>,
     account: AuthenticatedAccount,
     Path(booking_id): Path<String>,
+    body: Bytes,
 ) -> Result<Json<BookingBody>, ApiError>
 where
     B: BookingRepository,
@@ -175,7 +219,8 @@ where
     C: Clock,
     K: BookingCoachDisplayNameLookup,
 {
-    // 契約の cancelBooking に 422 はないので、UUID でない ID はない予約として扱う
+    let answer = cancel_answer_from_body(&body)?;
+    // 契約の cancelBooking の 422 は答えの検査だけなので、UUID でない ID はない予約として扱う
     let booking_id = booking_id_uuid::parse(&booking_id).map_err(|_| booking_not_found())?;
 
     let booking = state
@@ -183,6 +228,7 @@ where
         .execute(CancelBookingCommand {
             student_id: account.account_id(),
             booking_id,
+            answer,
         })
         .await
         .map_err(ApiError::from)?;

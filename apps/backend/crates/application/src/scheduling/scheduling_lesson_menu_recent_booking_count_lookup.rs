@@ -155,7 +155,7 @@ mod tests {
         bookings
             .update(cancelled.id(), |booking, slot| {
                 booking
-                    .cancel(AccountId::from_u128(104), slot, now(), true)
+                    .cancel(AccountId::from_u128(104), slot, now(), true, None)
                     .map(|_| ())
             })
             .await

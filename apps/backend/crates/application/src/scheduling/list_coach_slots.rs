@@ -187,7 +187,9 @@ mod tests {
         let cancelled = book(&bookings, OTHER_STUDENT, 3).await;
         bookings
             .update(cancelled.id(), |booking, slot| {
-                booking.cancel(OTHER_STUDENT, slot, at(2), true).map(|_| ())
+                booking
+                    .cancel(OTHER_STUDENT, slot, at(2), true, None)
+                    .map(|_| ())
             })
             .await
             .unwrap();
