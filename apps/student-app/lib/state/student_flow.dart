@@ -677,14 +677,34 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     return upcoming.take(limit).toList();
   }
 
+  /// 返却済み（添削が返ってきた）かの判定。ホームと自分の動画の一覧で共通
+  bool _isReturnedVideo(MyVideo v) =>
+      v.reviewStatus == VideoReviewStatus.returned;
+
   /// ホームに出す返ってきた添削: 返却済みの動画を、返却の新しい順に [limit] 件まで
   List<MyVideo> returnedVideos({int limit = 3}) {
     DateTime returnedAt(MyVideo video) => video.returnedAt ?? video.submittedAt;
     final returned = [
       for (final video in state.myVideos ?? const <MyVideo>[])
-        if (video.reviewStatus == VideoReviewStatus.returned) video,
+        if (_isReturnedVideo(video)) video,
     ]..sort((a, b) => returnedAt(b).compareTo(returnedAt(a)));
     return returned.take(limit).toList();
+  }
+
+  /// 自分の動画の一覧の 2 つの欄。返却済み（[returnedVideos] と同じ条件: reviewStatus が returned）と、それ以外（添削待ち）に分ける。
+  /// 欄の中は `listMyVideos` の順（送った新しい順）のまま並べ替えない
+  ({List<MyVideo> returned, List<MyVideo> waiting}) myVideoSections() {
+    final videos = state.myVideos ?? const <MyVideo>[];
+    return (
+      returned: [
+        for (final v in videos)
+          if (_isReturnedVideo(v)) v,
+      ],
+      waiting: [
+        for (final v in videos)
+          if (!_isReturnedVideo(v)) v,
+      ],
+    );
   }
 
   /// スロット検索へ（生徒のスポーツで絞って検索しておく）。[coach] を渡せばそのコーチの枠に絞り、
@@ -1131,15 +1151,13 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
   /// スロットを探す画面から開くときは [fromSlotSearch] を true にする
   /// （契約を始めたあとにチャット・スロットを探す画面へ戻る入口を出す。ほかの入口から開いたら出さない）。
   /// 「戻る」で戻る段（[StudentFlowState.subscriptionReturnStep]）は、脇の画面から開いたらその画面、ほかはホーム
-  void goToSubscription({
-    bool fromChat = false,
-    bool fromSlotSearch = false,
-  }) => state = state.copyWith(
-    step: FlowStep.subscription,
-    subscriptionFromChat: fromChat,
-    subscriptionFromSlotSearch: fromSlotSearch,
-    subscriptionReturnStep: state.step.isAside ? state.step : FlowStep.home,
-  );
+  void goToSubscription({bool fromChat = false, bool fromSlotSearch = false}) =>
+      state = state.copyWith(
+        step: FlowStep.subscription,
+        subscriptionFromChat: fromChat,
+        subscriptionFromSlotSearch: fromSlotSearch,
+        subscriptionReturnStep: state.step.isAside ? state.step : FlowStep.home,
+      );
 
   /// 月額契約の画面を閉じて、開いた脇の画面に戻る（一周の段から開いたらホームへ。ホームは欄を読み直す）。
   /// 脇の画面に戻るときは、契約を始めていても月額契約の欄が合うよう受講権を読み直す（プロフィールを開いたときと同じ）。

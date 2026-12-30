@@ -451,10 +451,16 @@ final screens = <Screen>[
     await _register(t);
     await _tapTooltip(t, '自分の予約');
   }),
-  Screen('my-videos', '自分の動画', (t) async {
-    await _register(t);
-    await _tapTooltip(t, '自分の動画');
-  }),
+  Screen(
+    'my-videos',
+    '自分の動画',
+    (t) async {
+      await _register(t);
+      await _tapTooltip(t, '自分の動画');
+    },
+    // 返却済み（添削が返ってきた動画の欄）と添削待ち（添削を待っている動画の欄）の両方が入る見本
+    api: () => _api(myVideos: Fixtures.myVideos),
+  ),
 ];
 
 /// キャプチャ用の API のモック。既定の見本に、受講権とお知らせとお気に入りのコーチを足して画面を埋める。
@@ -465,8 +471,10 @@ FakeStudentApi _api({
   List<MyLessonCompletion>? lessonCompletions,
   bool subscribed = true,
   List<NextAction>? nextActions,
+  List<MyVideo>? myVideos,
 }) => FakeStudentApi(
   failures: failures,
+  myVideos: myVideos,
   nextActions: nextActions,
   myBookings: myBookings,
   lessonCompletions: lessonCompletions,
