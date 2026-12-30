@@ -163,6 +163,16 @@ export function BulkPublishSlots({
   const sendingRef = useRef(false);
   /** 条件を変えたあとに遅れて返った確かめの結果を捨てるための番号。 */
   const latestCheck = useRef(0);
+  /** 「内容を確かめる」を押した回数。増えるたびに、欄「内容の確認」へフォーカスとスクロールを 1 回だけ移す。 */
+  const [checkRequest, setCheckRequest] = useState(0);
+  /** 欄「内容の確認」（読み込み中・失敗・一覧のどれでも同じ包みが残る）。 */
+  const checkAreaRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (checkRequest === 0) return;
+    checkAreaRef.current?.focus();
+    checkAreaRef.current?.scrollIntoView?.({ block: "start" });
+  }, [checkRequest]);
 
   useEffect(() => {
     let active = true;
@@ -233,6 +243,7 @@ export function BulkPublishSlots({
     if (!conditions) return;
     const request = ++latestCheck.current;
     setCheck({ kind: "loading" });
+    setCheckRequest((count) => count + 1);
     setDone(null);
     setBanner(null);
     // プレビューの本文は条件だけ（外した週は載せない。外すのは画面の中）。
@@ -441,6 +452,8 @@ export function BulkPublishSlots({
         </div>
       </Section>
 
+      {check.kind !== "none" && (
+        <div ref={checkAreaRef} tabIndex={-1} className="outline-none">
       {check.kind === "loading" && (
         <Section title="内容の確認">
           <SectionLoading message="内容を確かめています" />
@@ -526,6 +539,8 @@ export function BulkPublishSlots({
             )}
           </div>
         </Section>
+      )}
+        </div>
       )}
 
       <ConfirmDialog
