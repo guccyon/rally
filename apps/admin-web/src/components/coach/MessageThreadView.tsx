@@ -8,10 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { ResultMessage } from "@/components/ui/ResultMessage";
 import { formatDateTime, knownStamp, STAMPS } from "@/components/labels";
 
+import { CHAT_BODY_MAX_LENGTH } from "./insertReplyPhrase";
+import { ReplyPhrasePicker } from "./ReplyPhrasePicker";
 import { StudentNote, VideoReviewCommentForm } from "./VideoReviewCommentForm";
-
-// 契約の SendMessageRequest.body の maxLength。
-const BODY_MAX_LENGTH = 2000;
 
 type Message = Schemas["Message"];
 type CoachVideo = Schemas["CoachVideo"];
@@ -80,7 +79,12 @@ export function MessageThreadView({
 }: {
   api: Pick<
     CoachApi,
-    "listMessages" | "sendMessage" | "markMessageThreadRead" | "listMyCoachVideos" | "returnVideoReview"
+    | "listMessages"
+    | "sendMessage"
+    | "markMessageThreadRead"
+    | "listMyCoachVideos"
+    | "returnVideoReview"
+    | "listMyReplyPhrases"
   >;
   threadId: string;
   studentName: string;
@@ -95,6 +99,8 @@ export function MessageThreadView({
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [pickingStamp, setPickingStamp] = useState(false);
+  const [pickingPhrase, setPickingPhrase] = useState(false);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
 
   // メッセージと動画を読む。`markRead` のときだけ（スレッドを開いたとき）、読めたら既読にする。
   const fetchThread = useCallback(async (markRead: boolean): Promise<ThreadState> => {
@@ -174,11 +180,17 @@ export function MessageThreadView({
       setResult({ ok: false, message: "メッセージを入力してください。" });
       return;
     }
-    if (await send({ body })) setDraft("");
+    if (await send({ body })) {
+      setDraft("");
+      setPickingPhrase(false);
+    }
   }
 
   async function onSendStamp(stampId: StampId) {
-    if (await send({ stamp_id: stampId })) setPickingStamp(false);
+    if (await send({ stamp_id: stampId })) {
+      setPickingStamp(false);
+      setPickingPhrase(false);
+    }
   }
 
   async function onReturned(review: Schemas["VideoReview"]) {
@@ -333,12 +345,14 @@ export function MessageThreadView({
             <textarea
               className="mt-1 block w-full rounded-md border px-2 py-1"
               rows={3}
-              maxLength={BODY_MAX_LENGTH}
+              maxLength={CHAT_BODY_MAX_LENGTH}
               value={draft}
+              ref={fieldRef}
               onChange={(event) => setDraft(event.target.value)}
             />
           </label>
-          <div className="flex gap-2">
+          <p className="text-sm text-text-muted">あと {CHAT_BODY_MAX_LENGTH - draft.length} 文字</p>
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy}>
               送る
             </Button>
@@ -346,10 +360,26 @@ export function MessageThreadView({
               variant="secondary"
               disabled={busy}
               aria-expanded={pickingStamp}
-              onClick={() => setPickingStamp((current) => !current)}
+              onClick={() => {
+                setPickingStamp((current) => !current);
+                setPickingPhrase(false);
+              }}
             >
               スタンプ
             </Button>
+            <ReplyPhrasePicker
+              api={api}
+              target="chat"
+              value={draft}
+              onInsert={setDraft}
+              fieldRef={fieldRef}
+              open={pickingPhrase}
+              onOpenChange={(open) => {
+                setPickingPhrase(open);
+                if (open) setPickingStamp(false);
+              }}
+              disabled={busy}
+            />
           </div>
           {pickingStamp && (
             <fieldset className="space-y-2 rounded-md border p-2">

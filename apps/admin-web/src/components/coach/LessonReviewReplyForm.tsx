@@ -1,12 +1,14 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
 import { Button } from "@/components/ui/Button";
 import { ResultMessage } from "@/components/ui/ResultMessage";
 import { formatDateTime } from "@/components/labels";
+
+import { ReplyPhrasePicker } from "./ReplyPhrasePicker";
 
 // 契約の ReplyToLessonReviewRequest.comment の maxLength（Unicode のコードポイントで数える）。
 const REPLY_MAX_LENGTH = 200;
@@ -27,7 +29,7 @@ export function LessonReviewReplyForm({
   review,
   onSaved,
 }: {
-  api: Pick<CoachApi, "replyToLessonReview">;
+  api: Pick<CoachApi, "replyToLessonReview" | "listMyReplyPhrases">;
   review: Schemas["CoachReview"];
   onSaved: (reply: Schemas["LessonReviewReply"]) => void;
 }) {
@@ -37,8 +39,11 @@ export function LessonReviewReplyForm({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [pickingPhrase, setPickingPhrase] = useState(false);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
 
   function open() {
+    setPickingPhrase(false);
     setComment(reply?.comment ?? "");
     setError(null);
     setSaved(false);
@@ -64,6 +69,7 @@ export function LessonReviewReplyForm({
     if (response.ok) {
       onSaved(response.data);
       setEditing(false);
+      setPickingPhrase(false);
       setSaved(true);
     } else {
       setError(response.message);
@@ -87,6 +93,7 @@ export function LessonReviewReplyForm({
               className="mt-1 block w-full rounded-md border px-2 py-1"
               rows={3}
               value={comment}
+              ref={fieldRef}
               onChange={(event) => setComment(event.target.value)}
             />
           </label>
@@ -95,13 +102,30 @@ export function LessonReviewReplyForm({
               ? `${REPLY_MAX_LENGTH} 文字を ${-remaining} 文字超えています`
               : `あと ${remaining} 文字`}
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy}>
               保存する
             </Button>
-            <Button variant="secondary" disabled={busy} onClick={() => setEditing(false)}>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                setEditing(false);
+                setPickingPhrase(false);
+              }}
+            >
               やめる
             </Button>
+            <ReplyPhrasePicker
+              api={api}
+              target="review_reply"
+              value={comment}
+              onInsert={setComment}
+              fieldRef={fieldRef}
+              open={pickingPhrase}
+              onOpenChange={setPickingPhrase}
+              disabled={busy}
+            />
           </div>
           <ResultMessage result={error ? { ok: false, message: error } : null} />
         </form>

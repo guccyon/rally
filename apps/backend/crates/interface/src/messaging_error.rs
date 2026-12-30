@@ -37,16 +37,24 @@ impl From<MessagingError> for ApiError {
             | MessagingError::MessageSentBeforeLastActivity
             | MessagingError::MessageReadBeforeSent
             | MessagingError::MessageAuthorMismatchesKind
-            | MessagingError::MessageKindNotSendable
-            // 定型文の誤りを 404 / 409 / 422 に写すのは、定型文の API を足す子（tk-135）。それまでは、この変種を返す
-            // ハンドラーがないので、match を網羅するためだけにここに置く
-            | MessagingError::EmptyReplyPhraseTitle
-            | MessagingError::ReplyPhraseTitleTooLong { .. }
-            | MessagingError::EmptyReplyPhraseBody
-            | MessagingError::ReplyPhraseBodyTooLong { .. }
-            | MessagingError::ReplyPhraseLimitReached { .. }
-            | MessagingError::ReplyPhraseNotFound
-            | MessagingError::ReplyPhraseRevisionConflict => Self::internal(error),
+            | MessagingError::MessageKindNotSendable => Self::internal(error),
+            MessagingError::EmptyReplyPhraseTitle => Self::validation_failed("定型文の題が空"),
+            MessagingError::ReplyPhraseTitleTooLong { max } => {
+                Self::validation_failed(format!("定型文の題は {max} 文字まで"))
+            }
+            MessagingError::EmptyReplyPhraseBody => Self::validation_failed("定型文の本文が空"),
+            MessagingError::ReplyPhraseBodyTooLong { max } => {
+                Self::validation_failed(format!("定型文の本文は {max} 文字まで"))
+            }
+            MessagingError::ReplyPhraseLimitReached { max } => Self::conflict(
+                "reply_phrase_limit_reached",
+                format!("定型文は {max} 件まで。使わないものを消してから足す"),
+            ),
+            MessagingError::ReplyPhraseNotFound => Self::not_found("定型文がない"),
+            MessagingError::ReplyPhraseRevisionConflict => Self::conflict(
+                "reply_phrase_revision_conflict",
+                "定型文がほかの画面で直された。開き直してからやり直す",
+            ),
         }
     }
 }
