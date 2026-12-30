@@ -9,6 +9,8 @@ pub enum MatchingError {
     NotAStudent,
     /// お気に入りに入れようとした相手がコーチでない
     NotACoach,
+    // 作り手が足す: `NoteTooLong`（生徒のメモの本文が 2000 コードポイントを超えた）・
+    // `NoteRevisionConflict`（メモの版がほかの画面で変わっている）。試験は coach_student_note*.rs にある
 }
 
 impl fmt::Display for MatchingError {

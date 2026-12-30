@@ -15,6 +15,14 @@
 //! 境界（interface）が確かめる。
 
 mod add_favorite_coach;
+// 作り手が足す: ポート coach_student_note_repository・coach_student_lookup、ユースケース list_my_student_notes・
+// get_my_student_note・save_my_student_note・delete_my_student_note、入出力の型（design/split.md §2 c1）と、その pub use
+mod delete_my_student_note;
+mod get_my_student_note;
+mod list_my_student_notes;
+#[cfg(test)]
+mod note_test_support;
+mod save_my_student_note;
 mod coach_candidate;
 mod coach_candidate_lookup;
 mod coach_listing;

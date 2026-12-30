@@ -2225,3 +2225,128 @@ impl FavoriteCoachRepository for InMemoryFavoriteCoachRepository {
         Ok(mine)
     }
 }
+
+// 受け入れの試験（作り手より先に書いた）: 生徒のメモの 2 つの偽物。本体（`InMemoryCoachStudentNoteRepository`・
+// `InMemoryCoachStudentLookup`）は作り手がこの上に足す。形は `matching/note_test_support.rs` の先頭と
+// design/split.md §3（`Default + Clone`）。
+#[cfg(test)]
+mod coach_student_note_tests {
+    use std::time::{Duration, SystemTime};
+
+    use domain::{
+        identity::AccountId,
+        matching::{
+            CoachStudentNote, CoachStudentNoteBody, CoachStudentNoteChange, CoachStudentNoteRevision,
+        },
+    };
+
+    use super::*;
+    use crate::matching::{CoachStudentLookup, CoachStudentNoteRepository, NoteSaveError};
+
+    const COACH: AccountId = AccountId::from_u128(1);
+    const STUDENT: AccountId = AccountId::from_u128(2);
+
+    fn at(secs: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(secs)
+    }
+
+    fn rev(n: u32) -> CoachStudentNoteRevision {
+        CoachStudentNoteRevision::new(n).unwrap()
+    }
+
+    fn note(coach: AccountId, student: AccountId, body: &str, n: u32) -> CoachStudentNote {
+        CoachStudentNote::restore(
+            coach,
+            student,
+            CoachStudentNoteBody::parse(body).unwrap().unwrap(),
+            rev(n),
+            at(1),
+            at(2),
+        )
+    }
+
+    fn is_conflict(result: Result<(), NoteSaveError>) -> bool {
+        matches!(result, Err(NoteSaveError::Conflict))
+    }
+
+    // Create: 空なら入り、既に行があれば Conflict で行は変わらない（INSERT ... ON CONFLICT DO NOTHING と同じ）
+    #[tokio::test]
+    async fn apply_create_conflicts_when_the_row_exists() {
+        let repo = InMemoryCoachStudentNoteRepository::default();
+        let first = note(COACH, STUDENT, "最初", 1);
+        repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Create(first.clone()), None).await.unwrap();
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(first.clone()));
+        let second = note(COACH, STUDENT, "2 つ目", 1);
+        let result = repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Create(second), None).await;
+        assert!(is_conflict(result));
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(first));
+    }
+
+    // Update / Delete: 前の版が違えば（行が無い場合も）Conflict で行は変わらない。同じ前の版で 2 回目は Conflict
+    #[tokio::test]
+    async fn apply_update_and_delete_conflict_on_a_different_previous_revision() {
+        let current = note(COACH, STUDENT, "今", 2);
+        for previous in [None, Some(rev(1)), Some(rev(3))] {
+            let repo = InMemoryCoachStudentNoteRepository::with_notes([current.clone()]);
+            let update = CoachStudentNoteChange::Update(note(COACH, STUDENT, "直す", 3));
+            assert!(is_conflict(repo.apply(COACH, STUDENT, &update, previous).await), "update {previous:?}");
+            assert!(is_conflict(repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Delete, previous).await), "delete {previous:?}");
+            assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(current.clone()), "{previous:?}");
+        }
+        // 行が無いところへの Update / Delete も Conflict
+        let empty = InMemoryCoachStudentNoteRepository::default();
+        let update = CoachStudentNoteChange::Update(note(COACH, STUDENT, "直す", 2));
+        assert!(is_conflict(empty.apply(COACH, STUDENT, &update, Some(rev(1))).await));
+        assert!(is_conflict(empty.apply(COACH, STUDENT, &CoachStudentNoteChange::Delete, Some(rev(1))).await));
+
+        // 同じ前の版で 2 回流すと、2 回目は Conflict
+        let repo = InMemoryCoachStudentNoteRepository::with_notes([current.clone()]);
+        let first = CoachStudentNoteChange::Update(note(COACH, STUDENT, "1 人目", 3));
+        repo.apply(COACH, STUDENT, &first, Some(rev(2))).await.unwrap();
+        let second = CoachStudentNoteChange::Update(note(COACH, STUDENT, "2 人目", 3));
+        assert!(is_conflict(repo.apply(COACH, STUDENT, &second, Some(rev(2))).await));
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(note(COACH, STUDENT, "1 人目", 3)));
+    }
+
+    // 前の版が合えば Update は行を替え、Delete は行を消し、Unchanged は何もしない。コーチと生徒の組ごとに別の行
+    #[tokio::test]
+    async fn apply_with_the_matching_previous_revision_succeeds() {
+        let other = AccountId::from_u128(3);
+        let mine = note(COACH, STUDENT, "今", 2);
+        let theirs = note(other, STUDENT, "ほかのコーチ", 1);
+        let repo = InMemoryCoachStudentNoteRepository::with_notes([mine.clone(), theirs.clone()]);
+        repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Unchanged, None).await.unwrap();
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(mine));
+        let next = note(COACH, STUDENT, "直した", 3);
+        repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Update(next.clone()), Some(rev(2))).await.unwrap();
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(next));
+        repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Delete, Some(rev(3))).await.unwrap();
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), None);
+        assert_eq!(repo.find(other, STUDENT).await.unwrap(), Some(theirs.clone()));
+        assert_eq!(repo.list_by_coach(other).await.unwrap(), [theirs]);
+        assert!(repo.list_by_coach(COACH).await.unwrap().is_empty());
+    }
+
+    // 複製は同じ中身を共有する（ユースケースと試験が同じ偽物を見る）
+    #[tokio::test]
+    async fn clones_share_the_rows() {
+        let repo = InMemoryCoachStudentNoteRepository::default();
+        let copy = repo.clone();
+        copy.apply(COACH, STUDENT, &CoachStudentNoteChange::Create(note(COACH, STUDENT, "共有", 1)), None).await.unwrap();
+        assert!(repo.find(COACH, STUDENT).await.unwrap().is_some());
+    }
+
+    // lookup: 「自分の生徒」は入れた組だけ。lessons_around は今以降で最も早い・今より前で最も遅い
+    #[tokio::test]
+    async fn lookup_knows_my_students_and_the_lessons_around_now() {
+        let lookup = InMemoryCoachStudentLookup::default()
+            .with_student(COACH, STUDENT, at(9));
+        assert!(lookup.is_student_of(COACH, STUDENT).await.unwrap());
+        assert!(!lookup.is_student_of(AccountId::from_u128(3), STUDENT).await.unwrap());
+        assert!(!lookup.is_student_of(COACH, AccountId::from_u128(4)).await.unwrap());
+        let contacts = lookup.list_students(COACH).await.unwrap();
+        assert_eq!(contacts.len(), 1);
+        assert_eq!((contacts[0].student_id, contacts[0].last_contact_at), (STUDENT, at(9)));
+        assert_eq!(lookup.lessons_around(COACH, STUDENT, at(100)).await.unwrap(), (None, None));
+    }
+}
