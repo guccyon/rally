@@ -18,6 +18,13 @@ class CoachSearchState {
   /// 生徒のスポーツのコーチ（`listCoachesForStudent`。サーバーの並びのまま）。読み込む前・読み込み中は null
   final List<CoachListing>? coaches;
 
+  /// 上の「お気に入りのコーチ」欄の行。[coaches] からお気に入りだけを、サーバーの並びのまま抜く（分け方はここの 1 か所。
+  /// [CoachSearchNotifier.markFavorite] のあとも同じ getter で分け直す）。読み込む前・読み込み中は空
+  List<CoachListing> get favoriteCoaches => [
+    for (final coach in coaches ?? const <CoachListing>[])
+      if (coach.isFavorite) coach,
+  ];
+
   /// 一覧を読めなかったら true（画面にその旨と読み直しのボタンを出す）
   final bool failed;
 }

@@ -170,6 +170,7 @@ final screens = <Screen>[
     _register,
     api: () => _api(failures: {'getMyNextActions': Fixtures.unreachable}),
   ),
+  // 見本の一覧にはお気に入り（鈴木）がいるので、上の「お気に入りのコーチ」欄と下の「すべてのコーチ」欄が撮れる
   Screen('coach-search', 'コーチを探す', (t) async {
     await _register(t);
     await tapText(t, 'コーチを探す');

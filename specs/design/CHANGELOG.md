@@ -100,6 +100,13 @@
 - 効く画面: 正本の上では #1465 の本部の通話品質の画面（id は #1465 で足す）と、status_tag と data_table のある admin-web の画面と `design-catalog`。この版で画面が変わるのは admin-web の `design-catalog` だけ。student-app は変わらない（data_table は `not_for` に student-app、通話品質は本部だけが見る）
 - 承認: 工場（対応・部品の状態・should・lint の追加。must はない）
 
+## 0.13.1（2026-12-30）
+
+- 変えたもの: `patterns.yaml` の `list` に、コーチを探す（student-app）が上の「お気に入りのコーチ」欄と下の「すべてのコーチ」欄に分ける例外の should を足した（どちらも API の順のまま。お気に入りが 0 人なら分けない。ホームのお気に入りの欄とは並びが違う）
+- 理由: #1878。お気に入りのコーチが人数の中に混ざって探しにくい。部品・トークン・既存の名前と値は変えていない
+- 効く画面: student-app の `coach-search`・`coach-search-w360`・`coach-search-w402`
+- 承認: 工場（文の追加。must はない）
+
 ## 未公開（2026-12-29）
 
 - 変えたもの: 独自の形の `tokens.yaml` を `tokens.source.yaml` に改名した（中身は同じ）。開発部の共通の形の `README.md`・`tokens.yaml`・`system.yaml`・`components/<部品の id>.yaml`（44 個）を追加した。アプリの試験・`tools/design-catalog`・文書とコメントの参照は `tokens.source.yaml` を指す
