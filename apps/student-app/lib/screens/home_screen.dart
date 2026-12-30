@@ -11,7 +11,6 @@ import '../state/next_actions.dart';
 import '../state/prejoin_check.dart';
 import '../state/student_flow.dart';
 import '../state/subscription.dart';
-import '../ui/components/booking_card.dart';
 import '../ui/components/list_row.dart';
 import '../ui/components/notice.dart';
 import '../ui/components/rally_button.dart';
@@ -20,6 +19,7 @@ import '../ui/components/section_loading.dart';
 import '../ui/components/status_tag.dart';
 import '../ui/flow_scaffold.dart';
 import '../ui/labels.dart';
+import '../ui/my_booking_card.dart';
 import '../ui/theme/rally_tokens.dart';
 import '../ui/ticking_now.dart';
 
@@ -418,7 +418,7 @@ class _BookingsSection extends ConsumerWidget {
           for (final (index, item) in upcoming.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: RallySpacing.sm),
-              child: _BookingCard(item, next: index == 0),
+              child: MyBookingCard(item, next: index == 0),
             ),
         Wrap(
           spacing: 8,
@@ -443,42 +443,6 @@ class _BookingsSection extends ConsumerWidget {
     );
   }
 }
-
-/// これからの予約の 1 件（components.yaml の card の booking）。押せない（予約の操作は「予約をすべて見る」の先）
-class _BookingCard extends StatelessWidget {
-  const _BookingCard(this.item, {required this.next});
-
-  final MyBooking item;
-  final bool next;
-
-  @override
-  Widget build(BuildContext context) {
-    final date = dateBlockLabels(item.slot.startsAt);
-    return RallyBookingCard(
-      month: date.month,
-      day: date.day,
-      weekday: date.weekday,
-      time: formatClockRange(item.slot.startsAt, item.slot.endsAt),
-      meta: [
-        sportLabel(item.slot.sport),
-        if (item.booking.lessonMenu case final menu?)
-          bookingLessonMenuLabel(menu),
-        if (item.slot.coachDisplayName case final name?) 'コーチ: $name',
-      ].join('・'),
-      status: StatusTag(
-        label: bookingStatusLabel(item.booking.status),
-        status: _bookingState(item.booking.status).status,
-      ),
-      next: next,
-    );
-  }
-}
-
-RallyBookingState _bookingState(BookingStatus status) => switch (status) {
-  BookingStatus.pending => RallyBookingState.pending,
-  BookingStatus.confirmed => RallyBookingState.confirmed,
-  BookingStatus.cancelled => RallyBookingState.cancelled,
-};
 
 /// お気に入りのコーチ（お気に入りに入れた時刻の新しい順にすべて。押すとそのコーチの紹介を開き、戻るとホームに戻る）。
 /// 0 件なら欄ごと出さない（読み込み中と読めなかったときは見出しと旨を出す）

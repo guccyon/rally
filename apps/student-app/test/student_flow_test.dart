@@ -232,7 +232,7 @@ void main() {
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     await tapText(tester, 'キャンセルする');
-    expect(find.text('状態: キャンセル済み'), findsOneWidget);
+    expect(find.text('キャンセル済み'), findsOneWidget);
     await tester.tap(find.byTooltip('自分の予約を閉じる'));
     await tester.pumpAndSettle();
   }

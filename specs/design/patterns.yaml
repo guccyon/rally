@@ -18,7 +18,10 @@ patterns:
     structure: [画面の見出し, 件数か説明の 1 文（任意）, 絞り込み（任意）, list_row か card の並び, 続きの読み込み（任意）]
     rules:
       - level: should
-        statement: 並べ方は API が返した順のままにし、画面の中で並べ替えない
+        statement: >-
+          並べ方は API が返した順のままにし、画面の中で並べ替えない。
+          例外: 生徒アプリの「これからの予約」（ホームの欄と、自分の予約の画面（MyBookingsScreen）の上の欄）は、キャンセル済みでなく始まっていない予約だけを
+          開始の近い順に並べる。次のレッスンを先頭に出すため。分け方と並べ方は StudentFlowNotifier.myBookingSections の 1 か所で決め、「これまでの予約」は API の順のまま
         why: 生徒と本部が同じ順で見られ、説明の文と食い違わない
         check: design_inspector
       - level: should

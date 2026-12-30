@@ -8,6 +8,7 @@ import 'package:rally_student_app/screens/student_flow_screen.dart';
 import 'package:rally_student_app/state/prejoin_check.dart';
 import 'package:rally_student_app/state/student_flow.dart';
 import 'package:rally_student_app/state/subscription.dart';
+import 'package:rally_student_app/ui/components/rally_button.dart';
 import 'package:rally_student_app/ui/labels.dart';
 
 import '../support/fake_student_api.dart';
@@ -571,10 +572,10 @@ void main() {
 
       await tester.tap(find.byTooltip('自分の予約'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, 'この予約をキャンセルする'));
+      await tester.tap(find.widgetWithText(RallyButton, 'この予約をキャンセルする'));
       await tester.pumpAndSettle();
       await tapText(tester, 'キャンセルする');
-      expect(find.text('状態: キャンセル済み'), findsOneWidget);
+      expect(find.text('キャンセル済み'), findsOneWidget);
 
       await tester.tap(find.byTooltip('自分の予約を閉じる'));
       await tester.pumpAndSettle();

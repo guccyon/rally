@@ -10,6 +10,7 @@ import 'package:rally_student_app/screens/student_flow_screen.dart';
 import 'package:rally_student_app/state/chat.dart';
 import 'package:rally_student_app/state/student_flow.dart';
 import 'package:rally_student_app/state/subscription.dart';
+import 'package:rally_student_app/ui/components/rally_button.dart';
 
 import '../support/fake_local_media.dart';
 import '../support/fake_student_api.dart';
@@ -113,7 +114,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.tap(find.byTooltip('自分の予約'));
       await tester.pumpAndSettle();
-      final button = find.widgetWithText(OutlinedButton, 'この予約をキャンセルする');
+      final button = find.widgetWithText(RallyButton, 'この予約をキャンセルする');
       await tester.ensureVisible(button.first);
       await tester.tap(button.first);
       await tester.pumpAndSettle();

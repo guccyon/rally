@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/models.dart';
 import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/screens/student_flow_screen.dart';
 import 'package:rally_student_app/state/student_flow.dart';
 import 'package:rally_student_app/state/subscription.dart';
+import 'package:rally_student_app/ui/components/booking_card.dart';
+import 'package:rally_student_app/ui/components/empty_state.dart';
+import 'package:rally_student_app/ui/components/notice.dart';
+import 'package:rally_student_app/ui/components/rally_button.dart';
 import 'package:rally_student_app/ui/labels.dart';
+import 'package:rally_student_app/ui/theme/rally_tokens.dart';
 
 import '../support/fake_student_api.dart';
 import '../support/pump.dart';
@@ -37,8 +45,32 @@ void main() {
   String timeOf(MyBooking item) =>
       formatTimeRange(item.slot.startsAt, item.slot.endsAt);
 
-  /// 一覧の 1 件（日時の行で探す）
-  Finder cardOf(MyBooking item) => find.widgetWithText(Card, timeOf(item));
+  /// 一覧の 1 件。予約のカードと、その下の操作（確定・キャンセル規定の文・キャンセル）を含む 1 つのまとまり。
+  /// 実装は、このまとまりに `ValueKey('my-booking-<bookingId>')` を付ける（これまでの予約はカードだけのまとまり）
+  Finder blockOf(String bookingId) =>
+      find.byKey(ValueKey('my-booking-$bookingId'));
+  Finder cardOf(MyBooking item) => blockOf(item.booking.bookingId);
+
+  /// まとまりの中の予約のカード
+  Finder bookingCardIn(String bookingId) => find.descendant(
+    of: blockOf(bookingId),
+    matching: find.byType(RallyBookingCard),
+  );
+
+  double topOf(WidgetTester tester, Finder finder) =>
+      tester.getTopLeft(finder).dy;
+
+  const failedNotice = '予約を読み込めませんでした。「一覧を更新する」でもう一度読み込めます。';
+  const unreachableBanner = 'サーバーにつながりませんでした。通信状態を確かめてください。';
+  const expiredBanner = 'ログインの有効期限が切れました。登録からやり直してください。';
+  const refreshLabel = '一覧を更新する';
+
+  /// 「次のレッスンは 10/28（水）12:00〜12:30」
+  String nextLessonSentence(MyBooking item) =>
+      '次のレッスンは ${formatTimeRange(item.slot.startsAt, item.slot.endsAt)}';
+
+  RallyButton buttonOf(WidgetTester tester, Finder finder) =>
+      tester.widget<RallyButton>(finder);
 
   /// キャンセルの確認の中の文
   Finder inDialog(String text) =>
@@ -59,7 +91,7 @@ void main() {
   Future<void> tapCancelOf(WidgetTester tester, MyBooking item) async {
     final button = find.descendant(
       of: cardOf(item),
-      matching: find.widgetWithText(OutlinedButton, cancelLabel),
+      matching: find.widgetWithText(RallyButton, cancelLabel),
     );
     await tester.ensureVisible(button);
     await tester.tap(button);
@@ -82,22 +114,28 @@ void main() {
 
       expect(api.calls, ['listMyBookings']);
       expect(find.text('自分の予約'), findsOneWidget);
-      expect(find.byType(Card), findsNWidgets(4));
-      for (final (id, sport, coach, status) in [
-        ('booking-later', 'テニス', 'コーチ: 佐藤', '状態: 確定済み'),
-        ('booking-soon', 'サッカー', 'コーチ: 鈴木', '状態: 確定待ち'),
-        ('booking-cancelled', 'テニス', 'コーチ: 佐藤', '状態: キャンセル済み'),
-        ('booking-past', 'テニス', 'コーチ: 佐藤', '状態: 確定済み'),
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+      for (final (id, meta, status) in [
+        ('booking-later', 'テニス・コーチ: 佐藤', '確定済み'),
+        ('booking-soon', 'サッカー・コーチ: 鈴木', '確定待ち'),
+        ('booking-cancelled', 'テニス・コーチ: 佐藤', 'キャンセル済み'),
+        ('booking-past', 'テニス・コーチ: 佐藤', '確定済み'),
       ]) {
         final card = cardOf(bookingOf(id));
         expect(card, findsOneWidget, reason: id);
-        for (final text in [sport, coach, status]) {
+        for (final text in [meta, status]) {
           expect(
             find.descendant(of: card, matching: find.text(text)),
             findsOneWidget,
             reason: '$id: $text',
           );
         }
+        // 状態は「状態: 〜」の文字でなく、状態のタグで出す
+        expect(
+          find.descendant(of: card, matching: find.textContaining('状態:')),
+          findsNothing,
+          reason: id,
+        );
       }
       // まだ始まっていない予約（キャンセル済みを除く）だけにキャンセルのボタン
       for (final (id, cancellable) in [
@@ -156,18 +194,14 @@ void main() {
 
     await openBookings(tester);
 
-    Finder inCard(MyBooking item, String text) =>
-        find.descendant(of: cardOf(item), matching: find.text(text));
-    final menu = inCard(withMenu, 'メニュー: フォアハンドの基礎（1 回 60 分）');
-    expect(menu, findsOneWidget);
-    final order = [
-      inCard(withMenu, 'テニス'),
-      menu,
-      inCard(withMenu, 'コーチ: 佐藤'),
-    ].map((f) => tester.getTopLeft(f).dy).toList();
-    expect(order, [...order]..sort());
+    // 1 つの meta に「スポーツ・メニュー・コーチ」の順で入る
+    expect(
+      inCard(withMenu, 'テニス・メニュー: フォアハンドの基礎（1 回 60 分）・コーチ: 佐藤'),
+      findsOneWidget,
+    );
     // 予約した時点で非同期に直されていたメニューは名前だけ
-    expect(inCard(asyncMenu, 'メニュー: サーブの動画添削'), findsOneWidget);
+    expect(inCard(asyncMenu, 'テニス・メニュー: サーブの動画添削・コーチ: 佐藤'), findsOneWidget);
+    expect(inCard(noMenu, 'テニス・コーチ: 佐藤'), findsOneWidget);
     expect(
       find.descendant(
         of: cardOf(noMenu),
@@ -202,8 +236,9 @@ void main() {
     api.myBookings.clear();
     await tapText(tester, '一覧を更新する');
     expect(api.calls, ['listMyBookings', 'listMyBookings']);
-    expect(find.byType(Card), findsNothing);
+    expect(find.byType(RallyBookingCard), findsNothing);
     expect(find.text('まだ予約はありません。スロットを探して予約すると、ここに出ます。'), findsOneWidget);
+    expect(find.widgetWithText(RallyButton, 'スロットを探す'), findsOneWidget);
   });
 
   testWidgets('24 時間より先の予約は、確認してから cancelBooking でキャンセルし、状態をキャンセル済みにする', (
@@ -234,12 +269,17 @@ void main() {
     expect(find.text('予約をキャンセルしますか？'), findsNothing);
     final card = cardOf(later);
     expect(
-      find.descendant(of: card, matching: find.text('状態: キャンセル済み')),
+      find.descendant(of: card, matching: find.text('キャンセル済み')),
       findsOneWidget,
     );
     expect(
       find.descendant(of: card, matching: find.text(cancelLabel)),
       findsNothing,
+    );
+    // キャンセルした予約は「これまでの予約」の欄へ移る
+    expect(
+      topOf(tester, card),
+      greaterThan(topOf(tester, find.text('これまでの予約'))),
     );
     expect(
       container
@@ -280,7 +320,7 @@ void main() {
     expect(api.requests.single, 'booking-later');
     expect(find.text('予約をキャンセルしますか？'), findsNothing);
     expect(
-      find.descendant(of: cardOf(later), matching: find.text('状態: キャンセル済み')),
+      find.descendant(of: cardOf(later), matching: find.text('キャンセル済み')),
       findsOneWidget,
     );
     expect(find.text('自分の予約'), findsOneWidget);
@@ -288,40 +328,41 @@ void main() {
     expect(find.text('一覧を更新する'), findsOneWidget);
   });
 
-  testWidgets('「この予約をキャンセルする」をすばやく二度押ししても、確認は 1 枚だけで、1 回の「キャンセルする」でキャンセル済みになる（#1583）', (
-    tester,
-  ) async {
-    final api = FakeStudentApi();
-    await pumpScreen(
-      tester,
-      const StudentFlowScreen(),
-      api: api,
-      initial: afterSubscription,
-      subscription: subscribed,
-    );
-    await openBookings(tester);
-    final later = bookingOf('booking-later');
-    final button = find.descendant(
-      of: cardOf(later),
-      matching: find.widgetWithText(OutlinedButton, cancelLabel),
-    );
-    await tester.ensureVisible(button);
+  testWidgets(
+    '「この予約をキャンセルする」をすばやく二度押ししても、確認は 1 枚だけで、1 回の「キャンセルする」でキャンセル済みになる（#1583）',
+    (tester) async {
+      final api = FakeStudentApi();
+      await pumpScreen(
+        tester,
+        const StudentFlowScreen(),
+        api: api,
+        initial: afterSubscription,
+        subscription: subscribed,
+      );
+      await openBookings(tester);
+      final later = bookingOf('booking-later');
+      final button = find.descendant(
+        of: cardOf(later),
+        matching: find.widgetWithText(RallyButton, cancelLabel),
+      );
+      await tester.ensureVisible(button);
 
-    await doubleTapInOneFrame(tester, button);
+      await doubleTapInOneFrame(tester, button);
 
-    expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('${timeOf(later)} のテニスの予約をキャンセルします。'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.text('${timeOf(later)} のテニスの予約をキャンセルします。'), findsOneWidget);
 
-    await tapText(tester, 'キャンセルする');
+      await tapText(tester, 'キャンセルする');
 
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(api.calls, ['listMyBookings', 'cancelBooking']);
-    expect(
-      find.descendant(of: cardOf(later), matching: find.text('状態: キャンセル済み')),
-      findsOneWidget,
-    );
-    expect(find.text('予約の状態が変わっています。予約を確かめてください。'), findsNothing);
-  });
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(api.calls, ['listMyBookings', 'cancelBooking']);
+      expect(
+        find.descendant(of: cardOf(later), matching: find.text('キャンセル済み')),
+        findsOneWidget,
+      );
+      expect(find.text('予約の状態が変わっています。予約を確かめてください。'), findsNothing);
+    },
+  );
 
   testWidgets('24 時間を切った予約は、確認に今月のビデオ通話の回数を 1 回使うことを添え、やめればキャンセルしない', (
     tester,
@@ -347,7 +388,7 @@ void main() {
     expect(api.calls, ['listMyBookings']);
     expect(find.text('予約をキャンセルしますか？'), findsNothing);
     expect(
-      find.descendant(of: cardOf(soon), matching: find.text('状態: 確定待ち')),
+      find.descendant(of: cardOf(soon), matching: find.text('確定待ち')),
       findsOneWidget,
     );
 
@@ -356,7 +397,7 @@ void main() {
     expect(api.calls, ['listMyBookings', 'cancelBooking']);
     expect(api.requests.single, 'booking-soon');
     expect(
-      find.descendant(of: cardOf(soon), matching: find.text('状態: キャンセル済み')),
+      find.descendant(of: cardOf(soon), matching: find.text('キャンセル済み')),
       findsOneWidget,
     );
   });
@@ -535,22 +576,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('予約の状態が変わっています。予約を確かめてください。'), findsOneWidget);
     expect(
-      find.descendant(of: cardOf(later), matching: find.text('状態: 確定済み')),
+      find.descendant(of: cardOf(later), matching: find.text('確定済み')),
       findsOneWidget,
     );
-    final button = tester.widget<OutlinedButton>(
+    final button = tester.widget<RallyButton>(
       find.descendant(
         of: cardOf(later),
-        matching: find.widgetWithText(OutlinedButton, cancelLabel),
+        matching: find.widgetWithText(RallyButton, cancelLabel),
       ),
     );
     expect(button.onPressed, isNotNull);
+    expect(button.loading, isFalse);
   });
 
-  testWidgets('読み込みに失敗したら知らせ、読み込み直せる', (tester) async {
-    final failures = {'listMyBookings': Fixtures.unreachable};
-    final api = FakeStudentApi(failures: failures);
-    await pumpScreen(
+  Future<ProviderContainer> pumpBookings(
+    WidgetTester tester,
+    FakeStudentApi api,
+  ) async {
+    final container = await pumpScreen(
       tester,
       const StudentFlowScreen(),
       api: api,
@@ -558,16 +601,509 @@ void main() {
       subscription: subscribed,
     );
     await openBookings(tester);
+    return container;
+  }
 
-    expect(find.text('サーバーにつながりませんでした。通信状態を確かめてください。'), findsOneWidget);
-    expect(find.textContaining('状態:'), findsNothing);
+  /// 同じ 1 画面を、読み込みの途中から見る（開く操作の後、門が開くまで待つ）
+  Future<void> openWithoutSettling(WidgetTester tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.tap(find.byTooltip('自分の予約'));
+    await tester.pump();
+  }
 
-    failures.clear();
-    await tapText(tester, '一覧を更新する');
+  testWidgets(
+    'これからの予約を開始の近い順に上の欄へ、先頭の 1 件だけライムのコマで、上に「次のレッスンは …」の 1 文を出す（要件 1）',
+    (tester) async {
+      await pumpBookings(tester, FakeStudentApi());
+      final soon = bookingOf('booking-soon');
 
-    expect(api.calls, ['listMyBookings', 'listMyBookings']);
-    expect(find.byType(Card), findsNWidgets(4));
-    expect(find.text('サーバーにつながりませんでした。通信状態を確かめてください。'), findsNothing);
+      // 見本の並び（API は開始の新しい順）の later より、近い soon が先に出る
+      final sentence = find.text(nextLessonSentence(soon));
+      expect(sentence, findsOneWidget);
+      final upcomingHeading = find.text('これからの予約');
+      expect(upcomingHeading, findsOneWidget);
+      final soonTop = topOf(tester, cardOf(soon));
+      final laterTop = topOf(tester, cardOf(bookingOf('booking-later')));
+      expect(topOf(tester, sentence), lessThan(topOf(tester, upcomingHeading)));
+      expect(topOf(tester, upcomingHeading), lessThan(soonTop));
+      expect(soonTop, lessThan(laterTop));
+      // 次のレッスンの日時が、開いてすぐの見える範囲（上から 600px 以内）にある
+      expect(topOf(tester, sentence), lessThan(600));
+      expect(tester.getBottomLeft(cardOf(soon)).dy, lessThan(600));
+
+      // ライムのコマは 1 つだけで、いちばん近い予約
+      final cards = find.byType(RallyBookingCard);
+      expect(cards, findsNWidgets(4));
+      final nexts = [
+        for (final element in cards.evaluate())
+          (element.widget as RallyBookingCard).next,
+      ];
+      expect(nexts.where((next) => next), hasLength(1));
+      expect(
+        tester.widget<RallyBookingCard>(bookingCardIn('booking-soon')).next,
+        isTrue,
+      );
+      for (final id in ['booking-later', 'booking-cancelled', 'booking-past']) {
+        expect(
+          tester.widget<RallyBookingCard>(bookingCardIn(id)).next,
+          isFalse,
+          reason: id,
+        );
+      }
+    },
+  );
+
+  testWidgets('キャンセル済みと終わった予約は下の「これまでの予約」へ API の順のまま並び、操作ボタンは出ない（要件 2）', (
+    tester,
+  ) async {
+    await pumpBookings(tester, FakeStudentApi());
+
+    final pastHeading = find.text('これまでの予約');
+    expect(pastHeading, findsOneWidget);
+    final headingTop = topOf(tester, pastHeading);
+    final laterTop = topOf(tester, cardOf(bookingOf('booking-later')));
+    final cancelledTop = topOf(tester, cardOf(bookingOf('booking-cancelled')));
+    final pastTop = topOf(tester, cardOf(bookingOf('booking-past')));
+    // これからの 2 件 → 見出し → これまでの 2 件（API の順: キャンセル済み・終わった）
+    expect(laterTop, lessThan(headingTop));
+    expect(headingTop, lessThan(cancelledTop));
+    expect(cancelledTop, lessThan(pastTop));
+
+    // これまでの予約には、確定・キャンセルのボタンも、キャンセル規定の文も出ない
+    for (final id in ['booking-cancelled', 'booking-past']) {
+      final block = blockOf(id);
+      expect(block, findsOneWidget, reason: id);
+      for (final type in [RallyButton, TextButton, OutlinedButton]) {
+        expect(
+          find.descendant(of: block, matching: find.byType(type)),
+          findsNothing,
+          reason: '$id: $type',
+        );
+      }
+      expect(
+        find.descendant(of: block, matching: find.textContaining('キャンセル')),
+        id == 'booking-cancelled' ? findsOneWidget : findsNothing,
+        reason: '$id（キャンセル済みの状態のタグだけ）',
+      );
+    }
+    // 操作が出るのは、これからの 2 件だけ
+    expect(find.text(cancelLabel), findsNWidgets(2));
+    expect(find.text('内容を確かめて確定する'), findsOneWidget);
+  });
+
+  testWidgets('これからの予約だけのとき、これまでの予約の欄は見出しごと出さない', (tester) async {
+    await pumpBookings(
+      tester,
+      FakeStudentApi(
+        myBookings: [
+          Fixtures.myBooking(
+            bookingId: 'only-1',
+            startsIn: const Duration(days: 2),
+          ),
+          Fixtures.myBooking(
+            bookingId: 'only-2',
+            startsIn: const Duration(hours: 30),
+          ),
+        ],
+      ),
+    );
+
+    expect(find.text('これからの予約'), findsOneWidget);
+    expect(find.text('これまでの予約'), findsNothing);
+    expect(find.byType(EmptyState), findsNothing);
+    expect(
+      find.text(
+        nextLessonSentence(
+          Fixtures.myBooking(
+            bookingId: 'only-2',
+            startsIn: const Duration(hours: 30),
+          ),
+        ),
+      ),
+      findsOneWidget,
+    );
+    // 近い順（API は新しい順）
+    expect(
+      topOf(tester, blockOf('only-2')),
+      lessThan(topOf(tester, blockOf('only-1'))),
+    );
+  });
+
+  testWidgets(
+    'これまでの予約だけ（これからが空）のとき、上の欄に「スロットを探す」つきの空の表示を出し、次のレッスンの文とライムは出さない。押すとスロットの検索へ進む',
+    (tester) async {
+      final container = await pumpBookings(
+        tester,
+        FakeStudentApi(
+          myBookings: [
+            Fixtures.myBooking(
+              bookingId: 'old-1',
+              startsIn: const Duration(days: -3),
+            ),
+            Fixtures.myBooking(
+              bookingId: 'old-2',
+              startsIn: const Duration(days: 1),
+              status: BookingStatus.cancelled,
+            ),
+          ],
+        ),
+      );
+
+      expect(find.text('これからの予約'), findsOneWidget);
+      expect(find.text('これまでの予約'), findsOneWidget);
+      expect(find.byType(EmptyState), findsOneWidget);
+      expect(find.text('まだこれからの予約はありません。コーチを探して始めましょう'), findsOneWidget);
+      expect(find.textContaining('次のレッスンは'), findsNothing);
+      for (final element in find.byType(RallyBookingCard).evaluate()) {
+        expect((element.widget as RallyBookingCard).next, isFalse);
+      }
+      // 空の表示は、これからの見出しとこれまでの見出しの間にある
+      expect(
+        topOf(tester, find.text('これからの予約')),
+        lessThan(topOf(tester, find.byType(EmptyState))),
+      );
+      expect(
+        topOf(tester, find.byType(EmptyState)),
+        lessThan(topOf(tester, find.text('これまでの予約'))),
+      );
+
+      await tapText(tester, 'スロットを探す');
+
+      expect(container.read(studentFlowProvider).step, FlowStep.slotSearch);
+    },
+  );
+
+  testWidgets('予約が 1 件もないときは、空の表示（「スロットを探す」つき）だけで、欄の見出しは出さず、押すとスロットの検索へ進む', (
+    tester,
+  ) async {
+    final container = await pumpBookings(
+      tester,
+      FakeStudentApi(myBookings: const []),
+    );
+
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.text('まだ予約はありません。スロットを探して予約すると、ここに出ます。'), findsOneWidget);
+    expect(find.text('これからの予約'), findsNothing);
+    expect(find.text('これまでの予約'), findsNothing);
+    expect(find.textContaining('次のレッスンは'), findsNothing);
+    expect(find.text('まだこれからの予約はありません。コーチを探して始めましょう'), findsNothing);
+    expect(find.text(refreshLabel), findsOneWidget);
+
+    await tapText(tester, 'スロットを探す');
+
+    expect(container.read(studentFlowProvider).step, FlowStep.slotSearch);
+  });
+
+  group('読み込み中（300ms 以上かかったときだけ一文を出す）', () {
+    const loadingText = '予約を読み込んでいます…';
+
+    testWidgets('300ms 未満は出さず、300ms 以上で欄の場所に出す。「一覧を更新する」は無効。読めたら消える', (
+      tester,
+    ) async {
+      final api = FakeStudentApi();
+      final gate = api.myBookingsGate = Completer<void>();
+      await pumpScreen(
+        tester,
+        const StudentFlowScreen(),
+        api: api,
+        initial: afterSubscription,
+        subscription: subscribed,
+      );
+
+      await openWithoutSettling(tester);
+      expect(find.text('自分の予約'), findsOneWidget);
+      expect(find.text(loadingText), findsNothing);
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(find.text(loadingText), findsNothing, reason: '299ms');
+      // 読み込み中に「予約が無い」と誤って伝えない
+      expect(find.byType(EmptyState), findsNothing);
+
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump();
+      expect(find.text(loadingText), findsOneWidget, reason: '300ms');
+      expect(find.byType(EmptyState), findsNothing);
+      expect(find.byType(Notice), findsNothing);
+      final refresh = find.widgetWithText(RallyButton, refreshLabel);
+      expect(refresh, findsOneWidget);
+      expect(buttonOf(tester, refresh).onPressed, isNull);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text(loadingText), findsNothing);
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+    });
+
+    testWidgets('300ms より前に読めたら、一文は出ない（あとで時間がたっても出ず、タイマーも残らない）', (
+      tester,
+    ) async {
+      final api = FakeStudentApi();
+      final gate = api.myBookingsGate = Completer<void>();
+      await pumpScreen(
+        tester,
+        const StudentFlowScreen(),
+        api: api,
+        initial: afterSubscription,
+        subscription: subscribed,
+      );
+
+      await openWithoutSettling(tester);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text(loadingText), findsNothing);
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(find.text(loadingText), findsNothing);
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+    });
+
+    testWidgets('読み直し（前の一覧がある）では、前の一覧を出したままで、読み込み中の一文には替えない', (tester) async {
+      final api = FakeStudentApi();
+      await pumpBookings(tester, api);
+      final gate = api.myBookingsGate = Completer<void>();
+
+      await tester.tap(find.text(refreshLabel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.text(loadingText), findsNothing);
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+    });
+  });
+
+  group('読み込みの失敗（消えない notice。共通の帯と二重に出さない）', () {
+    testWidgets(
+      'はじめて読めなかったら、欄の場所に notice だけを出し（空の表示・欄の見出しは出さない）、消えず、更新で読み直せる',
+      (tester) async {
+        final failures = {'listMyBookings': Fixtures.unreachable};
+        final api = FakeStudentApi(failures: failures);
+        await pumpBookings(tester, api);
+
+        final notice = find.widgetWithText(Notice, failedNotice);
+        expect(notice, findsOneWidget);
+        expect(tester.widget<Notice>(notice).status, RallyStatus.danger);
+        // 画面の上の共通の帯には同じ失敗を出さない
+        expect(find.text(unreachableBanner), findsNothing);
+        expect(find.byType(Notice), findsOneWidget);
+        // 「予約が無い」と誤って伝えない
+        expect(find.byType(EmptyState), findsNothing);
+        expect(find.text('まだ予約はありません。スロットを探して予約すると、ここに出ます。'), findsNothing);
+        expect(find.text('これからの予約'), findsNothing);
+        expect(find.text('これまでの予約'), findsNothing);
+        expect(find.byType(RallyBookingCard), findsNothing);
+        // 自動では消えない
+        await tester.pump(const Duration(seconds: 30));
+        expect(notice, findsOneWidget);
+        expect(find.text(refreshLabel), findsOneWidget);
+
+        failures.clear();
+        await tapText(tester, refreshLabel);
+
+        expect(api.calls, ['listMyBookings', 'listMyBookings']);
+        expect(find.byType(RallyBookingCard), findsNWidgets(4));
+        expect(find.byType(Notice), findsNothing);
+        expect(find.text(failedNotice), findsNothing);
+        expect(find.text(unreachableBanner), findsNothing);
+      },
+    );
+
+    testWidgets('読み直しに失敗したら、前の一覧を残したまま、先頭（次のレッスンの文の上）に同じ notice を添える。帯は出さない', (
+      tester,
+    ) async {
+      final failures = <String, StudentApiException>{};
+      final api = FakeStudentApi(failures: failures);
+      await pumpBookings(tester, api);
+      expect(find.byType(Notice), findsNothing);
+
+      failures['listMyBookings'] = Fixtures.unreachable;
+      await tapText(tester, refreshLabel);
+      await tester.drag(find.byType(ListView), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+
+      expect(api.calls, ['listMyBookings', 'listMyBookings']);
+      final notice = find.widgetWithText(Notice, failedNotice);
+      expect(notice, findsOneWidget);
+      expect(find.byType(Notice), findsOneWidget);
+      expect(find.text(unreachableBanner), findsNothing);
+      // 前の一覧（2 つの欄・4 件）がそのまま出ている
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+      expect(find.text('これからの予約'), findsOneWidget);
+      expect(find.text('これまでの予約'), findsOneWidget);
+      expect(find.text(cancelLabel), findsNWidgets(2));
+      expect(
+        topOf(tester, notice),
+        lessThan(
+          topOf(
+            tester,
+            find.text(nextLessonSentence(bookingOf('booking-soon'))),
+          ),
+        ),
+      );
+
+      failures.clear();
+      await tapText(tester, refreshLabel);
+      expect(find.byType(Notice), findsNothing);
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+    });
+
+    testWidgets('401（ログインの期限切れ）は notice でなく、今までどおり共通の帯に出す', (tester) async {
+      final api = FakeStudentApi(
+        failures: {
+          'listMyBookings': const StudentApiException(
+            statusCode: 401,
+            error: ApiError(
+              code: ErrorCode.unauthorized,
+              message: 'unauthorized',
+            ),
+          ),
+        },
+      );
+      await pumpBookings(tester, api);
+
+      expect(find.text(expiredBanner), findsOneWidget);
+      expect(find.text(failedNotice), findsNothing);
+      expect(find.byType(Notice), findsNothing);
+    });
+
+    testWidgets('キャンセルの失敗も今までどおり帯で、読み込みの notice は出さない', (tester) async {
+      final api = FakeStudentApi(
+        failures: {
+          'cancelBooking': const StudentApiException(
+            statusCode: 409,
+            error: ApiError(
+              code: ErrorCode.invalidBookingState,
+              message: 'invalid booking state',
+            ),
+          ),
+        },
+      );
+      await pumpBookings(tester, api);
+
+      await tapCancelOf(tester, bookingOf('booking-later'));
+      await tapText(tester, 'キャンセルする');
+      await tester.drag(find.byType(ListView), const Offset(0, 2000));
+      await tester.pumpAndSettle();
+
+      expect(find.text('予約の状態が変わっています。予約を確かめてください。'), findsOneWidget);
+      expect(find.text(failedNotice), findsNothing);
+      expect(find.byType(Notice), findsNothing);
+    });
+  });
+
+  group('送信中（押したボタンだけが読み込み中になる）', () {
+    testWidgets('「一覧を更新する」を押した間は、そのボタンだけが loading で、ほかのボタンと閉じるは無効。前の一覧は出たまま', (
+      tester,
+    ) async {
+      final api = FakeStudentApi();
+      await pumpBookings(tester, api);
+      final gate = api.myBookingsGate = Completer<void>();
+
+      await tester.ensureVisible(find.text(refreshLabel));
+      await tester.tap(find.text(refreshLabel));
+      await tester.pump();
+
+      final refresh = find.widgetWithText(RallyButton, refreshLabel);
+      expect(buttonOf(tester, refresh).loading, isTrue);
+      for (final id in ['booking-later', 'booking-soon']) {
+        final cancel = find.descendant(
+          of: blockOf(id),
+          matching: find.widgetWithText(RallyButton, cancelLabel),
+        );
+        expect(buttonOf(tester, cancel).loading, isFalse, reason: id);
+        expect(buttonOf(tester, cancel).onPressed, isNull, reason: id);
+      }
+      expect(
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.close))
+            .onPressed,
+        isNull,
+      );
+      expect(find.byType(RallyBookingCard), findsNWidgets(4));
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(buttonOf(tester, refresh).loading, isFalse);
+      expect(buttonOf(tester, refresh).onPressed, isNotNull);
+    });
+
+    testWidgets(
+      'キャンセルを確認したあと送信中は、押した予約の「この予約をキャンセルする」だけが loading。終わるとその予約はこれまでの欄へ移る',
+      (tester) async {
+        final api = _SlowCancelApi();
+        await pumpBookings(tester, api);
+        final later = bookingOf('booking-later');
+        final soon = bookingOf('booking-soon');
+
+        await tapCancelOf(tester, later);
+        await tester.tap(find.widgetWithText(FilledButton, 'キャンセルする'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        Finder cancelIn(MyBooking item) => find.descendant(
+          of: cardOf(item),
+          matching: find.widgetWithText(RallyButton, cancelLabel),
+        );
+        expect(buttonOf(tester, cancelIn(later)).loading, isTrue);
+        expect(buttonOf(tester, cancelIn(soon)).loading, isFalse);
+        expect(buttonOf(tester, cancelIn(soon)).onPressed, isNull);
+        expect(
+          buttonOf(
+            tester,
+            find.widgetWithText(RallyButton, refreshLabel),
+          ).loading,
+          isFalse,
+        );
+        expect(
+          buttonOf(
+            tester,
+            find.widgetWithText(RallyButton, refreshLabel),
+          ).onPressed,
+          isNull,
+        );
+
+        api.gate.complete();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(cancelIn(later), findsNothing);
+        expect(
+          topOf(tester, cardOf(later)),
+          greaterThan(topOf(tester, find.text('これまでの予約'))),
+        );
+        expect(inCard(later, 'キャンセル済み'), findsOneWidget);
+        expect(buttonOf(tester, cancelIn(soon)).onPressed, isNotNull);
+      },
+    );
+  });
+
+  testWidgets('キャンセルして残りが無くなったら、次のレッスンの文を消し、これからの欄に「スロットを探す」つきの空の表示を出す', (
+    tester,
+  ) async {
+    final only = Fixtures.myBooking(
+      bookingId: 'only-one',
+      startsIn: const Duration(days: 3),
+    );
+    await pumpBookings(tester, FakeStudentApi(myBookings: [only]));
+    expect(find.text(nextLessonSentence(only)), findsOneWidget);
+
+    await tapCancelOf(tester, only);
+    await tapText(tester, 'キャンセルする');
+
+    expect(find.textContaining('次のレッスンは'), findsNothing);
+    expect(find.text('まだこれからの予約はありません。コーチを探して始めましょう'), findsOneWidget);
+    expect(find.widgetWithText(RallyButton, 'スロットを探す'), findsOneWidget);
+    expect(find.text('これまでの予約'), findsOneWidget);
+    expect(
+      tester.widget<RallyBookingCard>(bookingCardIn('only-one')).next,
+      isFalse,
+    );
   });
 
   testWidgets('まだ始まっていない確定待ちの予約にだけ「内容を確かめて確定する」を出し、押すとその予約を読み直して確定待ちの画面を開く', (
@@ -633,4 +1169,15 @@ void main() {
     );
     expect(find.text('予約が確定しました'), findsOneWidget);
   });
+}
+
+/// キャンセルの応答を、[gate] を開けるまで待たせる（送信中の表示を確かめる）
+class _SlowCancelApi extends FakeStudentApi {
+  _SlowCancelApi();
+
+  final gate = Completer<void>();
+
+  @override
+  Future<Booking> cancelBooking(String bookingId) =>
+      gate.future.then((_) => super.cancelBooking(bookingId));
 }
