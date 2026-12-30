@@ -121,7 +121,7 @@ async function changePeriod(user: ReturnType<typeof userEvent.setup>, from: stri
 }
 
 describe("本部のキャンセルされた予約", () => {
-  test("読み込み中を出し、開いたときに期間を付けずに読み、各行にキャンセルした日時・枠の開始・コーチ・生徒・キャンセルした人を API の順と値のまま出す", async () => {
+  test("読み込み中を出し、開いたときに期間を付けずに読み、各行にキャンセルした日時・枠の開始・コーチ・生徒・キャンセルした人・理由を API の順と値のまま出す", async () => {
     const listCancelledBookings = listOf(BOOKINGS);
     render(<CancelledBookingList api={{ listCancelledBookings, ...choicesOf() }} />);
 
@@ -142,6 +142,7 @@ describe("本部のキャンセルされた予約", () => {
         "高橋 コーチ",
         "佐藤 太郎",
         "生徒",
+        "—",
       ],
       [
         formatDateTime("2026-10-20T01:59:00Z"),
@@ -149,6 +150,7 @@ describe("本部のキャンセルされた予約", () => {
         "（名前を表示できません）",
         "（名前を表示できません）",
         "記録なし",
+        "—",
       ],
     ]);
     expect(screen.queryByText("キャンセルされた予約を読み込んでいます…")).not.toBeInTheDocument();
@@ -270,6 +272,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: "",
       sport: "",
       cancelledBy: "",
+      cancelReason: "",
     });
 
     await user.selectOptions(select, "すべて");
@@ -373,6 +376,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: FOREHAND,
       sport: "",
       cancelledBy: "",
+      cancelReason: "",
     });
     expect(await screen.findByText(/^レッスンメニューで絞っています:/)).toHaveTextContent(
       "レッスンメニューで絞っています: フォアハンドの基礎",
@@ -480,6 +484,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: "",
       sport: "tennis",
       cancelledBy: "",
+      cancelReason: "",
     });
     expect(await screen.findByText("2026年10月20日（火） 〜 2026年10月26日（月）・テニス 1 件")).toBeInTheDocument();
 
@@ -568,6 +573,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: "",
       sport: "",
       cancelledBy: "headquarters",
+      cancelReason: "",
     });
     expect(
       await screen.findByText("2026年10月20日（火） 〜 2026年10月26日（月）・キャンセルした人: 本部・1 件"),
@@ -575,7 +581,7 @@ describe("本部のキャンセルされた予約", () => {
     // 本部で絞っても「キャンセルした人」の列は消さない
     const table = screen.getByRole("table", { name: "キャンセルされた予約の一覧" });
     expect(within(table).getByRole("columnheader", { name: "キャンセルした人" })).toBeInTheDocument();
-    expect(cellsOf(within(table).getAllByRole("row")[1]!).at(-1)).toBe("本部");
+    expect(cellsOf(within(table).getAllByRole("row")[1]!).at(-2)).toBe("本部");
 
     // 「すべて」に戻せば cancelled_by を付けずに読み直す
     await user.selectOptions(select, "すべて");

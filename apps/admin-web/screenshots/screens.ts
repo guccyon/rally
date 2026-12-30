@@ -259,7 +259,35 @@ export const SCREENS: Screen[] = [
       await page.getByRole("heading", { name: "ビデオ通話中" }).waitFor();
     },
   },
+  { id: "coach-student-notes", title: "コーチ: 生徒のメモ（一覧）", role: "coach", path: "/coach",
+    open: async (page) => {
+      await coachTab("生徒のメモ")(page);
+      await page.getByText(/^\d+ 人$/).first().waitFor({ state: "visible" });
+    },
+  },
+  {
+    id: "coach-student-note",
+    title: "コーチ: 生徒のメモ（1 人分を開く）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("生徒のメモ")(page);
+      await page.getByRole("button", { name: /山田 花子/ }).click();
+      await page.getByRole("textbox", { name: "メモ" }).waitFor();
+      await page.getByText("メモの更新").first().waitFor({ state: "visible" });
+    },
+  },
   { id: "coach-reviews", title: "コーチ: 自分の評価", role: "coach", path: "/coach", open: coachTab("自分の評価") },
+  {
+    id: "coach-reviews-unreplied",
+    title: "コーチ: 自分の評価（返信していない評価に絞る）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("自分の評価")(page);
+      await page.getByRole("combobox", { name: "表示する評価" }).selectOption({ label: "返信していない評価" });
+    },
+  },
   { id: "coach-profile", title: "コーチ: 自己紹介", role: "coach", path: "/coach", open: coachTab("自己紹介") },
   {
     id: "coach-notifications",
@@ -903,6 +931,18 @@ export const SCREENS: Screen[] = [
       await page.getByRole("combobox", { name: "キャンセルした人" }).selectOption({ label: "本部" });
       await page.getByRole("button", { name: "この条件で見る" }).click();
       await page.getByText(/・キャンセルした人: 本部・2 件$/).waitFor();
+    },
+  },
+  {
+    id: "hq-cancelled-bookings-by-reason",
+    title: "本部: キャンセルされた予約（理由で絞る）",
+    role: "headquarters",
+    path: "/headquarters/cancelled-bookings",
+    open: async (page) => {
+      await page.getByText(/・\d+ 件$/).waitFor();
+      await page.getByRole("combobox", { name: "理由" }).selectOption({ label: "アプリが使いにくい・うまく動かない" });
+      await page.getByRole("button", { name: "この条件で見る" }).click();
+      await page.getByText(/・1 件$/).waitFor();
     },
   },
   {

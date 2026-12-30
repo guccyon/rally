@@ -5,6 +5,7 @@ Keep a Changelog の形。利用者（生徒・コーチ・本部）や API の�
 ## [Unreleased]
 
 ### 追加
+- 生徒のキャンセルの任意の理由と本部での読み取りの契約を足した: student-app の `cancelBooking` の `CancelBookingRequest` に任意の `cancel_reason`（`StudentCancelReason` の 5 値）と `cancel_reason_note`（500 字まで）、422 `validation_failed` を足し、`reason` を deprecated にした。admin-web の `BookingCancelReason` に 5 値、`CancelledBooking`・`BookingStatusChange` に任意の `cancel_reason_note`、`listCancelledBookings` に任意のクエリ `cancel_reason`（値か `none`）を足した。どれも任意で、本文なしのキャンセルは今と同じ。DB・境界間イベント・行動イベントは変えない（#1890）
 - 生徒アプリのホームに「次のレッスンを予約する」を出す: 完了したレッスンが 1 件でもある生徒のホームに「次のレッスン」の欄を出し、押すと生徒のスポーツのスロット検索を開く。初回のあとに次の行動が示されず 1 回で離れる生徒を減らすため（KPI `first_lesson_retention_1m`）。ホームを読むたびに `listMyLessonCompletions` も読む（読めなければ欄を出さないだけ）。契約・API・DB と月額契約の欄は変わらない（#1360）
 - デザインシステム 0.8.0: 詳細の画面の部品を足した。ラベルと値の並び（`description_list`。種類は `inline`（ラベルの列 10em と値）と `stacked`（ラベルを値の上に積む。画面の幅 600px 未満と複数行の文の並び）、値がない項目も「—」で残し、項目ごとの読み込み中と失敗を出す）と、経緯の並び（`timeline`。出来事を古い順に点と線でつなぎ、点の色は予約・スロットの状態の対応だけ、対応のない出来事は中立の点）。lint に dl を直に書かない `description-list-only` を足し、`state-color-map` を `timeline` に広げた。両アプリに部品（admin-web の `DescriptionList`・`Timeline`、student-app の `DescriptionList`・`Timeline`）とカタログの見本を足した。admin-web の 7 か所の dl の置き換えは別のタスク。今の画面は変わらず、変わるのは両アプリの `design-catalog` だけ（#1319）
 - admin-web の契約の `CoachLeave` に任意の `created_by_display_name`（お休みにした本部のアカウントの表示名）を足した。`getBooking` の `status_changes[].coach_leave` だけが載せ、アカウントが引けないときと `startCoachLeave` の応答では載らない。バックエンドはまだ載せない（#1030）

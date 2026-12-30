@@ -17,7 +17,7 @@ use domain::{
     identity::{Account, AccountId, Email, LoginCode, LoginCodeChallenge},
     lesson::{LessonCompletion, LessonCompletionId},
     live_lesson::{ConnectionQuality, LiveLessonSession, SessionId},
-    matching::FavoriteCoach,
+    matching::{CoachStudentNote, CoachStudentNoteChange, CoachStudentNoteRevision, FavoriteCoach},
     messaging::{MessageId, MessageThread, MessageThreadId, MessagingError},
     notification::{
         Announcement, AnnouncementDraft, AnnouncementDraftId, AnnouncementId, Notification,
@@ -55,7 +55,10 @@ use crate::{
         InsertSessionError, LiveLessonSessionRepository, UpdateSessionError, VideoCallProvider,
         session_id_uuid,
     },
-    matching::FavoriteCoachRepository,
+    matching::{
+        CoachStudentContact, CoachStudentLookup, CoachStudentNoteRepository,
+        FavoriteCoachRepository, NoteLesson, NoteSaveError,
+    },
     messaging::{
         MessageThreadRepository, UpdateMessageThreadError, message_id_uuid, message_thread_id_uuid,
     },
@@ -2223,5 +2226,394 @@ impl FavoriteCoachRepository for InMemoryFavoriteCoachRepository {
                 .then_with(|| a.coach_id().cmp(&b.coach_id()))
         });
         Ok(mine)
+    }
+}
+
+/// [`CoachStudentNoteRepository`] のインメモリ実装。複製は同じ中身を共有する。`apply` は Postgres と同じく、前の版が
+/// 違えば（行が無い場合も）・Create で既に行があれば `Conflict` で、何も変えない。
+#[derive(Debug, Clone, Default)]
+pub struct InMemoryCoachStudentNoteRepository {
+    notes: Arc<Mutex<Vec<CoachStudentNote>>>,
+}
+
+impl InMemoryCoachStudentNoteRepository {
+    /// 既存のメモを入れて作る（同じ組が 1 つかは確かめない。テストの準備用）。
+    pub fn with_notes(notes: impl IntoIterator<Item = CoachStudentNote>) -> Self {
+        Self {
+            notes: Arc::new(Mutex::new(notes.into_iter().collect())),
+        }
+    }
+}
+
+impl CoachStudentNoteRepository for InMemoryCoachStudentNoteRepository {
+    async fn find(
+        &self,
+        coach: AccountId,
+        student: AccountId,
+    ) -> Result<Option<CoachStudentNote>, Unavailable> {
+        Ok(self
+            .notes
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|n| n.coach_id() == coach && n.student_id() == student)
+            .cloned())
+    }
+
+    async fn list_by_coach(&self, coach: AccountId) -> Result<Vec<CoachStudentNote>, Unavailable> {
+        let mut mine: Vec<CoachStudentNote> = self
+            .notes
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|n| n.coach_id() == coach)
+            .cloned()
+            .collect();
+        mine.sort_by_key(CoachStudentNote::student_id);
+        Ok(mine)
+    }
+
+    async fn apply(
+        &self,
+        coach: AccountId,
+        student: AccountId,
+        change: &CoachStudentNoteChange,
+        previous: Option<CoachStudentNoteRevision>,
+    ) -> Result<(), NoteSaveError> {
+        let mut notes = self.notes.lock().unwrap();
+        let position = notes
+            .iter()
+            .position(|n| n.coach_id() == coach && n.student_id() == student);
+        match change {
+            CoachStudentNoteChange::Create(note) => {
+                if position.is_some() {
+                    return Err(NoteSaveError::Conflict);
+                }
+                notes.push(note.clone());
+            }
+            CoachStudentNoteChange::Update(note) => {
+                let i = Self::matching_row(&notes, position, previous)?;
+                notes[i] = note.clone();
+            }
+            CoachStudentNoteChange::Delete => {
+                let i = Self::matching_row(&notes, position, previous)?;
+                notes.remove(i);
+            }
+            CoachStudentNoteChange::Unchanged => {}
+        }
+        Ok(())
+    }
+}
+
+impl InMemoryCoachStudentNoteRepository {
+    /// 行があり、その版が `previous` と同じなら行の位置。違えば `Conflict`（`WHERE revision = 前の版` が 0 行）。
+    fn matching_row(
+        notes: &[CoachStudentNote],
+        position: Option<usize>,
+        previous: Option<CoachStudentNoteRevision>,
+    ) -> Result<usize, NoteSaveError> {
+        match (position, previous) {
+            (Some(i), Some(previous)) if notes[i].revision() == previous => Ok(i),
+            _ => Err(NoteSaveError::Conflict),
+        }
+    }
+}
+
+/// [`CoachStudentLookup`] のインメモリ実装。複製は同じ中身を共有する。「自分の生徒」とレッスンは入れたものだけ
+/// （`with_student`・`with_lesson`）。レッスンがキャンセル済みかは、入れる側が決める（入れたものは有効な予約）。
+#[derive(Debug, Clone, Default)]
+pub struct InMemoryCoachStudentLookup {
+    students: Arc<Mutex<Vec<(AccountId, CoachStudentContact)>>>,
+    lessons: Arc<Mutex<Vec<(AccountId, AccountId, NoteLesson)>>>,
+}
+
+impl InMemoryCoachStudentLookup {
+    /// 生徒 `student` をコーチ `coach` の生徒にする（直近の接点は `last_contact_at`。同じ組を 2 回入れるかは確かめ
+    /// ない。テストの準備用）。
+    pub fn with_student(
+        self,
+        coach: AccountId,
+        student: AccountId,
+        last_contact_at: SystemTime,
+    ) -> Self {
+        self.students.lock().unwrap().push((
+            coach,
+            CoachStudentContact {
+                student_id: student,
+                last_contact_at,
+            },
+        ));
+        self
+    }
+
+    /// コーチ `coach` と生徒 `student` のレッスン 1 件を入れる（生徒かどうかは確かめない。テストの準備用）。
+    pub fn with_lesson(self, coach: AccountId, student: AccountId, lesson: NoteLesson) -> Self {
+        self.lessons.lock().unwrap().push((coach, student, lesson));
+        self
+    }
+}
+
+impl CoachStudentLookup for InMemoryCoachStudentLookup {
+    async fn list_students(
+        &self,
+        coach: AccountId,
+    ) -> Result<Vec<CoachStudentContact>, Unavailable> {
+        Ok(self
+            .students
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(c, _)| *c == coach)
+            .map(|(_, contact)| *contact)
+            .collect())
+    }
+
+    async fn is_student_of(
+        &self,
+        coach: AccountId,
+        student: AccountId,
+    ) -> Result<bool, Unavailable> {
+        Ok(self
+            .students
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(c, contact)| *c == coach && contact.student_id == student))
+    }
+
+    async fn lessons_around(
+        &self,
+        coach: AccountId,
+        student: AccountId,
+        now: SystemTime,
+    ) -> Result<(Option<NoteLesson>, Option<NoteLesson>), Unavailable> {
+        let lessons = self.lessons.lock().unwrap();
+        let mine = lessons
+            .iter()
+            .filter(|(c, s, _)| *c == coach && *s == student)
+            .map(|(_, _, lesson)| *lesson);
+        let next = mine
+            .clone()
+            .filter(|l| l.starts_at >= now)
+            .min_by_key(|l| l.starts_at);
+        let previous = mine
+            .filter(|l| l.starts_at < now)
+            .max_by_key(|l| l.starts_at);
+        Ok((next, previous))
+    }
+}
+
+#[cfg(test)]
+mod coach_student_note_tests {
+    use std::time::{Duration, SystemTime};
+
+    use domain::{
+        identity::AccountId,
+        matching::{
+            CoachStudentNote, CoachStudentNoteBody, CoachStudentNoteChange,
+            CoachStudentNoteRevision,
+        },
+    };
+
+    use super::*;
+    use crate::matching::{CoachStudentLookup, CoachStudentNoteRepository, NoteSaveError};
+
+    const COACH: AccountId = AccountId::from_u128(1);
+    const STUDENT: AccountId = AccountId::from_u128(2);
+
+    fn at(secs: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(secs)
+    }
+
+    fn rev(n: u32) -> CoachStudentNoteRevision {
+        CoachStudentNoteRevision::new(n).unwrap()
+    }
+
+    fn note(coach: AccountId, student: AccountId, body: &str, n: u32) -> CoachStudentNote {
+        CoachStudentNote::restore(
+            coach,
+            student,
+            CoachStudentNoteBody::parse(body).unwrap().unwrap(),
+            rev(n),
+            at(1),
+            at(2),
+        )
+    }
+
+    fn is_conflict(result: Result<(), NoteSaveError>) -> bool {
+        matches!(result, Err(NoteSaveError::Conflict))
+    }
+
+    // Create: 空なら入り、既に行があれば Conflict で行は変わらない（INSERT ... ON CONFLICT DO NOTHING と同じ）
+    #[tokio::test]
+    async fn apply_create_conflicts_when_the_row_exists() {
+        let repo = InMemoryCoachStudentNoteRepository::default();
+        let first = note(COACH, STUDENT, "最初", 1);
+        repo.apply(
+            COACH,
+            STUDENT,
+            &CoachStudentNoteChange::Create(first.clone()),
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            repo.find(COACH, STUDENT).await.unwrap(),
+            Some(first.clone())
+        );
+        let second = note(COACH, STUDENT, "2 つ目", 1);
+        let result = repo
+            .apply(
+                COACH,
+                STUDENT,
+                &CoachStudentNoteChange::Create(second),
+                None,
+            )
+            .await;
+        assert!(is_conflict(result));
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(first));
+    }
+
+    // Update / Delete: 前の版が違えば（行が無い場合も）Conflict で行は変わらない。同じ前の版で 2 回目は Conflict
+    #[tokio::test]
+    async fn apply_update_and_delete_conflict_on_a_different_previous_revision() {
+        let current = note(COACH, STUDENT, "今", 2);
+        for previous in [None, Some(rev(1)), Some(rev(3))] {
+            let repo = InMemoryCoachStudentNoteRepository::with_notes([current.clone()]);
+            let update = CoachStudentNoteChange::Update(note(COACH, STUDENT, "直す", 3));
+            assert!(
+                is_conflict(repo.apply(COACH, STUDENT, &update, previous).await),
+                "update {previous:?}"
+            );
+            assert!(
+                is_conflict(
+                    repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Delete, previous)
+                        .await
+                ),
+                "delete {previous:?}"
+            );
+            assert_eq!(
+                repo.find(COACH, STUDENT).await.unwrap(),
+                Some(current.clone()),
+                "{previous:?}"
+            );
+        }
+        // 行が無いところへの Update / Delete も Conflict
+        let empty = InMemoryCoachStudentNoteRepository::default();
+        let update = CoachStudentNoteChange::Update(note(COACH, STUDENT, "直す", 2));
+        assert!(is_conflict(
+            empty.apply(COACH, STUDENT, &update, Some(rev(1))).await
+        ));
+        assert!(is_conflict(
+            empty
+                .apply(
+                    COACH,
+                    STUDENT,
+                    &CoachStudentNoteChange::Delete,
+                    Some(rev(1))
+                )
+                .await
+        ));
+
+        // 同じ前の版で 2 回流すと、2 回目は Conflict
+        let repo = InMemoryCoachStudentNoteRepository::with_notes([current.clone()]);
+        let first = CoachStudentNoteChange::Update(note(COACH, STUDENT, "1 人目", 3));
+        repo.apply(COACH, STUDENT, &first, Some(rev(2)))
+            .await
+            .unwrap();
+        let second = CoachStudentNoteChange::Update(note(COACH, STUDENT, "2 人目", 3));
+        assert!(is_conflict(
+            repo.apply(COACH, STUDENT, &second, Some(rev(2))).await
+        ));
+        assert_eq!(
+            repo.find(COACH, STUDENT).await.unwrap(),
+            Some(note(COACH, STUDENT, "1 人目", 3))
+        );
+    }
+
+    // 前の版が合えば Update は行を替え、Delete は行を消し、Unchanged は何もしない。コーチと生徒の組ごとに別の行
+    #[tokio::test]
+    async fn apply_with_the_matching_previous_revision_succeeds() {
+        let other = AccountId::from_u128(3);
+        let mine = note(COACH, STUDENT, "今", 2);
+        let theirs = note(other, STUDENT, "ほかのコーチ", 1);
+        let repo = InMemoryCoachStudentNoteRepository::with_notes([mine.clone(), theirs.clone()]);
+        repo.apply(COACH, STUDENT, &CoachStudentNoteChange::Unchanged, None)
+            .await
+            .unwrap();
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(mine));
+        let next = note(COACH, STUDENT, "直した", 3);
+        repo.apply(
+            COACH,
+            STUDENT,
+            &CoachStudentNoteChange::Update(next.clone()),
+            Some(rev(2)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), Some(next));
+        repo.apply(
+            COACH,
+            STUDENT,
+            &CoachStudentNoteChange::Delete,
+            Some(rev(3)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(repo.find(COACH, STUDENT).await.unwrap(), None);
+        assert_eq!(
+            repo.find(other, STUDENT).await.unwrap(),
+            Some(theirs.clone())
+        );
+        assert_eq!(repo.list_by_coach(other).await.unwrap(), [theirs]);
+        assert!(repo.list_by_coach(COACH).await.unwrap().is_empty());
+    }
+
+    // 複製は同じ中身を共有する（ユースケースと試験が同じ偽物を見る）
+    #[tokio::test]
+    async fn clones_share_the_rows() {
+        let repo = InMemoryCoachStudentNoteRepository::default();
+        let copy = repo.clone();
+        copy.apply(
+            COACH,
+            STUDENT,
+            &CoachStudentNoteChange::Create(note(COACH, STUDENT, "共有", 1)),
+            None,
+        )
+        .await
+        .unwrap();
+        assert!(repo.find(COACH, STUDENT).await.unwrap().is_some());
+    }
+
+    // lookup: 「自分の生徒」は入れた組だけ。lessons_around は今以降で最も早い・今より前で最も遅い
+    #[tokio::test]
+    async fn lookup_knows_my_students_and_the_lessons_around_now() {
+        let lookup = InMemoryCoachStudentLookup::default().with_student(COACH, STUDENT, at(9));
+        assert!(lookup.is_student_of(COACH, STUDENT).await.unwrap());
+        assert!(
+            !lookup
+                .is_student_of(AccountId::from_u128(3), STUDENT)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !lookup
+                .is_student_of(COACH, AccountId::from_u128(4))
+                .await
+                .unwrap()
+        );
+        let contacts = lookup.list_students(COACH).await.unwrap();
+        assert_eq!(contacts.len(), 1);
+        assert_eq!(
+            (contacts[0].student_id, contacts[0].last_contact_at),
+            (STUDENT, at(9))
+        );
+        assert_eq!(
+            lookup
+                .lessons_around(COACH, STUDENT, at(100))
+                .await
+                .unwrap(),
+            (None, None)
+        );
     }
 }

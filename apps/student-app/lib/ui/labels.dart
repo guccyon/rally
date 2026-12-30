@@ -1,4 +1,5 @@
 import '../api/models.dart';
+import '../api/student_cancel_reason.dart';
 
 /// 契約の値 → 画面の文言（表示の変換はここだけ）。
 String sportLabel(Sport sport) => switch (sport) {
@@ -59,6 +60,16 @@ String lessonCompletionMenuLabel(LessonCompletionMenu menu) =>
 String coachNameLabel(String? displayName) =>
     displayName == null ? '担当コーチ' : '$displayName コーチ';
 
+/// 受けたレッスンのコーチ絞り込みの chip。例: `佐藤 コーチ`。同じ呼び名のコーチが複数いるときは [number] を付ける（`担当コーチ 1`）
+String coachFilterChipLabel(String? displayName, {int? number}) =>
+    number == null
+    ? coachNameLabel(displayName)
+    : '${coachNameLabel(displayName)} $number';
+
+/// 受けたレッスンを絞ったとき、上の欄（まだ評価していない）が 0 件のときの文言
+String coachFilterAllReviewedLabel(String chipLabel) =>
+    '$chipLabelのレッスンは、すべて評価済みです。下の「評価したレッスン」で振り返れます。';
+
 /// コーチで絞ったスロット検索の見出し（`searchSlots` の `coach_id`）。例: `佐藤 コーチの空き枠`
 String coachSlotsHeadingLabel(String displayName) =>
     '${coachNameLabel(displayName)}の空き枠';
@@ -74,6 +85,10 @@ String formatDateTime(DateTime value) {
 /// 終了が別の日なら終了にも日付を付ける。例: `10/28（水）23:30〜10/29（木）0:30`
 String formatTimeRange(DateTime start, DateTime end) =>
     '${_dayLabel(start.toLocal())}${formatClockRange(start, end)}';
+
+/// 自分の予約の説明の 1 文（次のレッスンの日時）。例: `次のレッスンは 10/28（水）12:00〜12:30`
+String nextLessonLabel(DateTime start, DateTime end) =>
+    '次のレッスンは ${formatTimeRange(start, end)}';
 
 /// 端末のタイムゾーンで、開始から終了までの時刻（予約のカードの題。日付はカードの日付のコマに出す）。例: `3:00〜4:00`。
 /// 終了が別の日なら終了には日付を付ける。例: `23:30〜10/29（木）0:30`
@@ -280,3 +295,12 @@ const coachReviewReplyHeading = 'コーチからの返信';
 
 /// 文字数の上限がある入力欄の、読み上げの文字数の残り。例: `残り 2000 文字`
 String remainingCharactersLabel(int remaining) => '残り $remaining 文字';
+
+/// キャンセルの確認で出す理由のチップの語（契約の値との対応はここ 1 か所。出す順は [StudentCancelReason.values] のまま）
+String studentCancelReasonLabel(StudentCancelReason reason) => switch (reason) {
+  StudentCancelReason.scheduleConflict => '予定が合わなくなった',
+  StudentCancelReason.illnessOrInjury => '体調やけが',
+  StudentCancelReason.coachMismatch => 'コーチと合わなかった',
+  StudentCancelReason.appTrouble => 'アプリが使いにくい・うまく動かない',
+  StudentCancelReason.other => 'そのほか',
+};

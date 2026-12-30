@@ -540,7 +540,9 @@ mod tests {
             })
         );
         let mut cancelled = pending.clone();
-        cancelled.cancel(STUDENT, &mut slot, NOW, true).unwrap();
+        cancelled
+            .cancel(STUDENT, &mut slot, NOW, true, None)
+            .unwrap();
         assert_eq!(
             LiveLessonSession::start(SESSION, STUDENT, &cancelled, &[], None, at(600)),
             Err(DomainError::BookingNotConfirmed {

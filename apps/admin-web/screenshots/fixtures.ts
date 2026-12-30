@@ -224,6 +224,40 @@ export const HQ_BOOKING_DETAIL_STATES: {
     ],
   },
   {
+    state: "student-reason",
+    label: "生徒のキャンセル（理由あり）",
+    bookingId: id("4444", 37),
+    statusChanges: [
+      {
+        status: "cancelled",
+        changed_at: at(-2),
+        cancelled_by: "student",
+        consumes_quota: false,
+        hours_before_start: 50,
+        cancel_reason: "app_trouble",
+        coach_leave: null,
+      },
+    ],
+  },
+  {
+    state: "student-other-long",
+    label: "生徒のキャンセル（そのほかの長い一言）",
+    bookingId: id("4444", 38),
+    statusChanges: [
+      {
+        status: "cancelled",
+        changed_at: at(-2),
+        cancelled_by: "student",
+        consumes_quota: false,
+        hours_before_start: 50,
+        cancel_reason: "other",
+        cancel_reason_note:
+          "引っ越しで通えなくなりました。新しい住まいの近くにジムが無く、オンラインだけでは続けにくいと感じています。落ち着いたらまた申し込みたいです。",
+        coach_leave: null,
+      },
+    ],
+  },
+  {
     state: "coach-leave",
     label: "コーチのお休みのキャンセル",
     bookingId: id("4444", 32),
@@ -538,7 +572,7 @@ const LIVE_SESSION_RECORDS: Schemas["LiveLessonSessionRecord"][] = [
 ];
 
 export type Fixture = {
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
   query?: Record<string, string>;
   status?: number;
@@ -578,6 +612,50 @@ export const FIXTURES: Fixture[] = [
     } satisfies Schemas["CoachLessonStats"],
   },
   { method: "GET", path: "/coaches/me/slots", body: { slots: SLOTS } satisfies Schemas["CoachSlotList"] },
+  {
+    // コーチの生徒のメモ（coach-student-notes・coach-student-note）。一覧は先頭の生徒だけメモあり
+    method: "GET",
+    path: "/coaches/me/student-notes",
+    body: {
+      students: [
+        {
+          student_id: STUDENT_ID,
+          student_display_name: YAMADA.name,
+          note: { excerpt: "バックハンドのテイクバックが遅れる。次回はスプリットステップから", updated_at: "2026-10-21T04:05:00Z" },
+        },
+        { student_id: STUDENT_ID_2, student_display_name: SATO.name },
+      ],
+    } satisfies Schemas["CoachStudentNoteList"],
+  },
+  {
+    method: "GET",
+    path: "/coaches/me/students/{student_id}/note",
+    body: {
+      student_id: STUDENT_ID,
+      student_display_name: YAMADA.name,
+      note: {
+        body: "バックハンドのテイクバックが遅れる。\n次回はスプリットステップから。",
+        revision: 2,
+        created_at: "2026-10-20T01:00:00Z",
+        updated_at: "2026-10-21T04:05:00Z",
+      },
+      next_lesson: { booking_id: "a0000000-0000-4000-8000-000000000001", starts_at: "2026-10-28T03:00:00Z", ends_at: "2026-10-28T03:30:00Z" },
+    } satisfies Schemas["CoachStudentNoteDetail"],
+  },
+  {
+    method: "PUT",
+    path: "/coaches/me/students/{student_id}/note",
+    body: {
+      student_id: STUDENT_ID,
+      student_display_name: YAMADA.name,
+      note: { body: "（保存済み）", revision: 3, created_at: "2026-10-20T01:00:00Z", updated_at: "2026-10-28T01:00:00Z" },
+    } satisfies Schemas["CoachStudentNoteDetail"],
+  },
+  {
+    method: "DELETE",
+    path: "/coaches/me/students/{student_id}/note",
+    body: { student_id: STUDENT_ID, student_display_name: YAMADA.name, note: null } satisfies Schemas["CoachStudentNoteDetail"],
+  },
   { method: "GET", path: "/coaches/me/bookings", body: { bookings: BOOKINGS } satisfies Schemas["CoachBookingList"] },
   {
     // 入室前チェックの「入室する」（coach-prejoin-check-failed）。端末の時計が進んでいて、サーバーはまだ開始時刻の前と断る
@@ -1580,6 +1658,29 @@ export const FIXTURES: Fixture[] = [
     } satisfies Schemas["CancelledBookingList"],
   },
   {
+    // 理由で絞ったとき（hq-cancelled-bookings-by-reason）。「アプリが使いにくい・うまく動かない」のキャンセルだけを返す。
+    method: "GET",
+    path: "/bookings/cancelled",
+    query: { cancel_reason: "app_trouble" },
+    body: {
+      from: "2026-10-20",
+      to: "2026-10-26",
+      bookings: [
+        {
+          booking_id: id("4444", 21),
+          student_id: YAMADA.id,
+          student_display_name: YAMADA.name,
+          coach_id: COACH_ID,
+          coach_display_name: SUZUKI_COACH.name,
+          starts_at: at(24 * 2),
+          cancelled_at: at(-3),
+          cancelled_by: "student",
+          cancel_reason: "app_trouble",
+        },
+      ],
+    } satisfies Schemas["CancelledBookingList"],
+  },
+  {
     // mockApi は先に一致した応答を返すので、`/bookings/{booking_id}` より前に置く（でないと cancelled を ID として拾う）。
     method: "GET",
     path: "/bookings/cancelled",
@@ -1596,6 +1697,7 @@ export const FIXTURES: Fixture[] = [
           starts_at: at(24 * 2),
           cancelled_at: at(-3),
           cancelled_by: "student",
+          cancel_reason: "app_trouble",
         },
         {
           booking_id: id("4444", 22),
@@ -1606,6 +1708,8 @@ export const FIXTURES: Fixture[] = [
           starts_at: at(-24 * 1 + 6),
           cancelled_at: at(-24 * 2 - 4.5),
           cancelled_by: "student",
+          cancel_reason: "other",
+          cancel_reason_note: "引っ越しで通えなくなりました。新しい住まいの近くにジムが無く、続けにくいです。",
         },
         {
           booking_id: id("4444", 23),

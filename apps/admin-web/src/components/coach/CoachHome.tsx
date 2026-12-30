@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { createApiClient, type Schemas } from "@/api/client";
 import { coachApi } from "@/api/coach";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Section } from "@/components/ui/Section";
 
 import { CoachChat } from "./CoachChat";
@@ -18,8 +19,9 @@ import { MyCoachReviews } from "./MyCoachReviews";
 import { countPendingTasks, loadPendingTasks, type PendingTasks } from "./pendingTasks";
 import { PublishSlotForm } from "./PublishSlotForm";
 import { ReturnVideoReviewForm } from "./ReturnVideoReviewForm";
+import { StudentNotes } from "./StudentNotes";
 
-type Tab = "tasks" | "slots" | "menus" | "videos" | "chat" | "live" | "reviews" | "profile";
+type Tab = "tasks" | "slots" | "menus" | "videos" | "chat" | "live" | "notes" | "reviews" | "profile";
 
 /** タブのほかに開ける画面（見出しの「お知らせ」から開く。メニューのタブには並べない）。 */
 export type View = Tab | "notifications";
@@ -36,6 +38,7 @@ const TABS: { id: Tab; title: string }[] = [
   { id: "videos", title: "動画の添削" },
   { id: "chat", title: "チャット" },
   { id: "live", title: "通話への参加" },
+  { id: "notes", title: "生徒のメモ" },
   { id: "reviews", title: "自分の評価" },
   { id: "profile", title: "自己紹介" },
 ];
@@ -68,11 +71,11 @@ export function initialViewFrom(params: Pick<URLSearchParams, "get">): View {
 }
 
 /** 対応待ちから移るときに、移った先の画面で開いておくもの（添削する動画・チャットのスレッド・予約）。 */
-type Focus = { videoId?: string; threadId?: string; bookingId?: string };
+type Focus = { videoId?: string; threadId?: string; bookingId?: string; studentId?: string };
 
 /**
  * コーチの画面: メニュー（タブ）で、対応待ち・枠の公開・レッスンメニューの登録と編集・添削の返却・
- * 生徒とのチャット（添削の依頼をスレッドの中から返せる）・通話への参加（ADR 0002 Q3）・自分の評価・自己紹介の編集を切り替える。開いたときは対応待ち。
+ * 生徒とのチャット（添削の依頼をスレッドの中から返せる）・通話への参加（ADR 0002 Q3）・生徒のメモ（ADR 0020。通話への参加の「メモを見る」からも開く）・自分の評価・自己紹介の編集を切り替える。開いたときは対応待ち。
  * 対応待ちの上には、今月と先月のレッスンの実績（LessonStats）を出す。
  * メニューの「対応待ち」には未対応の件数のバッジを出し（0 件なら出さない）、タブを切り替えるたびに数え直す。
  * メニューの上の「お知らせ」には未読のお知らせの数のバッジを出し（0 件なら出さない）、押すとお知らせの一覧を開いて
@@ -119,10 +122,26 @@ export function CoachHome({
     };
   }, [api, tab]);
 
+  // 生徒のメモに保存していない変更があるか（移る処理の中で読むので ref）。確認は guard が出す
+  const dirtyRef = useRef(false);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+
+  const setDirty = useCallback((dirty: boolean) => {
+    dirtyRef.current = dirty;
+  }, []);
+
+  /** 保存していない変更があれば確認を出し、「移る」で変更を捨てて action を行う。なければすぐ行う。 */
+  function guard(action: () => void) {
+    if (dirtyRef.current) setLeaving(() => action);
+    else action();
+  }
+
   function open(next: View, nextFocus: Focus = {}) {
-    setTab(next);
-    setFocus(nextFocus);
-    onViewChange?.(next);
+    guard(() => {
+      setTab(next);
+      setFocus(nextFocus);
+      onViewChange?.(next);
+    });
   }
 
   const pendingCount = tasks ? countPendingTasks(tasks) : 0;
@@ -205,12 +224,41 @@ export function CoachHome({
             {tab === "menus" && <LessonMenus api={api} />}
             {tab === "videos" && <ReturnVideoReviewForm api={api} initialVideoId={focus.videoId} />}
             {tab === "chat" && <CoachChat api={api} initialThreadId={focus.threadId} />}
-            {tab === "live" && <LiveSessionPanel api={api} initialBookingId={focus.bookingId} />}
+            {tab === "live" && (
+              <LiveSessionPanel
+                api={api}
+                initialBookingId={focus.bookingId}
+                onOpenNote={(studentId) => open("notes", { studentId })}
+              />
+            )}
+            {tab === "notes" && (
+              <StudentNotes
+                api={api}
+                initialStudentId={focus.studentId}
+                guard={guard}
+                onBackToLive={() => open("live")}
+                onDirtyChange={setDirty}
+              />
+            )}
             {tab === "reviews" && <MyCoachReviews api={api} />}
             {tab === "profile" && <CoachProfileForm api={api} />}
           </Section>
         </div>
       )}
+      <ConfirmDialog
+        open={leaving !== null}
+        title="保存せずに移りますか"
+        body="保存していない変更があります。移ると変更は失われます。"
+        confirmLabel="移る"
+        cancelLabel="このまま編集する"
+        onConfirm={() => {
+          const action = leaving;
+          dirtyRef.current = false;
+          setLeaving(null);
+          action?.();
+        }}
+        onCancel={() => setLeaving(null)}
+      />
     </>
   );
 }

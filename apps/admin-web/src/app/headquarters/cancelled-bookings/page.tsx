@@ -8,9 +8,11 @@ import {
   CANCELLED_BOOKING_CANCELLER_QUERY,
   CANCELLED_BOOKING_COACH_QUERY,
   CANCELLED_BOOKING_LESSON_MENU_QUERY,
+  CANCELLED_BOOKING_REASON_QUERY,
   CANCELLED_BOOKING_SPORT_QUERY,
   CancelledBookingsHome,
   cancelledBookingCancellerOf,
+  cancelledBookingReasonOf,
   cancelledBookingSportOf,
 } from "@/components/headquarters/CancelledBookingsHome";
 
@@ -25,6 +27,7 @@ function CancelledBookingsContent() {
   const [initialCancelledBy] = useState(() =>
     cancelledBookingCancellerOf(searchParams.get(CANCELLED_BOOKING_CANCELLER_QUERY)),
   );
+  const [initialCancelReason] = useState(() => cancelledBookingReasonOf(searchParams.get(CANCELLED_BOOKING_REASON_QUERY)));
   return (
     <RoleGate role="headquarters" width="wide">
       {(session) => (
@@ -34,6 +37,7 @@ function CancelledBookingsContent() {
           initialLessonMenuId={initialLessonMenuId}
           initialSport={initialSport}
           initialCancelledBy={initialCancelledBy}
+          initialCancelReason={initialCancelReason}
         />
       )}
     </RoleGate>

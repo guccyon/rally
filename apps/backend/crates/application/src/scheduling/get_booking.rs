@@ -213,7 +213,7 @@ mod tests {
         bookings
             .update(booked.id(), |booking, slot| {
                 booking
-                    .cancel(STUDENT, slot, START + 2 * HOUR, true)
+                    .cancel(STUDENT, slot, START + 2 * HOUR, true, None)
                     .map(|_| ())
             })
             .await
@@ -255,7 +255,7 @@ mod tests {
                 (BookingStatus::Cancelled, START + 2 * HOUR),
             ]
         );
-        let cancelled = detail.booking.status_changes()[1];
+        let cancelled = detail.booking.status_changes()[1].clone();
         assert_eq!(cancelled.cancelled_by(), Some(BookingCanceller::Student));
         assert_eq!(
             cancelled.cancel_reason(),

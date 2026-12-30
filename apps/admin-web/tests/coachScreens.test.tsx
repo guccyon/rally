@@ -722,16 +722,16 @@ describe("通話への参加", () => {
     // 確定していない予約からは始められない。
     const suzuki = within(upcoming).getByRole("row", { name: /鈴木さん/ });
     expect(suzuki).toHaveTextContent("確定待ち");
-    expect(within(suzuki).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(suzuki).queryByRole("button", { name: /^(?!メモを見る$)/ })).not.toBeInTheDocument();
     // 開始 5 分前より早い確定した予約は、開ける時刻を出してボタンを出さない。
     const later = within(upcoming).getByRole("row", { name: /名前を表示できません/ });
-    expect(later).toHaveTextContent(/開始 5 分前から入室前チェックができます（.+ から）$/);
-    expect(within(later).queryByRole("button")).not.toBeInTheDocument();
+    expect(later).toHaveTextContent(/開始 5 分前から入室前チェックができます（.+ から）メモを見る$/);
+    expect(within(later).queryByRole("button", { name: /^(?!メモを見る$)/ })).not.toBeInTheDocument();
 
     const past = screen.getByRole("table", { name: "終わった予約" });
     expect(rowTexts(past)).toEqual(["中村さん", "古田さん"]);
     expect(within(past).getByRole("row", { name: /中村さん/ })).toHaveTextContent("キャンセル済み");
-    expect(within(past).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(past).queryByRole("button", { name: /^(?!メモを見る$)/ })).not.toBeInTheDocument();
     const details = past.closest("details")!;
     expect(details).not.toHaveAttribute("open");
     expect(details.querySelector("summary")).toHaveTextContent("終わった予約（2 件）");

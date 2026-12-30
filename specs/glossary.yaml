@@ -285,6 +285,50 @@ terms:
       listCancelledBookings の cancel_reason。getBooking はそのお休みの記録 CoachLeave も載せる。#1029）で、予約の scheduling.bookings.cancel_reason に残す（#1031）。境界間イベント BookingCancelled には
       理由を足さない（cancelled_by が headquarters なのはお休みだけ）。コーチの受付の停止（coach_acceptance）とは別で、お休みは受付を変えない。
       コーチ自身が申し出る操作・お休みの記録の一覧はまだない（specs/ux/issue-455.yaml）。
+  - id: booking_cancel_reason
+    ja: "キャンセルの理由"
+    definition: "予約がキャンセルされた理由で、コーチのお休み（本部がまとめてキャンセルしたもの。生徒は選べない）と、生徒が自分のキャンセルに任意で付ける 5 つのどれかである。生徒が答えなかった・理由を残し始める前・ログアウトの前のまとめてのキャンセルは「理由なし」で、本部の画面では「—」と出す。キャンセルの成否・回数の消費・境界間イベント・行動イベントには効かない。"
+    context: scheduling
+    code: [BookingCancelReason, StudentCancelReason, BookingCancelReason::CoachLeave, scheduling.bookings.cancel_reason, cancel_reason, cancelBooking, listCancelledBookings, getBooking]
+    states:
+      coach_leave: "コーチのお休み"
+      schedule_conflict: "予定が合わなくなった"
+      illness_or_injury: "体調やけが"
+      coach_mismatch: "コーチと合わなかった"
+      app_trouble: "アプリが使いにくい・うまく動かない"
+      other: "そのほか"
+    note: >-
+      画面の語の正本は t-579 の design/screens.md の表。生徒アプリのチップの語を正とし、本部の絞り込み・表のセル・詳細の値も同じ語を使う
+      （別の呼び名は使わない）。生徒が選べるのは StudentCancelReason の 5 値（student-app の cancelBooking の cancel_reason。
+      schedule_conflict・illness_or_injury・coach_mismatch・app_trouble・other）で、coach_leave は選べない。本部の契約 BookingCancelReason は
+      coach_leave に同じ 5 値を足した 6 値（未知の値は理由の記録なしと同じに扱う）。表示の並びは 5 つ（上の順）→ 理由なし → コーチのお休み。
+      「理由なし」（—）には、生徒が選ばなかった・ログアウトの前のまとめてのキャンセル・この件より前のキャンセル・古い版のアプリからのキャンセルが入り、見分けない。
+      本部の一覧 listCancelledBookings は任意のクエリ cancel_reason（BookingCancelReason の値か none = 理由なし）で絞る。比べるのは戻した後の理由で、
+      古いお休みのキャンセル（列が空）は coach_leave に入る。cancelBooking の古い項目 reason は deprecated で、今までどおり読まず保存しない。
+      理由は本部の役割だけが読み、コーチ・生徒本人には出さない。
+  - id: booking_cancel_reason_note
+    ja: "キャンセルの理由の一言"
+    definition: "生徒が理由に「そのほか」を選んだときだけ付けられる自由記述（500 字まで。前後の空白を除いて空なら一言なし）で、本部だけが読む。"
+    context: scheduling
+    code: [BookingCancelReasonNote, cancel_reason_note, scheduling.bookings.cancel_reason_note, cancelBooking, CancelledBooking, BookingStatusChange, getBooking, listCancelledBookings]
+    note: >-
+      cancelBooking の cancel_reason_note は cancel_reason が other のときだけ付けられる。ほかの理由に付ける・500 字を超える・理由が無いのに付けると 422 validation_failed。
+      本部の応答では CancelledBooking と BookingStatusChange の cancel_reason_note（任意）に、理由が other で一言があるときだけ載る。
+      一覧の表は先頭 20 字 + …、予約の詳細は全文を出す。生徒への応答・コーチの画面・境界間イベント・行動イベントには載せない。
+      語の表は booking_cancel_reason の note。保存期間・消す操作は決めていない（作らない）。
+  - id: coach_student_note
+    ja: "生徒のメモ"
+    definition: "コーチが自分の生徒 1 人について、次のレッスンの前に見返すために残す自分だけの覚え書きで、コーチと生徒の組に高々 1 つあり、本文（1〜2000 文字）・作った時刻・最後に直した時刻・版を持ち、読む・書く・直す・消すのは書いたコーチ本人だけで、生徒・本部・ほかのコーチには見せない。"
+    context: matching
+    code: [CoachStudentNote, CoachStudentNoteBody, CoachStudentNoteRevision, matching.coach_student_notes, listMyStudentNotes, getMyStudentNote, saveMyStudentNote, deleteMyStudentNote]
+    note: >-
+      #1883 の「コーチのひとこと」（生徒に見せる・完了したレッスンごと）、message（チャットのメッセージ。当事者の両方に見える）、
+      booking_cancel_reason_note（キャンセルの理由の一言。生徒が書き本部だけが読む）とは別の概念で、型・表・契約のスキーマ・画面の部品を共有しない。
+      メモからひとことへ写す・公開する操作は作らない。画面の語は「生徒のメモ」（見出しの列では「メモ」と縮めてよい）。
+      メモの項目は admin-web のコーチ専用の 4 操作のスキーマにだけ載せ、student-app の契約・Booking・CoachBooking・listStudents・getStudentActivity・境界間イベントには載せない。
+      新しく書けるのは「自分の生徒」（そのコーチのスロットへの予約が状態を問わずある、またはそのコーチに動画を送った生徒）だけ。
+      保存は版（revision）を送り返す楽観的な排他で、版が違えば 409 note_revision_conflict。空の本文で保存するとメモが無くなる。
+      上限 2000 文字・表の置き場所 matching・コーチ交代時（見せない）・退会時（残す）・行動イベント（足さない）は事業主の確かめ待ちの仮決め（docs/adr/0020-coach-student-note.md）。
   - id: call_quality_score
     ja: "通話品質スコア"
     definition: "終わった通話セッション 1 回ごとに接続品質の生の指標 4 つ（call.ended の属性）から減点式で出す 0〜100 の点で、式の正本はセマンティック層（kpi.yaml）の call_quality_score で、バックエンドは評価器（docs/adr/0017-kpi-semantic-layer-evaluator.md）で評価して式を写さず、画面は計算しない（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。"

@@ -126,6 +126,7 @@ async fn migrations_create_core_tables(pool: PgPool) {
             "live_lesson.session_headquarters_ends",
             "live_lesson.session_participants",
             "live_lesson.sessions",
+            "matching.coach_student_notes",
             "matching.favorite_coaches",
             "messaging.messages",
             "messaging.threads",
@@ -3791,5 +3792,71 @@ async fn favorite_coaches_are_one_per_student_and_coach(pool: PgPool) {
     assert_eq!(
         (code.as_str(), constraint.as_str()),
         (FOREIGN_KEY_VIOLATION, "favorite_coaches_coach_id_fkey")
+    );
+}
+
+/// コーチ `coach_id` の生徒 `student_id` へのメモの行を `revision` 版で入れる。
+async fn coach_student_note(
+    pool: &PgPool,
+    coach_id: &str,
+    student_id: &str,
+    revision: i32,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO matching.coach_student_notes (coach_id, student_id, body, revision, created_at, updated_at)
+         VALUES ($1::uuid, $2::uuid, 'メモ', $3, now(), now())",
+    )
+    .bind(coach_id)
+    .bind(student_id)
+    .bind(revision)
+    .execute(pool)
+    .await
+    .map(|_| ())
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn coach_student_notes_are_one_per_pair_for_students_and_coaches_from_revision_1(
+    pool: PgPool,
+) {
+    let student_id = student(&pool).await;
+    let other_student = student(&pool).await;
+    let coach_id = coach(&pool).await;
+    coach_student_note(&pool, &coach_id, &student_id, 1)
+        .await
+        .unwrap();
+    // 別の生徒への、別のコーチのメモは入る
+    coach_student_note(&pool, &coach_id, &other_student, 1)
+        .await
+        .unwrap();
+    let other_coach = coach(&pool).await;
+    coach_student_note(&pool, &other_coach, &student_id, 1)
+        .await
+        .unwrap();
+
+    // 同じコーチと生徒の組は 1 つ
+    let (code, constraint) = violation(coach_student_note(&pool, &coach_id, &student_id, 1).await);
+    assert_eq!(
+        (code.as_str(), constraint.as_str()),
+        (UNIQUE_VIOLATION, "coach_student_notes_pkey")
+    );
+    // 版は 1 から
+    let third = student(&pool).await;
+    let (code, constraint) = violation(coach_student_note(&pool, &coach_id, &third, 0).await);
+    assert_eq!(
+        (code.as_str(), constraint.as_str()),
+        (CHECK_VIOLATION, "coach_student_notes_revision_check")
+    );
+    // メモを書けるのはコーチだけ
+    let (code, constraint) = violation(coach_student_note(&pool, &student_id, &third, 1).await);
+    assert_eq!(
+        (code.as_str(), constraint.as_str()),
+        (FOREIGN_KEY_VIOLATION, "coach_student_notes_coach_id_fkey")
+    );
+    // メモの相手は生徒だけ
+    let (code, constraint) = violation(coach_student_note(&pool, &coach_id, &other_coach, 1).await);
+    assert_eq!(
+        (code.as_str(), constraint.as_str()),
+        (FOREIGN_KEY_VIOLATION, "coach_student_notes_student_fkey")
     );
 }

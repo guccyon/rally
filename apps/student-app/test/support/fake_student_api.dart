@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:rally_student_app/api/models.dart';
+import 'package:rally_student_app/api/student_cancel_answer.dart';
 import 'package:rally_student_app/api/student_api.dart';
 
 /// テスト用の [StudentApi]。呼ばれた operationId を [calls] に順に残し、決まった応答を返す。
@@ -308,21 +309,29 @@ class FakeStudentApi implements StudentApi {
     return gate == null ? answer() : gate.future.then((_) => answer());
   }
 
+  /// `cancelBooking` が受けた answer を呼ばれた順に残す（答えなしは null。失敗させた呼び出しも残る）
+  final List<StudentCancelAnswer?> cancelAnswers = [];
+
   @override
-  Future<Booking> cancelBooking(String bookingId) =>
-      _answer('cancelBooking', () {
-        final index = myBookings.indexWhere(
-          (b) => b.booking.bookingId == bookingId,
-        );
-        final item = myBookings[index];
-        final cancelled = Fixtures.bookingWith(
-          item.booking,
-          status: BookingStatus.cancelled,
-          cancelledAt: Fixtures.now,
-        );
-        myBookings[index] = MyBooking(booking: cancelled, slot: item.slot);
-        return cancelled;
-      }, bookingId);
+  Future<Booking> cancelBooking(
+    String bookingId, {
+    StudentCancelAnswer? answer,
+  }) {
+    cancelAnswers.add(answer);
+    return _answer('cancelBooking', () {
+      final index = myBookings.indexWhere(
+        (b) => b.booking.bookingId == bookingId,
+      );
+      final item = myBookings[index];
+      final cancelled = Fixtures.bookingWith(
+        item.booking,
+        status: BookingStatus.cancelled,
+        cancelledAt: Fixtures.now,
+      );
+      myBookings[index] = MyBooking(booking: cancelled, slot: item.slot);
+      return cancelled;
+    }, bookingId);
+  }
 
   @override
   Future<LiveLessonSession> startLiveLessonSession(

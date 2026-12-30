@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>デザインカンプ（t-602・2 回目）</title>
+<style>html, body { margin: 0; } body { font-family: "IPAGothic", "IPAexGothic", "Noto Sans CJK JP", sans-serif; } .factory-comp-note { margin: 0; padding: 8px 16px; font-size: 13px; background: #fff8d6; color: #333; } .factory-comp-head { margin: 24px 16px 8px; font-size: 15px; color: #333; } .factory-comp-purpose { margin: 0 16px 8px; font-size: 13px; color: #555; } .factory-comp-omitted { margin: 24px 16px; font-size: 13px; color: #555; } .factory-comp-frame { contain: paint; min-height: 800px; } .factory-comp-frame.is-phone { width: 390px; min-height: 844px; }</style>
+<style>*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --color-roles-primary: #0E1013;
+  --color-roles-on_primary: #FFFFFF;
+  --color-roles-primary_pressed: #33372F;
+  --color-roles-primary_container: #E4E6E0;
+  --color-roles-primary_container_pressed: #D6D9D0;
+  --color-roles-on_primary_container: #0E1013;
+  --color-roles-secondary: #D4F53C;
+  --color-roles-on_secondary: #0E1013;
+  --color-roles-text: #0E1013;
+  --color-roles-text_muted: #5B6058;
+  --color-roles-background: #FFFFFF;
+  --color-roles-surface: #F2F3EE;
+  --color-roles-inverse_surface: #0E1013;
+  --color-roles-on_inverse_surface: #FFFFFF;
+  --color-roles-on_inverse_surface_muted: #B9BDB3;
+  --color-roles-border: #E4E6E0;
+  --color-roles-border_strong: #7A7F74;
+  --color-roles-focus_ring: #667F00;
+  --color-roles-scrim: #0E10138F;
+  --color-status-info-fg: #0E1013;
+  --color-status-success-fg: #0E7A3E;
+  --color-status-warning-fg: #9A5B00;
+  --color-status-danger-fg: #C0182F;
+  --color-status-danger-container: #FDE8EB;
+  --color-status-danger-on_container: #7A0F1E;
+  --typography-families-sans: 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif;
+  --typography-families-numeric: 'Barlow Condensed', 'Noto Sans CJK JP', sans-serif;
+  --typography-weights-regular: 400;
+  --typography-weights-bold: 700;
+  --typography-weights-extrabold: 800;
+  --typography-weights-black: 900;
+  --typography-scale-display-size: 64px;
+  --typography-scale-display-weight: 800;
+  --typography-scale-display-line_height: 1.0;
+  --typography-scale-display-letter_spacing: 0;
+  --typography-scale-headline-size: 32px;
+  --typography-scale-headline-weight: 900;
+  --typography-scale-headline-line_height: 1.2;
+  --typography-scale-headline-letter_spacing: -0.03;
+  --typography-scale-headline_admin_web-size: 28px;
+  --typography-scale-headline_admin_web-weight: 900;
+  --typography-scale-headline_admin_web-line_height: 1.2;
+  --typography-scale-headline_admin_web-letter_spacing: -0.02;
+  --typography-scale-title-size: 17px;
+  --typography-scale-title-weight: 900;
+  --typography-scale-title-line_height: 1.4;
+  --typography-scale-title-letter_spacing: 0;
+  --typography-scale-figure-size: 32px;
+  --typography-scale-figure-weight: 700;
+  --typography-scale-figure-line_height: 1.0;
+  --typography-scale-figure-letter_spacing: 0;
+  --typography-scale-figure_sm-size: 22px;
+  --typography-scale-figure_sm-weight: 700;
+  --typography-scale-figure_sm-line_height: 1.1;
+  --typography-scale-figure_sm-letter_spacing: 0.01;
+  --typography-scale-body-size: 16px;
+  --typography-scale-body-weight: 400;
+  --typography-scale-body-line_height: 1.65;
+  --typography-scale-body-letter_spacing: 0.01;
+  --typography-scale-small-size: 14px;
+  --typography-scale-small-weight: 400;
+  --typography-scale-small-line_height: 1.6;
+  --typography-scale-small-letter_spacing: 0.01;
+  --typography-scale-caption-size: 12px;
+  --typography-scale-caption-weight: 700;
+  --typography-scale-caption-line_height: 1.5;
+  --typography-scale-caption-letter_spacing: 0.02;
+  --spacing-base_unit: 4px;
+  --spacing-scale_px-xs: 4px;
+  --spacing-scale_px-sm: 8px;
+  --spacing-scale_px-md: 16px;
+  --spacing-scale_px-lg: 24px;
+  --spacing-scale_px-xl: 40px;
+  --spacing-content_width_px-reading: 768px;
+  --spacing-content_width_px-wide: 1280px;
+  --spacing-breakpoints_px-phone: 0px;
+  --spacing-breakpoints_px-tablet: 600px;
+  --spacing-breakpoints_px-pc: 1024px;
+  --shape-radius_px-sm: 6px;
+  --shape-radius_px-md: 12px;
+  --shape-radius_px-pill: 999px;
+  --iconography-stroke_px: 2.25px;
+  --iconography-size_px-default: 24px;
+  --iconography-size_px-small: 20px;
+  --iconography-touch_target_px: 48px;
+  --motion-durations_ms-instant: 0ms;
+  --motion-durations_ms-fast: 120ms;
+  --motion-durations_ms-base: 200ms;
+  --motion-durations_ms-slow: 320ms;
+  --motion-easing-standard-x1: 0.2;
+  --motion-easing-standard-y1: 0;
+  --motion-easing-standard-x2: 0;
+  --motion-easing-standard-y2: 1;
+  --motion-easing-enter-x1: 0;
+  --motion-easing-enter-y1: 0;
+  --motion-easing-enter-x2: 0;
+  --motion-easing-enter-y2: 1;
+  --motion-easing-exit-x1: 0.3;
+  --motion-easing-exit-y1: 0;
+  --motion-easing-exit-x2: 1;
+  --motion-easing-exit-y2: 1;
+}
+.c-admin_badge{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-family:var(--typography-families-sans);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+.c-admin_badge--dot{min-width:8px;width:8px;height:8px;padding:0;border-radius:var(--shape-radius_px-pill)}
+.c-admin_button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);font-size:16px;font-weight:var(--typography-weights-bold);line-height:1.25;white-space:nowrap;transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-admin_button--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+.c-admin_button--pressed{background:var(--color-roles-primary_pressed)}
+.c-admin_button--secondary{background:var(--color-roles-primary_container);color:var(--color-roles-text)}
+.c-admin_button--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-admin_button--text{color:var(--color-roles-primary);padding:0 var(--spacing-scale_px-sm);text-decoration:underline 2px;text-underline-offset:4px}
+.c-admin_button--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-admin_button--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+.c-admin_camera_preview{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);width:100%;max-width:512px;aspect-ratio:16/9;padding:0 var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);color:var(--color-roles-text);font-family:var(--typography-families-sans);text-align:center}
+.c-admin_camera_preview__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_camera_preview__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_card{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_card__title{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_card__figure{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);font-weight:var(--typography-scale-figure-weight);line-height:1}
+.c-admin_card__meta{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_confirm_dialog{box-sizing:border-box;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-scrim);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_confirm_dialog__box{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);max-width:400px;margin:0 auto;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background)}
+.c-admin_confirm_dialog__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_confirm_dialog__body{margin:0;font-size:var(--typography-scale-body-size)}
+.c-admin_confirm_dialog__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-admin_confirm_dialog__btn{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-bold)}
+.c-admin_confirm_dialog__btn--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-admin_description_list{margin:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_description_list__item{display:grid;grid-template-columns:10em 1fr;column-gap:var(--spacing-scale_px-md);align-items:baseline;padding:var(--spacing-scale_px-sm) 0;border-top:1px solid var(--color-roles-border)}
+.c-admin_description_list__item:first-child{border-top:0}
+.c-admin_description_list--stacked .c-admin_description_list__item{grid-template-columns:1fr;row-gap:var(--spacing-scale_px-xs)}
+.c-admin_description_list__term{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted)}
+.c-admin_description_list__value{margin:0;font-size:var(--typography-scale-body-size);font-variant-numeric:tabular-nums}
+.c-admin_empty_state{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-scale_px-md);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_empty_state__message{margin:0;font-size:var(--typography-scale-body-size)}
+.c-admin_join_bar{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);max-width:768px;padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_join_bar__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-admin_join_bar__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size)}
+.c-admin_join_bar__reason{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_join_bar__actions{display:flex;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-admin_join_bar__btn{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-bold)}
+.c-admin_join_bar__btn--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+.c-admin_level_meter{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);max-width:512px;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_level_meter__label{margin:0;font-size:var(--typography-scale-small-size)}
+.c-admin_level_meter__segments{display:flex;align-items:center;gap:var(--spacing-scale_px-xs);height:24px}
+.c-admin_level_meter__seg{flex:1;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-surface)}
+.c-admin_list_row{box-sizing:border-box;display:flex;align-items:center;min-height:56px;padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_list_row--selected{background:var(--color-roles-primary_container);border-left:4px solid var(--color-roles-primary)}
+.c-admin_list_row__title{font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold)}
+.c-admin_list_row__sub{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_loading{font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_loading__title{margin:0 0 var(--spacing-scale_px-sm);font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_loading__text{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_media_toggle{display:flex;gap:var(--spacing-scale_px-sm);max-width:512px;font-family:var(--typography-families-sans)}
+.c-admin_media_toggle__btn{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:48px;border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);color:var(--color-roles-text);font-size:16px;font-weight:var(--typography-weights-bold)}
+.c-admin_media_toggle__btn--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-admin_notice{box-sizing:border-box;display:flex;gap:var(--spacing-scale_px-sm);align-items:flex-start;padding:var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-left:4px solid var(--color-status-danger-fg);font-family:var(--typography-families-sans);font-size:var(--typography-scale-body-size);color:var(--color-roles-text)}
+.c-admin_notice__text{margin:0}
+.c-admin_notice__icon{flex:none;color:var(--color-status-danger-fg);font-weight:var(--typography-weights-black)}
+.c-admin_notice--success{background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);border:0;font-weight:var(--typography-weights-bold)}
+.c-admin_status_tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text);white-space:nowrap}
+.c-admin_status_tag--neutral{color:var(--color-roles-text_muted)}
+.c-admin_status_tag--urgent{color:var(--color-status-danger-fg)}
+.c-admin_status_tag__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-admin_status_tag__dot--warning{background:var(--color-status-warning-fg)}
+.c-admin_status_tag__dot--danger{background:var(--color-status-danger-fg)}
+.c-admin_status_tag__dot--info{background:var(--color-status-info-fg)}
+.c-admin_text_field{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);max-width:480px;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_text_field__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-admin_text_field__field{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+.c-admin_text_field--error .c-admin_text_field__field{border:2px solid var(--color-status-danger-fg)}
+.c-admin_text_field__helper{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_text_field__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-admin_timeline{list-style:none;margin:0;padding:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_timeline__event{display:flex;gap:var(--spacing-scale_px-sm);padding:0 0 var(--spacing-scale_px-md) var(--spacing-scale_px-sm);margin-left:3px;border-left:2px solid var(--color-roles-border)}
+.c-admin_timeline__event:last-child{border-left-color:transparent}
+.c-admin_timeline__dot{flex:none;width:8px;height:8px;margin:var(--spacing-scale_px-sm) 0 0 -13px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-admin_timeline__dot--success{background:var(--color-status-success-fg)}
+.c-admin_timeline__time{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_timeline__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-app_bar{box-sizing:border-box;display:flex;align-items:center;width:100%;height:56px;padding:0 var(--spacing-scale_px-xs);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);color:var(--color-roles-text);font-family:var(--typography-families-sans)}
+.c-app_bar--busy{border-bottom-color:transparent}
+.c-app_bar__title{flex:1;min-width:0;padding-left:var(--spacing-scale_px-md);font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-app_bar__icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:var(--shape-radius_px-pill);transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-app_bar__icon--pressed{background:var(--color-roles-primary_container)}
+.c-app_bar--busy .c-app_bar__icon{color:var(--color-roles-text_muted)}
+.c-app_bar__progress{display:block;height:4px;background:var(--color-roles-primary_container)}
+.c-app_bar__fill{display:block;width:40%;height:100%;background:var(--color-roles-primary)}
+.c-app_bar__status{margin:var(--spacing-scale_px-sm) var(--spacing-scale_px-md) 0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-badge{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-family:var(--typography-families-sans);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+.c-badge--dot{min-width:8px;width:8px;height:8px;padding:0;border-radius:var(--shape-radius_px-pill)}
+.c-badge__entry{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);font-size:16px;font-weight:var(--typography-weights-black);line-height:1.25;white-space:nowrap;transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-button--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+.c-button--primary.c-button--pressed{background:var(--color-roles-primary_pressed)}
+.c-button--secondary{background:var(--color-roles-primary_container);color:var(--color-roles-text)}
+.c-button--secondary.c-button--pressed{background:var(--color-roles-primary_container_pressed)}
+.c-button--on_dark{background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+.c-button--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-button--text{color:var(--color-roles-primary);padding:0 var(--spacing-scale_px-sm);text-decoration:underline 2px;text-underline-offset:4px}
+.c-button--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-button--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+.c-button__spinner{width:16px;height:16px;border-radius:var(--shape-radius_px-pill);border:2px solid currentColor;border-right-color:transparent}
+.c-button__hint{margin:var(--spacing-scale_px-xs) 0 0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-camera_preview{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);width:100%;aspect-ratio:4/3;padding:0 var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);font-family:var(--typography-families-sans);text-align:center}
+.c-camera_preview__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-camera_preview__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-on_inverse_surface_muted)}
+.c-camera_preview--off{background:var(--color-roles-surface);color:var(--color-roles-text)}
+.c-camera_preview--off .c-camera_preview__sub{color:var(--color-roles-text_muted)}
+.c-card{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-card--booking{flex-direction:row;gap:var(--spacing-scale_px-md)}
+.c-card__date{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;padding:var(--spacing-scale_px-sm) 0;border-radius:var(--shape-radius_px-sm);background:var(--color-roles-surface);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+.c-card__date--next{background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+.c-card__day{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);line-height:1}
+.c-card__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size);font-weight:var(--typography-scale-figure_sm-weight)}
+.c-card__title{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-card__meta{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-card__tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-card__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-status-success-fg)}
+.c-chip{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-chip__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-chip__group{display:flex;flex-wrap:wrap;gap:var(--spacing-scale_px-sm)}
+.c-chip__item{box-sizing:border-box;display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-pill);background:var(--color-roles-background);font-size:var(--typography-scale-small-size);white-space:nowrap}
+.c-chip__item--on{background:var(--color-roles-primary_container);color:var(--color-roles-on_primary_container);font-weight:var(--typography-weights-bold)}
+.c-chip__item--pressed{background:var(--color-roles-surface)}
+.c-chip__item--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+.c-chip__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-confirm_dialog{box-sizing:border-box;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-scrim);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-confirm_dialog__box{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);max-width:400px;margin:0 auto;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background)}
+.c-confirm_dialog__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-confirm_dialog__body{margin:0;font-size:var(--typography-scale-body-size)}
+.c-confirm_dialog__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-confirm_dialog__btn{display:inline-flex;align-items:center;min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-confirm_dialog__btn--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-data_table{max-width:100%;overflow-x:auto;background:var(--color-roles-background);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-data_table__table{width:100%;min-width:max-content;border-collapse:collapse;text-align:left;font-size:var(--typography-scale-small-size)}
+.c-data_table__th{padding:var(--spacing-scale_px-sm);white-space:nowrap;font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted);border-bottom:2px solid var(--color-roles-primary)}
+.c-data_table__td{height:48px;padding:var(--spacing-scale_px-sm);white-space:nowrap;border-top:1px solid var(--color-roles-border)}
+.c-data_table__num{text-align:right;font-variant-numeric:tabular-nums}
+.c-data_table__row--urgent .c-data_table__td{background:var(--color-status-danger-container)}
+.c-data_table__row--selected .c-data_table__td{background:var(--color-roles-primary_container)}
+.c-data_table__row--selected .c-data_table__td:first-child{box-shadow:inset 4px 0 0 var(--color-roles-primary)}
+.c-data_table__link{color:var(--color-roles-primary);text-decoration:underline}
+.c-data_table__tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-weight:var(--typography-weights-bold)}
+.c-data_table__tag--urgent{color:var(--color-status-danger-fg)}
+.c-data_table__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-status-warning-fg)}
+.c-data_table__dot--danger{background:var(--color-status-danger-fg)}
+.c-date_field{border:0;margin:0;padding:0;min-width:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-date_field__legend{padding:0;margin-bottom:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-date_field__row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-date_field__col{flex:1;min-width:10em;display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-date_field__input{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-regular);font-variant-numeric:tabular-nums}
+.c-date_field__input--error{border:2px solid var(--color-status-danger-fg)}
+.c-date_field__sep{display:flex;align-items:center;min-height:48px;color:var(--color-roles-text_muted)}
+.c-date_field__error{margin-top:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-description_list{margin:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-description_list__item{display:grid;grid-template-columns:1fr;row-gap:var(--spacing-scale_px-xs);padding:var(--spacing-scale_px-sm) 0;border-top:1px solid var(--color-roles-border)}
+.c-description_list__item:first-child{border-top:0}
+.c-description_list__term{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted)}
+.c-description_list__value{margin:0;font-size:var(--typography-scale-body-size);font-variant-numeric:tabular-nums}
+.c-empty_state{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-scale_px-md);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-empty_state--section{background:var(--color-roles-background);border:1px solid var(--color-roles-border)}
+.c-empty_state__message{margin:0;font-size:var(--typography-scale-body-size)}
+.c-empty_state__action{display:inline-flex;align-items:center;min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary);color:var(--color-roles-on_primary);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-join_bar{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-join_bar__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-join_bar__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size)}
+.c-join_bar__count{margin-left:auto}
+.c-join_bar__reason{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-join_bar__btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);color:var(--color-roles-text_muted);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-kpi_figure{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-kpi_figure__label{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-kpi_figure__row{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--spacing-scale_px-md)}
+.c-kpi_figure__value{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);font-weight:var(--typography-scale-figure-weight);font-variant-numeric:tabular-nums}
+.c-kpi_figure__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-kpi_figure__reason{margin:0;font-size:var(--typography-scale-small-size)}
+.c-level_meter{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-level_meter__label{margin:0;font-size:var(--typography-scale-small-size)}
+.c-level_meter__segments{display:flex;align-items:center;gap:var(--spacing-scale_px-xs);height:24px}
+.c-level_meter__seg{flex:1;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-primary_container)}
+.c-level_meter__seg--on{background:var(--color-roles-primary)}
+.c-list_row{box-sizing:border-box;display:flex;align-items:center;gap:var(--spacing-scale_px-md);min-height:56px;padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-list_row--unread{border-left:4px solid var(--color-roles-primary)}
+.c-list_row--pressed{background:var(--color-roles-primary_container)}
+.c-list_row__main{flex:1;min-width:0}
+.c-list_row__title{font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold)}
+.c-list_row__sub{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-list_row__mark{display:inline-block;padding:0 var(--spacing-scale_px-xs);margin-right:var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-size:var(--typography-scale-caption-size)}
+.c-loading{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-loading__bar{display:block;height:4px;background:var(--color-roles-primary_container)}
+.c-loading__fill{display:block;width:40%;height:100%;background:var(--color-roles-primary)}
+.c-loading__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-loading__text{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-media_toggle{display:flex;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans)}
+.c-media_toggle__btn{box-sizing:border-box;flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:56px;padding:0 var(--spacing-scale_px-sm);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);color:var(--color-roles-text);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-media_toggle__btn--pressed{background:var(--color-roles-primary_container_pressed)}
+.c-navigation_bar{box-sizing:border-box;display:flex;width:100%;height:72px;background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans)}
+.c-navigation_bar__item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:var(--spacing-scale_px-xs);padding-top:var(--spacing-scale_px-sm);color:var(--color-roles-text_muted);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-weights-bold);white-space:nowrap}
+.c-navigation_bar__ind{position:relative;display:flex;align-items:center;justify-content:center;width:56px;height:32px;border-radius:var(--shape-radius_px-md);transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-navigation_bar__item--on{color:var(--color-roles-text);font-weight:var(--typography-weights-black)}
+.c-navigation_bar__item--on .c-navigation_bar__ind{background:var(--color-roles-primary_container)}
+.c-navigation_bar__badge{position:absolute;top:-2px;left:30px;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);border:2px solid var(--color-roles-background);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-size:var(--typography-scale-caption-size);text-align:center;box-sizing:border-box}
+.c-notice{box-sizing:border-box;display:flex;gap:var(--spacing-scale_px-sm);align-items:flex-start;padding:var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-left:4px solid var(--color-status-danger-fg);font-family:var(--typography-families-sans);font-size:var(--typography-scale-body-size);color:var(--color-roles-text)}
+.c-notice__text{margin:0}
+.c-notice__icon{flex:none;color:var(--color-status-danger-fg);font-weight:var(--typography-weights-black)}
+.c-notice--success{background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);border:0;font-weight:var(--typography-weights-bold)}
+.c-notice__mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+.c-result_message{margin:0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text)}
+.c-result_message--error{color:var(--color-status-danger-fg)}
+.c-score_panel{box-sizing:border-box;position:relative;overflow:hidden;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);font-family:var(--typography-families-sans)}
+.c-score_panel__deco{position:absolute;right:-24px;top:16px;width:120px;height:16px;background:var(--color-roles-secondary);transform:rotate(-12deg)}
+.c-score_panel__eyebrow,.c-score_panel__note{position:relative;font-size:var(--typography-scale-small-size);color:var(--color-roles-on_inverse_surface_muted)}
+.c-score_panel__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size)}
+.c-score_panel__num{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-display-size);font-weight:var(--typography-scale-display-weight);line-height:var(--typography-scale-display-line_height);border-bottom:4px solid var(--color-roles-secondary);padding-bottom:var(--spacing-scale_px-xs)}
+.c-score_panel__unit{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-section{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-section__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-section__lead{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-select{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);min-width:10em;max-width:20em;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-select__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-select__field{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-scale_px-sm);min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+.c-select--disabled .c-select__field{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-select__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-status_tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text);white-space:nowrap}
+.c-status_tag--neutral{color:var(--color-roles-text_muted)}
+.c-status_tag__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-status_tag__dot--success{background:var(--color-status-success-fg)}
+.c-status_tag__dot--warning{background:var(--color-status-warning-fg)}
+.c-status_tag__dot--info{background:var(--color-status-info-fg)}
+.c-table_sort{font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-table_sort__order{margin:0 0 var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-table_sort__table{border-collapse:collapse;font-size:var(--typography-scale-small-size)}
+.c-table_sort__th{padding:0 var(--spacing-scale_px-sm);min-height:48px;height:48px;text-align:left;font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted);border-bottom:2px solid var(--color-roles-primary)}
+.c-table_sort__th--current{color:var(--color-roles-text)}
+.c-table_sort__td{height:48px;padding:var(--spacing-scale_px-sm);border-top:1px solid var(--color-roles-border)}
+.c-text_field{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-text_field__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-text_field__field{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+.c-text_field--error .c-text_field__field{border:2px solid var(--color-status-danger-fg)}
+.c-text_field--disabled .c-text_field__field{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-text_field__helper{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-text_field__error{display:flex;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-timeline{list-style:none;margin:0;padding:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-timeline__event{display:flex;gap:var(--spacing-scale_px-sm);padding-bottom:var(--spacing-scale_px-md);border-left:2px solid var(--color-roles-border);margin-left:3px;padding-left:var(--spacing-scale_px-sm)}
+.c-timeline__event:last-child{border-left-color:transparent}
+.c-timeline__dot{flex:none;width:8px;height:8px;margin:var(--spacing-scale_px-sm) 0 0 -13px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-timeline__dot--warning{background:var(--color-status-warning-fg)}
+.c-timeline__dot--success{background:var(--color-status-success-fg)}
+.c-timeline__time{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-timeline__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-value_note{font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text)}
+.c-value_note__value{font-variant-numeric:tabular-nums}
+.c-value_note__label{margin-right:var(--spacing-scale_px-xs);color:var(--color-roles-text_muted)}
+.c-value_note__note{margin:var(--spacing-scale_px-sm) 0 0;color:var(--color-roles-text_muted)}</style>
+<style>/* 生徒のメモのカンプの共有 CSS。画面の並べ方だけを書く（部品の見た目は部品の CSS が持つ）。色・余白は tokens.css の変数だけ。 */
+.cm-frame{box-sizing:border-box;position:relative;min-height:100%;background:var(--color-roles-background);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.cm-page{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-lg);max-width:var(--spacing-content_width_px-reading);margin:0 auto;padding:var(--spacing-scale_px-md)}
+.cm-tabs{display:flex;gap:var(--spacing-scale_px-xs);overflow-x:auto;padding-bottom:var(--spacing-scale_px-sm);border-bottom:1px solid var(--color-roles-border)}
+.cm-tabs .c-admin_button{flex:none}
+.cm-head{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs)}
+.cm-title{margin:0;font-size:var(--typography-scale-headline_admin_web-size);font-weight:var(--typography-scale-headline_admin_web-weight);line-height:var(--typography-scale-headline_admin_web-line_height);overflow-wrap:anywhere}
+.cm-small{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.cm-toolbar{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--spacing-scale_px-md)}
+.cm-list{border:1px solid var(--color-roles-border);border-bottom:0;border-radius:var(--shape-radius_px-md);overflow:hidden}
+.cm-list .c-admin_list_row{gap:var(--spacing-scale_px-sm)}
+.cm-row-main{flex:1;min-width:0}
+.cm-row-main .c-admin_list_row__title{overflow-wrap:anywhere}
+.cm-clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-chev{flex:none;color:var(--color-roles-text_muted)}
+.cm-actions{display:flex;flex-wrap:wrap;gap:var(--spacing-scale_px-sm)}
+.cm-actions--end{justify-content:flex-end}
+.cm-spread{display:flex;flex-wrap:wrap;gap:var(--spacing-scale_px-sm);justify-content:space-between;align-items:center}
+.cm-form{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md)}
+.cm-form .c-admin_text_field{max-width:none}
+.cm-area{align-items:flex-start;min-height:224px;padding:var(--spacing-scale_px-md);line-height:var(--typography-scale-body-line_height);overflow-wrap:anywhere}
+.cm-area--empty{color:var(--color-roles-text_muted)}
+.cm-meta{display:flex;justify-content:space-between;gap:var(--spacing-scale_px-md)}
+.cm-lock{display:flex;align-items:center;gap:var(--spacing-scale_px-sm);margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.cm-cards{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md)}
+.cm-card-body{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md)}
+.cm-overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:var(--spacing-scale_px-md);background:var(--color-roles-scrim)}
+.cm-overlay .c-admin_confirm_dialog{background:transparent;padding:0;width:100%}
+.cm-skel{height:56px;border-bottom:1px solid var(--color-roles-border);background:var(--color-roles-surface)}
+/* 通話への参加（今の表の形のまま、右端に列「メモ」を足す） */
+.cm-page--wide{max-width:none}
+.cm-ink{color:var(--color-roles-text)}
+.cm-sec{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);min-width:0}
+.cm-h3{margin:0;font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold)}
+.cm-cap{margin:0;padding:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted);background:var(--color-roles-surface);border-radius:var(--shape-radius_px-md)}
+.cm-sum{cursor:pointer;font-weight:var(--typography-weights-bold);margin-bottom:var(--spacing-scale_px-sm)}
+.cm-past{min-width:0}
+.cm-scrolled{direction:rtl}
+.cm-scrolled>.c-data_table__table{direction:ltr}
+.cm-phone-only{display:none}
+@media (max-width:599px){.cm-phone-only{display:flex}}
+@media (min-width:600px){.cm-page{padding:var(--spacing-scale_px-lg)}.cm-cards{gap:var(--spacing-scale_px-md)}}
+@media (min-width:1024px){.cm-page{padding:var(--spacing-scale_px-xl) var(--spacing-scale_px-lg)}}
+@media (max-width:599px){.cm-title{font-size:var(--typography-scale-title-size)}.cm-actions .c-admin_button{flex:1}.cm-actions--end .c-admin_button{flex:1}}
+</style>
+</head>
+<body>
+<p class="factory-comp-note">デザインカンプ（t-602・2 回目）。この写しは実装の時点のもの。正は開発部の記録にある</p>
+<h2 class="factory-comp-head">01-01　coach-student-notes / 通常（メモあり・なし・名前を出せない行）</h2>
+<p class="factory-comp-purpose">メモのある生徒・予約のある生徒を並べ、見返す生徒を選ぶ</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-tabs" role="tablist"><span class="c-admin_button c-admin_button--text" role="tab">通話への参加</span><span class="c-admin_button c-admin_button--primary" role="tab" aria-selected="true">生徒のメモ</span><span class="c-admin_button c-admin_button--text" role="tab">自分の評価</span><span class="c-admin_button c-admin_button--text" role="tab">自己紹介</span></div>
+<div class="c-section"><h2 class="c-section__title">生徒のメモ</h2><p class="c-section__lead">自分だけが見られるメモです。生徒には表示されません。</p></div>
+<div class="cm-toolbar"><div class="c-select"><label class="c-select__label">絞り込み</label><div class="c-select__field"><span>すべて</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div></div><p class="cm-small">12 人</p></div>
+<div class="cm-list" role="list">
+<div class="c-admin_list_row" role="listitem"><div class="cm-row-main"><div class="c-admin_list_row__title">山田 花子</div><div class="c-admin_list_row__sub cm-clip">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。</div><div class="c-admin_list_row__sub">10/21（水）13:05 更新</div></div><svg class="cm-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+<div class="c-admin_list_row" role="listitem"><div class="cm-row-main"><div class="c-admin_list_row__title">佐藤 健</div><div class="c-admin_list_row__sub cm-clip">—</div><div class="c-admin_list_row__sub">メモなし</div></div><svg class="cm-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+<div class="c-admin_list_row" role="listitem"><div class="cm-row-main"><div class="c-admin_list_row__title">（名前を表示できません）</div><div class="c-admin_list_row__sub cm-clip">サーブのトスが安定しない。膝の使い方を次回確認する。</div><div class="c-admin_list_row__sub">10/14（水）12:40 更新</div></div><svg class="cm-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+<div class="c-admin_list_row" role="listitem"><div class="cm-row-main"><div class="c-admin_list_row__title">ヴォルフガング・アマデウス・フォン・ヒンターシュタイナー</div><div class="c-admin_list_row__sub cm-clip">とても長いメモの冒頭でも 1 行で省略する。読み上げ名は全文で、ここでは途中で切れて…</div><div class="c-admin_list_row__sub">10/07（水）11:20 更新</div></div><svg class="cm-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></div>
+</div></div></div>
+
+</section>
+<h2 class="factory-comp-head">01-02　coach-student-notes / 読み込み中</h2>
+<p class="factory-comp-purpose">メモのある生徒・予約のある生徒を並べ、見返す生徒を選ぶ</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-tabs" role="tablist"><span class="c-admin_button c-admin_button--text" role="tab">通話への参加</span><span class="c-admin_button c-admin_button--primary" role="tab" aria-selected="true">生徒のメモ</span><span class="c-admin_button c-admin_button--text" role="tab">自分の評価</span><span class="c-admin_button c-admin_button--text" role="tab">自己紹介</span></div>
+<div class="c-section"><h2 class="c-section__title">生徒のメモ</h2><p class="c-section__lead">自分だけが見られるメモです。生徒には表示されません。</p></div>
+<div class="c-admin_loading" role="status"><p class="c-admin_loading__text">生徒のメモを読み込んでいます…</p></div>
+<div class="cm-list" aria-hidden="true"><div class="cm-skel"></div><div class="cm-skel"></div><div class="cm-skel"></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">01-03　coach-student-notes / 空（生徒がいない）</h2>
+<p class="factory-comp-purpose">メモのある生徒・予約のある生徒を並べ、見返す生徒を選ぶ</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-tabs" role="tablist"><span class="c-admin_button c-admin_button--text" role="tab">通話への参加</span><span class="c-admin_button c-admin_button--primary" role="tab" aria-selected="true">生徒のメモ</span><span class="c-admin_button c-admin_button--text" role="tab">自分の評価</span><span class="c-admin_button c-admin_button--text" role="tab">自己紹介</span></div>
+<div class="c-section"><h2 class="c-section__title">生徒のメモ</h2><p class="c-section__lead">自分だけが見られるメモです。生徒には表示されません。</p></div>
+<div class="c-admin_empty_state"><p class="c-admin_empty_state__message">まだ生徒がいません。予約が入ると、ここに生徒が並びます。</p></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">01-04　coach-student-notes / 絞り込みで 0 件</h2>
+<p class="factory-comp-purpose">メモのある生徒・予約のある生徒を並べ、見返す生徒を選ぶ</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-tabs" role="tablist"><span class="c-admin_button c-admin_button--text" role="tab">通話への参加</span><span class="c-admin_button c-admin_button--primary" role="tab" aria-selected="true">生徒のメモ</span><span class="c-admin_button c-admin_button--text" role="tab">自分の評価</span><span class="c-admin_button c-admin_button--text" role="tab">自己紹介</span></div>
+<div class="c-section"><h2 class="c-section__title">生徒のメモ</h2><p class="c-section__lead">自分だけが見られるメモです。生徒には表示されません。</p></div>
+<div class="cm-toolbar"><div class="c-select"><label class="c-select__label">絞り込み</label><div class="c-select__field"><span>メモなし</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div></div><p class="cm-small">0 人</p></div>
+<div class="c-admin_empty_state"><p class="c-admin_empty_state__message">条件に合う生徒がいません。絞り込みを「すべて」に戻してください。</p></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">01-05　coach-student-notes / 失敗</h2>
+<p class="factory-comp-purpose">メモのある生徒・予約のある生徒を並べ、見返す生徒を選ぶ</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-tabs" role="tablist"><span class="c-admin_button c-admin_button--text" role="tab">通話への参加</span><span class="c-admin_button c-admin_button--primary" role="tab" aria-selected="true">生徒のメモ</span><span class="c-admin_button c-admin_button--text" role="tab">自分の評価</span><span class="c-admin_button c-admin_button--text" role="tab">自己紹介</span></div>
+<div class="c-section"><h2 class="c-section__title">生徒のメモ</h2><p class="c-section__lead">自分だけが見られるメモです。生徒には表示されません。</p></div>
+<div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">生徒のメモを読み込めませんでした。もう一度開いてください。</p></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-01　coach-student-note / 読み込み中</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="c-admin_loading" role="status"><p class="c-admin_loading__text">メモを読み込んでいます…</p></div>
+<div class="cm-list" aria-hidden="true"><div class="cm-skel"></div><div class="cm-skel"></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-02　coach-student-note / メモなし</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">佐藤 健</h1></div>
+<dl class="c-admin_description_list"><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">次のレッスン</dt><dd class="c-admin_description_list__value">10/28（水）14:00〜14:30</dd></div><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">前回のレッスン</dt><dd class="c-admin_description_list__value">—</dd></div><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">メモの更新</dt><dd class="c-admin_description_list__value">—</dd></div></dl>
+<p class="cm-lock"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>このメモは自分だけが見られます。生徒には表示されません。</p>
+<div class="cm-form"><div class="c-admin_text_field"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area cm-area--empty">まだメモがありません。</div><div class="cm-meta"><p class="c-admin_text_field__helper">前回のつまずき・次に試すことなど。2,000 字まで</p><p class="c-admin_text_field__helper">0 / 2,000</p></div></div>
+<div class="cm-actions"><span class="c-admin_button c-admin_button--disabled" role="button" aria-disabled="true">保存する</span></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-03　coach-student-note / メモあり</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">山田 花子</h1></div>
+<dl class="c-admin_description_list"><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">次のレッスン</dt><dd class="c-admin_description_list__value">10/28（水）12:00〜12:30</dd></div><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">前回のレッスン</dt><dd class="c-admin_description_list__value">10/21（水）12:00〜12:30</dd></div><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">メモの更新</dt><dd class="c-admin_description_list__value">10/21（水）13:05</dd></div></dl>
+<p class="cm-lock"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>このメモは自分だけが見られます。生徒には表示されません。</p>
+<div class="cm-form"><div class="c-admin_text_field"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。膝が伸びたまま打つ癖があるので、構えの高さも見る。</div><div class="cm-meta"><p class="c-admin_text_field__helper">前回のつまずき・次に試すことなど。2,000 字まで</p><p class="c-admin_text_field__helper">残り 1,942 字</p></div></div>
+<div class="cm-spread"><div class="cm-actions"><span class="c-admin_button c-admin_button--disabled" role="button" aria-disabled="true">保存する</span></div><span class="c-admin_button c-admin_button--danger" role="button">メモを削除する</span></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-04　coach-student-note / 編集中</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">山田 花子</h1></div>
+<dl class="c-admin_description_list"><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">次のレッスン</dt><dd class="c-admin_description_list__value">10/28（水）12:00〜12:30</dd></div><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">前回のレッスン</dt><dd class="c-admin_description_list__value">10/21（水）12:00〜12:30</dd></div><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">メモの更新</dt><dd class="c-admin_description_list__value">10/21（水）13:05</dd></div></dl>
+<p class="cm-lock"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>このメモは自分だけが見られます。生徒には表示されません。</p>
+<div class="cm-form"><div class="c-admin_text_field"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area" style="outline:2px solid var(--color-roles-focus_ring);outline-offset:2px">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。膝が伸びたまま打つ癖があるので、構えの高さも見る。引きが早くなってきた。</div><div class="cm-meta"><p class="c-admin_text_field__helper">前回のつまずき・次に試すことなど。2,000 字まで</p><p class="c-admin_text_field__helper">残り 1,919 字</p></div></div>
+<div class="cm-spread"><div class="cm-actions"><span class="c-admin_button c-admin_button--primary" role="button">保存する</span></div><span class="c-admin_button c-admin_button--danger" role="button">メモを削除する</span></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-05　coach-student-note / 保存失敗</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">山田 花子</h1></div>
+<dl class="c-admin_description_list"><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">次のレッスン</dt><dd class="c-admin_description_list__value">10/28（水）12:00〜12:30</dd></div><div class="c-admin_description_list__item"><dt class="c-admin_description_list__term">メモの更新</dt><dd class="c-admin_description_list__value">10/21（水）13:05</dd></div></dl>
+<p class="cm-lock"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>このメモは自分だけが見られます。生徒には表示されません。</p>
+<div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">保存できませんでした。入力した内容は残っています。もう一度「保存する」を押してください。</p></div>
+<div class="cm-form"><div class="c-admin_text_field"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。引きが早くなってきた。</div><div class="cm-meta"><p class="c-admin_text_field__helper">前回のつまずき・次に試すことなど。2,000 字まで</p><p class="c-admin_text_field__helper">残り 1,950 字</p></div></div>
+<div class="cm-spread"><div class="cm-actions"><span class="c-admin_button c-admin_button--primary" role="button">保存する</span></div><span class="c-admin_button c-admin_button--danger" role="button">メモを削除する</span></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-06　coach-student-note / 字数超過</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">山田 花子</h1></div>
+<p class="cm-lock"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>このメモは自分だけが見られます。生徒には表示されません。</p>
+<div class="cm-form"><div class="c-admin_text_field c-admin_text_field--error"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。（以下、長い文章が続く…）膝が伸びたまま打つ癖があるので、構えの高さも見る。</div><div class="cm-meta"><div class="c-admin_text_field__error" role="alert">2,000 字までです。超えた分を削ってください。</div><p class="c-admin_text_field__error">2,043 / 2,000（43 字オーバー）</p></div></div>
+<div class="cm-spread"><div class="cm-actions"><span class="c-admin_button c-admin_button--disabled" role="button" aria-disabled="true">保存する</span></div><span class="c-admin_button c-admin_button--danger" role="button">メモを削除する</span></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-07　coach-student-note / 更新がぶつかった</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">山田 花子</h1></div>
+<p class="cm-lock"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>このメモは自分だけが見られます。生徒には表示されません。</p>
+<div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">ほかの画面でメモが更新されています。読み直してから保存してください。</p></div>
+<div class="cm-form"><div class="c-admin_text_field"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。引きが早くなってきた。</div><div class="cm-meta"><p class="c-admin_text_field__helper">前回のつまずき・次に試すことなど。2,000 字まで</p><p class="c-admin_text_field__helper">残り 1,950 字</p></div></div>
+<div class="cm-actions"><span class="c-admin_button c-admin_button--secondary" role="button">読み直す</span><span class="c-admin_button c-admin_button--disabled" role="button" aria-disabled="true">保存する</span></div></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">02-08　coach-student-note / 削除の確認</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">山田 花子</h1></div>
+<div class="cm-form"><div class="c-admin_text_field"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。</div></div>
+<div class="cm-spread"><div class="cm-actions"><span class="c-admin_button c-admin_button--disabled" role="button" aria-disabled="true">保存する</span></div><span class="c-admin_button c-admin_button--danger" role="button">メモを削除する</span></div></div>
+</div>
+<div class="cm-overlay"><div class="c-admin_confirm_dialog"><div class="c-admin_confirm_dialog__box" role="dialog" aria-modal="true"><h4 class="c-admin_confirm_dialog__title">メモを削除する</h4><p class="c-admin_confirm_dialog__body">山田さんのメモを削除します。削除したメモは元に戻せません。</p><div class="c-admin_confirm_dialog__actions"><span class="c-admin_confirm_dialog__btn" role="button">やめる</span><span class="c-admin_confirm_dialog__btn c-admin_confirm_dialog__btn--danger" role="button">削除する</span></div></div></div></div></div>
+
+</section>
+<h2 class="factory-comp-head">02-09　coach-student-note / 保存せずに移る確認</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="cm-actions"><span class="c-admin_button c-admin_button--text" role="button">一覧に戻る</span></div>
+<div class="cm-head"><h1 class="cm-title">山田 花子</h1></div>
+<div class="cm-form"><div class="c-admin_text_field"><label class="c-admin_text_field__label">メモ</label><div class="c-admin_text_field__field cm-area">前回はバックハンドの引きが遅れる。次はラケットを先に引く練習から。引きが早くなってきた。</div></div>
+<div class="cm-actions"><span class="c-admin_button c-admin_button--primary" role="button">保存する</span></div></div>
+</div>
+<div class="cm-overlay"><div class="c-admin_confirm_dialog"><div class="c-admin_confirm_dialog__box" role="dialog" aria-modal="true"><h4 class="c-admin_confirm_dialog__title">保存せずに移る</h4><p class="c-admin_confirm_dialog__body">保存していない変更があります。移ると変更は失われます。</p><div class="c-admin_confirm_dialog__actions"><span class="c-admin_confirm_dialog__btn" role="button">このまま編集する</span><span class="c-admin_confirm_dialog__btn" role="button">移る</span></div></div></div></div></div>
+
+</section>
+<h2 class="factory-comp-head">02-10　coach-student-note / 権限がない</h2>
+<p class="factory-comp-purpose">1 人の生徒のメモを読み、書き、直し、消す</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page">
+<div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">この生徒のメモは開けません。</p></div>
+<div class="cm-actions"><span class="c-admin_button c-admin_button--secondary" role="button">一覧に戻る</span></div>
+</div></div>
+
+</section>
+<h2 class="factory-comp-head">03-01　coach-live-session / 通常（開始前の字・入室前チェック・通話に戻る・確定でない行・終わった予約のふだん／終わっていない通話あり・スマホ幅で横に動かした状態）</h2>
+<p class="factory-comp-purpose">既存の「通話への参加」の今の 2 つの表に、右端の列「メモ」と「メモを見る」を足す。今の見た目は変えない</p>
+<section class="factory-comp-frame">
+<div class="cm-frame"><div class="cm-page cm-page--wide">
+<div class="cm-tabs" role="tablist"><span class="c-admin_button c-admin_button--text" role="tab">通話への参加</span><span class="c-admin_button c-admin_button--text" role="tab">生徒のメモ</span><span class="c-admin_button c-admin_button--text" role="tab">自分の評価</span></div>
+<p class="cm-small cm-ink">あなたの枠に入った予約です。確定した予約は、開始 5 分前から「入室前チェック」でカメラとマイクを確かめ、開始時刻から入室できます。</p>
+<p class="cm-cap">見本の注: 今の画面の表の形のまま、右端に列「メモ」だけを足した。「操作」の列は今のまま（secondary の「入室前チェック」）。行は上から、開始前の字／入室前チェック／通話に戻る／確定でない行「—」。</p>
+<div class="cm-sec"><h3 class="cm-h3">これからの予約</h3>
+<div class="c-data_table"><table class="c-data_table__table" aria-label="これからの予約"><thead><tr><th class="c-data_table__th">日時</th><th class="c-data_table__th">生徒</th><th class="c-data_table__th">メニュー</th><th class="c-data_table__th">状態</th><th class="c-data_table__th">操作</th><th class="c-data_table__th">メモ</th></tr></thead><tbody>
+<tr><td class="c-data_table__td">10/28（水）12:00〜12:30</td><td class="c-data_table__td">山田 花子</td><td class="c-data_table__td">フォーム改善</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><span class="cm-small">開始 5 分前から入室前チェックができます（10/28（水）11:55 から）</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+<tr><td class="c-data_table__td">10/28（水）14:00〜14:30</td><td class="c-data_table__td">佐藤 健</td><td class="c-data_table__td">サーブ基礎</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">入室前チェック</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+<tr><td class="c-data_table__td">10/28（水）16:00〜16:30</td><td class="c-data_table__td">（名前を表示できません）</td><td class="c-data_table__td">フォーム改善</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><strong>通話中</strong> <span class="c-admin_button c-admin_button--secondary" role="button">通話に戻る</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+<tr><td class="c-data_table__td">10/29（木）10:00〜10:30</td><td class="c-data_table__td">鈴木 一郎</td><td class="c-data_table__td">サーブ基礎</td><td class="c-data_table__td">確定待ち</td><td class="c-data_table__td">—</td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+</tbody></table></div></div>
+<details class="cm-past" open><summary class="cm-sum">終わった予約（2 件）</summary>
+<div class="c-data_table"><table class="c-data_table__table" aria-label="終わった予約"><thead><tr><th class="c-data_table__th">日時</th><th class="c-data_table__th">生徒</th><th class="c-data_table__th">メニュー</th><th class="c-data_table__th">状態</th><th class="c-data_table__th">メモ</th></tr></thead><tbody>
+<tr><td class="c-data_table__td">10/21（水）12:00〜12:30</td><td class="c-data_table__td">山田 花子</td><td class="c-data_table__td">フォーム改善</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+<tr><td class="c-data_table__td">10/20（火）18:00〜18:30</td><td class="c-data_table__td">佐藤 健</td><td class="c-data_table__td">サーブ基礎</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+</tbody></table></div></details>
+<p class="cm-cap">↑ 終わった予約（ふだん）: 今のとおり操作の列は無く、「メモ」の列だけが出る。↓ 終わっていない通話があるとき: 操作の列が出て、その右に「メモ」。</p>
+<details class="cm-past" open><summary class="cm-sum">終わった予約（2 件）</summary>
+<div class="c-data_table"><table class="c-data_table__table" aria-label="終わった予約（終わっていない通話あり）"><thead><tr><th class="c-data_table__th">日時</th><th class="c-data_table__th">生徒</th><th class="c-data_table__th">メニュー</th><th class="c-data_table__th">状態</th><th class="c-data_table__th">操作</th><th class="c-data_table__th">メモ</th></tr></thead><tbody>
+<tr><td class="c-data_table__td">10/21（水）12:00〜12:30</td><td class="c-data_table__td">山田 花子</td><td class="c-data_table__td">フォーム改善</td><td class="c-data_table__td">確定済み <span class="c-status_tag"><span class="c-status_tag__dot c-status_tag__dot--warning"></span>終わっていない通話</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">通話に戻る</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+<tr><td class="c-data_table__td">10/20（火）18:00〜18:30</td><td class="c-data_table__td">佐藤 健</td><td class="c-data_table__td">サーブ基礎</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td">—</td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+</tbody></table></div></details>
+<div class="cm-phone-only cm-sec"><p class="cm-cap">スマホ幅だけ: 表の包みを横に動かした状態。右端の「操作」「メモ」が見える（上の表は動かす前で、右が切れている）。画面全体は動かさない。</p>
+<div class="c-data_table cm-scrolled"><table class="c-data_table__table" aria-label="これからの予約（横に動かした状態）"><thead><tr><th class="c-data_table__th">日時</th><th class="c-data_table__th">生徒</th><th class="c-data_table__th">メニュー</th><th class="c-data_table__th">状態</th><th class="c-data_table__th">操作</th><th class="c-data_table__th">メモ</th></tr></thead><tbody>
+<tr><td class="c-data_table__td">10/28（水）12:00〜12:30</td><td class="c-data_table__td">山田 花子</td><td class="c-data_table__td">フォーム改善</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><span class="cm-small">開始 5 分前から入室前チェックができます（10/28（水）11:55 から）</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+<tr><td class="c-data_table__td">10/28（水）14:00〜14:30</td><td class="c-data_table__td">佐藤 健</td><td class="c-data_table__td">サーブ基礎</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">入室前チェック</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+<tr><td class="c-data_table__td">10/28（水）16:00〜16:30</td><td class="c-data_table__td">（名前を表示できません）</td><td class="c-data_table__td">フォーム改善</td><td class="c-data_table__td">確定済み</td><td class="c-data_table__td"><strong>通話中</strong> <span class="c-admin_button c-admin_button--secondary" role="button">通話に戻る</span></td><td class="c-data_table__td"><span class="c-admin_button c-admin_button--secondary" role="button">メモを見る</span></td></tr>
+</tbody></table></div></div>
+</div></div>
+
+</section>
+<div class="factory-comp-omitted"><p>作らなかったもの</p><ul><li>coach-student-note / 送信中: 量の上限（16 枚）のため。編集中の見た目で保存を押せなくし、ボタンに回る印を足すだけ。回る印の部品が system.json に無いので、足す部品とあわせて決めたい。</li><li>coach-student-note / 保存成功: 量の上限（16 枚）のため。編集中の見た目に result_message「保存しました」を 1 行足すだけ。</li><li>coach-student-note / 削除成功: 量の上限（16 枚）のため。メモなしの見た目に戻る。</li><li>coach-student-note / 読み込み失敗: 量の上限（16 枚）のため。一覧の失敗と同じく admin_notice を消さずに置く。</li></ul></div>
+</body>
+</html>

@@ -21,13 +21,13 @@ import {
 
 import { BookingStatusBadge } from "./BookingStatusBadge";
 import {
+  cancelReasonLabel,
   cancellerLabel,
   hoursBeforeStart,
   hoursBeforeStartLabel,
   isCoachLeaveCancel,
   isLegacyCancel,
   quotaLabel,
-  reasonLabel,
 } from "./bookingStatusChange";
 import { periodLabel } from "./coachLeave";
 
@@ -80,12 +80,22 @@ function CoachLeaveRecord({ leave }: { leave: Schemas["CoachLeave"] }) {
 /** キャンセルの経緯。値ごとに文にし、記録のない値は「記録がありません」と書く（推測で埋めない）。 */
 function CancelDetails({ change, slotStartsAt }: { change: BookingStatusChange; slotStartsAt: string }) {
   const hours = hoursBeforeStart(change, slotStartsAt);
-  const reason = reasonLabel(change);
+  const reasonWord = cancelReasonLabel(change.cancel_reason);
+  const note = change.cancel_reason === "other" ? change.cancel_reason_note : undefined;
+  // 「そのほか」の一言は切らずに全文を語の下に続ける（折り返す）。
+  const reason = note ? (
+    <>
+      {reasonWord}
+      <span className="mt-1 block max-w-[40em] whitespace-pre-wrap break-words">{note}</span>
+    </>
+  ) : (
+    reasonWord
+  );
   const items: DescriptionItem[] = [
     { term: "キャンセルした人", value: cancellerLabel(change) },
     { term: "開始まで", value: hoursBeforeStartLabel(hours) },
     { term: "ビデオ通話の枠", value: quotaLabel(change, hours) },
-    ...(reason === undefined ? [] : [{ term: "理由", value: reason }]),
+    { term: "キャンセルの理由", value: reason },
   ];
   return (
     <>

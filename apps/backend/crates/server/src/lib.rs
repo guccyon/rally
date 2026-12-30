@@ -113,7 +113,8 @@ pub fn router() -> Router {
 /// アカウントの保存先から読んで添える（`ListBookings`。`ProfileCoachDisplayNameLookup`・`ProfileStudentDisplayNameLookup`）。
 /// 競技で絞るときは予約の需給と同じくコーチの提供スポーツをアカウントの保存先から読む（`ProfileCoachAccountLookup`）。
 /// 本部が見るキャンセルされた予約の一覧（`GET /bookings/cancelled`）は予約の保存先から期間にキャンセルした予約を読み、
-/// 表示名を同じように添える（`ListCancelledBookings`）。競技で絞るときも予約の一覧と同じくコーチの提供スポーツを
+/// 表示名を同じように添え、本部がキャンセルして理由の記録がない予約は同じ保存先からお休みの記録を読んで理由を戻す
+/// （`ListCancelledBookings`。予約の保存先が `CoachLeaveRepository` を兼ねる）。競技で絞るときも予約の一覧と同じくコーチの提供スポーツを
 /// アカウントの保存先から読む（`ProfileCoachAccountLookup`）。
 /// 本部が見る生徒の一覧（`GET /students`）はアカウントの保存先から生徒を読み、受講権の契約種別と契約プランを受講権の
 /// 保存先から（`EntitlementStudentContractLookup`）、最後に予約した時刻を予約の保存先から（`SchedulingStudentLastBookingLookup`）、

@@ -478,7 +478,7 @@ mod tests {
         // キャンセルすると再び出る
         bookings
             .update(held.id(), |booking, slot| {
-                booking.cancel(STUDENT, slot, at(1), true).map(|_| ())
+                booking.cancel(STUDENT, slot, at(1), true, None).map(|_| ())
             })
             .await
             .unwrap();

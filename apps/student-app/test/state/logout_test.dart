@@ -183,10 +183,16 @@ void main() {
 
       expect(find.text('ログアウトしますか？'), findsOneWidget);
       expect(find.textContaining('確定待ちの予約（'), findsOneWidget);
+      // 確認に理由の選びは出ない
+      expect(find.text('体調やけが'), findsNothing);
+      expect(find.text('そのほか'), findsNothing);
+      expect(find.textContaining('理由を教えてください'), findsNothing);
       await tester.tap(confirmButton);
       await tester.pumpAndSettle();
 
       expect(api.calls.last, 'cancelBooking');
+      // ログアウトの前のまとめてのキャンセルは答えなし（理由は聞かない）
+      expect(api.cancelAnswers, [null]);
       expect(find.text('アカウント登録'), findsOneWidget);
       expect(store.raw, isNull);
     });
@@ -402,6 +408,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(api.calls.sublist(callsBefore), ['cancelBooking']);
+      expect(api.cancelAnswers, [null]);
       expect(soon(api).booking.status, BookingStatus.cancelled);
       // 確定待ちでない予約（確定済み・キャンセル済み・終わったもの）には触らない
       expect(
@@ -462,6 +469,7 @@ void main() {
         api.myBookings.map((b) => b.booking.status),
         everyElement(BookingStatus.cancelled),
       );
+      expect(api.cancelAnswers, [null, null]);
       expect(find.text('アカウント登録'), findsOneWidget);
     });
 

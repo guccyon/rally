@@ -3,7 +3,7 @@
 schema_version: "0.1"
 status: draft
 section: governance
-version: 0.14.0    # 正本の版。semver。破る変更（名前・値の削除や意味の変更）は major、足すのは minor、文の直しは patch
+version: 0.16.0    # 正本の版。semver。破る変更（名前・値の削除や意味の変更）は major、足すのは minor、文の直しは patch
 
 lifecycle:
   stages:
@@ -126,6 +126,24 @@ changelog:
   file: specs/design/CHANGELOG.md
   format: 版・日付・変えたもの・理由・効く画面（screens.ts と capture_test.dart の画面の id）・承認（工場か人）
   entries:   # 直近の版だけ。全文は specs/design/CHANGELOG.md
+    - version: 0.16.0
+      date: "2026-12-30"
+      change: >-
+        patterns.yaml の list に、受けたレッスン（まだ評価していないものを上）と自分の動画（添削が返ってきた動画を上）が、それぞれそのほかを下の欄に分ける例外の should を足した
+      reason: >-
+        #1885。評価していないレッスンが評価済みの間に混ざり、評価を忘れやすい。自分の動画（t-544）は同じ型なのに例外の文が無かったので一緒に書いた。部品・トークンは変えていない
+      affects: student-app の受けたレッスンと自分の動画
+      approved_by: 工場（文の追加。must はない）
+    - version: 0.15.0
+      date: "2026-12-30"
+      change: >-
+        patterns の list の should「並べ方は API が返した順のままにし、画面の中で並べ替えない」に例外を書き足した（生徒アプリの「これからの予約」は開始の近い順。
+        分け方と並べ方は StudentFlowNotifier.myBookingSections の 1 か所）。部品・トークンは変えていない
+      reason: >-
+        自分の予約で、API の並び（開始の新しい順）のままだと次のレッスンが「これから」の末尾に埋もれる（t-489）。ホームはすでに近い順に並べていて、この規則に書かれていない例外だった。
+        API の契約は変えず、アプリの 1 か所に寄せて明示する
+      affects: student-app の home・my-bookings（my-bookings は 2 つの欄に分かれる）
+      approved_by: 工場（should の書き足し。must・値の変更はない）
     - version: 0.14.0
       date: "2026-12-30"
       change: >-

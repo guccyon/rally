@@ -87,6 +87,30 @@ export function coachApi(client: ApiClient) {
           body,
         }),
       ),
+    listMyStudentNotes: (filter: { note?: "with" | "without" } = {}) =>
+      call(() => client.GET("/coaches/me/student-notes", { params: { query: filter } })),
+    getMyStudentNote: (studentId: string) =>
+      call(() =>
+        client.GET("/coaches/me/students/{student_id}/note", {
+          params: { path: { student_id: studentId } },
+        }),
+      ),
+    saveMyStudentNote: (studentId: string, body: Schemas["SaveCoachStudentNoteRequest"]) =>
+      call(() =>
+        client.PUT("/coaches/me/students/{student_id}/note", {
+          params: { path: { student_id: studentId } },
+          body,
+        }),
+      ),
+    deleteMyStudentNote: (studentId: string, expectedRevision: number) =>
+      call(() =>
+        client.DELETE("/coaches/me/students/{student_id}/note", {
+          params: {
+            path: { student_id: studentId },
+            query: { expected_revision: expectedRevision },
+          },
+        }),
+      ),
   };
 }
 

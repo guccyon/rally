@@ -7,12 +7,13 @@
   - role: 生徒の新規登録
   - actions: 登録
   - 出どころ: guccyon/rally@154445e:apps/student-app/lib/screens/register_screen.dart#L18-L59
-- コーチの画面（/coach）: 8 タブ（対応待ち・予約枠・レッスンメニュー・動画の添削・チャット・通話への参加・自分の評価・自己紹介）とお知らせ
+- コーチの画面（/coach）: 9 タブ（対応待ち・予約枠・レッスンメニュー・動画の添削・チャット・通話への参加・生徒のメモ・自分の評価・自己紹介）とお知らせ。通話への参加の予約の表の「メモを見る」から生徒のメモを開く
   - api: listMyNotifications, loadPendingTasks（coachApi）
   - name: コーチの画面
   - path: /coach?tab=
   - role: コーチの日々の作業。対応待ちは未対応件数、お知らせは未読数をバッジ表示
-  - main_actions: 枠の公開, メニュー編集, 添削の返却, チャット, 通話参加, 自己紹介の編集
+  - note: 「自分の評価」は「表示する評価」で「返信していない評価」だけに手元で絞れる（既定は「すべて」。API は呼び直さず、件数と平均は絞らない）
+  - main_actions: 枠の公開, メニュー編集, 添削の返却, チャット, 通話参加, 生徒のメモ, 自己紹介の編集
   - 出どころ: guccyon/rally@e989ed1:apps/admin-web/src/components/coach/CoachHome.tsx#L22-L216
 - デザインカタログ（/design）: specs/design/components.yaml の部品を種類・状態ごとに並べる。本番メニューには出さない
   - name: デザインシステムの部品

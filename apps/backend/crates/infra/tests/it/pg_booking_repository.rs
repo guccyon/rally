@@ -33,8 +33,8 @@ use domain::{
     },
     identity::{AccountId, Coach},
     scheduling::{
-        Booking, BookingCanceller, BookingLessonMenu, BookingStatus, CancellationDecision,
-        SchedulingError, Slot, SlotCapacity, SlotStatus,
+        Booking, BookingCancelReason, BookingCanceller, BookingLessonMenu, BookingStatus,
+        CancellationDecision, SchedulingError, Slot, SlotCapacity, SlotStatus,
     },
 };
 use infra::{
@@ -94,7 +94,7 @@ async fn booking_round_trips_through_confirm_and_cancel(pool: PgPool) {
 
     let cancelled = bookings
         .update(booking.id(), |booking, slot| {
-            booking.cancel(student, slot, at(3), true).map(|_| ())
+            booking.cancel(student, slot, at(3), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -120,7 +120,9 @@ async fn cancellation_decision_is_saved_and_missing_records_are_read_as_none(poo
         .update(booking.id(), |booking, slot| {
             booking.confirm(student, slot, at(2))?;
             // 開始（30 時）の 1 時間前。回数を消費する
-            booking.cancel(student, slot, at(29), true).map(|_| ())
+            booking
+                .cancel(student, slot, at(29), true, None)
+                .map(|_| ())
         })
         .await
         .unwrap();
@@ -321,7 +323,7 @@ async fn group_slot_is_booked_when_all_seats_are_confirmed_and_reopens_on_cancel
     // 同じ生徒の 2 回目は拒む（満席でなくても）
     bookings
         .update(confirmed[1].id(), |booking, slot| {
-            booking.cancel(second, slot, at(3), true).map(|_| ())
+            booking.cancel(second, slot, at(3), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -365,7 +367,7 @@ async fn slots_starting_between_reads_slots_of_any_status_and_their_bookings(poo
     let cancelled = reserve(&bookings, first, &start, false).await.unwrap();
     bookings
         .update(cancelled.id(), |booking, slot| {
-            booking.cancel(first, slot, at(2), true).map(|_| ())
+            booking.cancel(first, slot, at(2), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -422,7 +424,7 @@ async fn bookings_cancelled_between_reads_only_bookings_cancelled_in_the_period(
         let booking = bookings
             .update(booking.id(), |booking, slot| {
                 booking
-                    .cancel(student, slot, cancelled_at, true)
+                    .cancel(student, slot, cancelled_at, true, None)
                     .map(|_| ())
             })
             .await
@@ -457,7 +459,7 @@ async fn bookings_of_student_reads_own_bookings_of_any_status_with_their_slots(p
     let cancelled = reserve(&bookings, student, &early, false).await.unwrap();
     let cancelled = bookings
         .update(cancelled.id(), |booking, slot| {
-            booking.cancel(student, slot, at(2), true).map(|_| ())
+            booking.cancel(student, slot, at(2), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -553,7 +555,7 @@ async fn last_booked_at_of_students_reads_the_latest_creation_of_any_status(pool
     let latest = book(student, support::open_slot(&pool, coach, 20, 21).await, 5).await;
     bookings
         .update(latest.id(), |booking, slot| {
-            booking.cancel(student, slot, at(6), true).map(|_| ())
+            booking.cancel(student, slot, at(6), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -589,7 +591,7 @@ async fn bookings_of_coach_reads_bookings_of_own_slots_of_any_status(pool: PgPoo
     let cancelled = reserve(&bookings, other, &early, false).await.unwrap();
     let cancelled = bookings
         .update(cancelled.id(), |booking, slot| {
-            booking.cancel(other, slot, at(2), true).map(|_| ())
+            booking.cancel(other, slot, at(2), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -671,7 +673,7 @@ async fn bookings_of_coach_starting_between_reads_only_own_bookings_starting_in_
     let cancelled = reserve(&bookings, other, &start, false).await.unwrap();
     bookings
         .update(cancelled.id(), |booking, slot| {
-            booking.cancel(other, slot, at(2), true).map(|_| ())
+            booking.cancel(other, slot, at(2), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -967,7 +969,9 @@ async fn recent_bookings_of_lesson_menus_are_counted_per_menu(pool: PgPool) {
     let cancelled = book_menu(&bookings, student, &slot, Some(&popular), 500).await;
     bookings
         .update(cancelled.id(), |booking, slot| {
-            booking.cancel(student, slot, at(501), true).map(|_| ())
+            booking
+                .cancel(student, slot, at(501), true, None)
+                .map(|_| ())
         })
         .await
         .unwrap();
@@ -1085,7 +1089,7 @@ async fn recent_bookings_of_students_are_counted_per_student(pool: PgPool) {
     bookings
         .update(cancelled.id(), |booking, slot| {
             booking
-                .cancel(cancelled_only, slot, at(501), true)
+                .cancel(cancelled_only, slot, at(501), true, None)
                 .map(|_| ())
         })
         .await
@@ -1164,7 +1168,7 @@ async fn find_many_reads_the_asked_bookings_of_any_status(pool: PgPool) {
     .unwrap();
     let cancelled = bookings
         .update(second.id(), |booking, slot| {
-            booking.cancel(student, slot, at(3), true).map(|_| ())
+            booking.cancel(student, slot, at(3), true, None).map(|_| ())
         })
         .await
         .unwrap();
@@ -1188,5 +1192,144 @@ async fn find_many_reads_the_asked_bookings_of_any_status(pool: PgPool) {
             .await
             .unwrap()
             .is_empty()
+    );
+}
+
+/// キャンセルした予約を作り、理由と一言の列へ直に書く（古い版のアプリ・書く版が残すのと同じ列）。
+async fn cancelled_with_columns(
+    pool: &PgPool,
+    bookings: &PgBookingRepository,
+    hour: u64,
+    reason: Option<&str>,
+    note: Option<&str>,
+) -> Booking {
+    let student = support::student(pool).await;
+    let slot = support::open_slot(pool, support::coach(pool).await, hour, hour + 1).await;
+    let booking = reserve(bookings, student, &slot, false).await.unwrap();
+    bookings
+        .update(booking.id(), |booking, slot| {
+            booking
+                .cancel(student, slot, at(hour - 1), true, None)
+                .map(|_| ())
+        })
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE scheduling.bookings SET cancel_reason = $2, cancel_reason_note = $3
+         WHERE booking_id = $1",
+    )
+    .bind(application::scheduling::booking_id_uuid::to_uuid(
+        booking.id(),
+    ))
+    .bind(reason)
+    .bind(note)
+    .execute(pool)
+    .await
+    .unwrap();
+    booking
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn five_reasons_and_the_note_written_straight_into_the_columns_are_read(pool: PgPool) {
+    let bookings = PgBookingRepository::new(pool.clone());
+    let note = "引っ越しで通えなくなりました";
+    let mut written = Vec::new();
+    for (i, (value, reason, note)) in [
+        (
+            "schedule_conflict",
+            BookingCancelReason::ScheduleConflict,
+            None,
+        ),
+        (
+            "illness_or_injury",
+            BookingCancelReason::IllnessOrInjury,
+            None,
+        ),
+        ("coach_mismatch", BookingCancelReason::CoachMismatch, None),
+        ("app_trouble", BookingCancelReason::AppTrouble, None),
+        ("other", BookingCancelReason::Other, None),
+        ("other", BookingCancelReason::Other, Some(note)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let hour = 30 + 2 * i as u64;
+        let booking = cancelled_with_columns(&pool, &bookings, hour, Some(value), note).await;
+        written.push((booking.id(), reason, note));
+    }
+    // 理由の記録がない（NULL）キャンセルは今までどおり None
+    let none = cancelled_with_columns(&pool, &bookings, 50, None, None).await;
+
+    for (id, reason, note) in &written {
+        let read = bookings.find(*id).await.unwrap().unwrap();
+        assert_eq!(read.cancel_reason(), Some(*reason));
+        assert_eq!(
+            read.cancel_reason_note().map(|note| note.as_str()),
+            *note,
+            "{reason:?}"
+        );
+    }
+    let read = bookings.find(none.id()).await.unwrap().unwrap();
+    assert_eq!(
+        (read.cancel_reason(), read.cancel_reason_note()),
+        (None, None)
+    );
+
+    // 期間にキャンセルした予約の読み取り（本部の一覧が読む）にも、理由と一言が載る
+    let all = bookings
+        .bookings_cancelled_between(at(0), at(100))
+        .await
+        .unwrap();
+    assert_eq!(all.len(), 7);
+    for (id, reason, note) in &written {
+        let read = all.iter().find(|b| b.id() == *id).unwrap();
+        assert_eq!(read.cancel_reason(), Some(*reason));
+        assert_eq!(read.cancel_reason_note().map(|n| n.as_str()), *note);
+    }
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn cancel_reason_note_check_allows_only_other_up_to_500_chars(pool: PgPool) {
+    let bookings = PgBookingRepository::new(pool.clone());
+    let student = support::student(&pool).await;
+    let coach = support::coach(&pool).await;
+    let slot = support::open_slot(&pool, coach, 30, 31).await;
+    let pending = reserve(&bookings, student, &slot, false).await.unwrap();
+    let pending_id = application::scheduling::booking_id_uuid::to_uuid(pending.id());
+    let set = |id: uuid::Uuid, reason: Option<&'static str>, note: String| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(
+                "UPDATE scheduling.bookings SET cancel_reason = $2, cancel_reason_note = $3
+                 WHERE booking_id = $1",
+            )
+            .bind(id)
+            .bind(reason)
+            .bind(note)
+            .execute(&pool)
+            .await
+        }
+    };
+    // キャンセルしていない予約には付けられない
+    assert!(set(pending_id, Some("other"), "x".into()).await.is_err());
+
+    let cancelled = cancelled_with_columns(&pool, &bookings, 40, None, None).await;
+    let id = application::scheduling::booking_id_uuid::to_uuid(cancelled.id());
+    // 理由が other でなければ付けられない（NULL・ほかの理由・お休み）
+    for reason in [None, Some("schedule_conflict"), Some("coach_leave")] {
+        assert!(set(id, reason, "x".into()).await.is_err(), "{reason:?}");
+    }
+    // other なら 500 文字まで（文字数で数える。バイト数ではない）
+    assert!(set(id, Some("other"), "あ".repeat(500)).await.is_ok());
+    assert!(set(id, Some("other"), "あ".repeat(501)).await.is_err());
+    // cancel_reason の値そのものは DB で絞らない（K-0007。値の集まりは domain と scheduling_values が持つ）
+    assert!(
+        sqlx::query("UPDATE scheduling.bookings SET cancel_reason = 'future_value', cancel_reason_note = NULL WHERE booking_id = $1")
+            .bind(id)
+            .execute(&pool)
+            .await
+            .is_ok()
     );
 }

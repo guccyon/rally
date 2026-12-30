@@ -90,7 +90,7 @@ mod tests {
         bookings
             .update(cancelled.id(), |booking, slot| {
                 booking
-                    .cancel(CANCELLED_STUDENT, slot, at(20), true)
+                    .cancel(CANCELLED_STUDENT, slot, at(20), true, None)
                     .map(|_| ())
             })
             .await

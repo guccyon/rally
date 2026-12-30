@@ -294,6 +294,7 @@ mod tests {
                 &mut slot,
                 SystemTime::UNIX_EPOCH,
                 true,
+                None,
             )
             .unwrap();
         for has_live_lesson_quota in [true, false] {

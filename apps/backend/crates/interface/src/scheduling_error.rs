@@ -49,7 +49,7 @@ use application::scheduling::{
     CreateBookingError, GetBookingError, ListBookingsError, PublishSlotError, WithdrawSlotError,
     slot_id_uuid,
 };
-use domain::scheduling::{SchedulingError, SlotStatus};
+use domain::scheduling::{SchedulingError, SlotStatus, StudentCancelAnswerError};
 
 use crate::{
     contract::sport_to_contract,
@@ -76,6 +76,23 @@ pub(crate) fn coach_slot_not_found() -> ApiError {
 /// 受付を止める・再開するコーチがいない 404（コーチでないアカウントも同じ）。
 pub(crate) fn coach_not_found() -> ApiError {
     ApiError::not_found("コーチがいない")
+}
+
+/// 生徒のキャンセルの答え（`cancelBooking` の `cancel_reason`・`cancel_reason_note`）が付けられない 422。
+impl From<StudentCancelAnswerError> for ApiError {
+    fn from(error: StudentCancelAnswerError) -> Self {
+        Self::validation_failed(match error {
+            StudentCancelAnswerError::NotStudentSelectable => {
+                "このキャンセルの理由は選べません".to_string()
+            }
+            StudentCancelAnswerError::NoteWithoutOther => {
+                "一言は、理由が「そのほか」のときだけ付けられます".to_string()
+            }
+            StudentCancelAnswerError::NoteTooLong { max } => {
+                format!("キャンセルの一言は{max}文字以内で入力してください")
+            }
+        })
+    }
 }
 
 /// 境界で作った値（定員など）が不変条件を満たさない 422。

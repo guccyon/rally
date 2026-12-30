@@ -237,6 +237,7 @@ mod tests {
         .execute(CancelBookingCommand {
             student_id: STUDENT,
             booking_id: booking.id(),
+            answer: None,
         })
         .await
         .unwrap();

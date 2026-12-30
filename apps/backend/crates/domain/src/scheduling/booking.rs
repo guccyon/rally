@@ -1,9 +1,9 @@
 use std::time::SystemTime;
 
 use super::{
-    BookingCancelReason, BookingCanceller, BookingId, BookingLessonMenu, BookingStatus,
-    BookingStatusChange, CancellationDecision, CancellationPolicy, CoachLeave, SchedulingError,
-    Slot, SlotId,
+    BookingCancelReason, BookingCancelReasonNote, BookingCanceller, BookingId, BookingLessonMenu,
+    BookingStatus, BookingStatusChange, CancelReasonFilter, CancellationDecision,
+    CancellationPolicy, CoachLeave, SchedulingError, Slot, SlotId, StudentCancelAnswer,
 };
 use crate::{
     catalog::{LessonMenu, LessonMenuId},
@@ -35,6 +35,7 @@ pub struct Booking {
     cancelled_at: Option<SystemTime>,
     cancelled_by: Option<BookingCanceller>,
     cancel_reason: Option<BookingCancelReason>,
+    cancel_reason_note: Option<BookingCancelReasonNote>,
     cancellation_decision: Option<CancellationDecision>,
     lesson_menu: Option<BookingLessonMenu>,
 }
@@ -82,6 +83,7 @@ impl Booking {
             cancelled_at: None,
             cancelled_by: None,
             cancel_reason: None,
+            cancel_reason_note: None,
             cancellation_decision: None,
             lesson_menu: None,
         })
@@ -177,6 +179,7 @@ impl Booking {
                 BookingStatus::Pending | BookingStatus::Confirmed => None,
             },
             cancel_reason: None,
+            cancel_reason_note: None,
             cancellation_decision: None,
             lesson_menu: None,
         }
@@ -194,16 +197,19 @@ impl Booking {
         self
     }
 
-    /// 保存先から読んだキャンセル済みの予約に、キャンセルした理由 `reason` とキャンセル規定の判定 `decision` を戻す（保存先の
-    /// 実装用）。保存先が持たない行（理由・判定を残し始める前のキャンセル）は `None` のまま。キャンセルしていない予約には何も
-    /// しない。
+    /// 保存先から読んだキャンセル済みの予約に、キャンセルした理由 `reason`・「そのほか」の一言 `note`・キャンセル規定の判定
+    /// `decision` を戻す（保存先の実装用。一言が理由「そのほか」のときだけなのは保存先の制約
+    /// 〈`bookings_cancel_reason_note_only_when_other`〉が守るので、ここでは確かめない）。保存先が持たない行（理由・一言・判定を
+    /// 残し始める前のキャンセル）は `None` のまま。キャンセルしていない予約には何もしない。
     pub fn with_restored_cancellation(
         mut self,
         reason: Option<BookingCancelReason>,
+        note: Option<BookingCancelReasonNote>,
         decision: Option<CancellationDecision>,
     ) -> Self {
         if self.status == BookingStatus::Cancelled {
             self.cancel_reason = reason;
+            self.cancel_reason_note = note;
             self.cancellation_decision = decision;
         }
         self
@@ -255,6 +261,8 @@ impl Booking {
 
     /// 予約した生徒 `student_id` が `now` にキャンセルし、キャンセル規定の判定を返す。
     ///
+    /// 生徒の答え `answer`（任意の理由と一言）は残すだけで、成否・判定には効かない。
+    ///
     /// 判定は [`CancellationPolicy::decide`] だけが行う（回数の消費の実行は entitlement。`has_live_lesson_quota` は
     /// 生徒がビデオ通話の暦月の枠を持つかで、entitlement が答えたものを渡す）。予約したスロット `slot` の
     /// 席を 1 つ空ける。確定済みならスロットを公開中（[`SlotStatus::Open`](super::SlotStatus::Open)）に戻す（[`Slot::release`]）。確定前なら
@@ -268,12 +276,17 @@ impl Booking {
         slot: &mut Slot,
         now: SystemTime,
         has_live_lesson_quota: bool,
+        answer: Option<StudentCancelAnswer>,
     ) -> Result<CancellationDecision, SchedulingError> {
         if student_id != self.student_id {
             return Err(SchedulingError::BookingOfAnotherStudent);
         }
         let decision = CancellationPolicy::decide(self, now, has_live_lesson_quota);
-        self.cancel_as(BookingCanceller::Student, None, decision, slot, now)
+        let (reason, note) = match answer {
+            Some(answer) => (Some(answer.reason()), answer.note().cloned()),
+            None => (None, None),
+        };
+        self.cancel_as(BookingCanceller::Student, reason, note, decision, slot, now)
     }
 
     /// 本部が `now` にキャンセルし（コーチのお休み。[`super::CoachLeave::start`] から呼ぶ）、キャンセル規定の判定を返す。
@@ -290,19 +303,22 @@ impl Booking {
         self.cancel_as(
             BookingCanceller::Headquarters,
             Some(BookingCancelReason::CoachLeave),
+            None,
             decision,
             slot,
             now,
         )
     }
 
-    /// `canceller` が `now` に理由 `reason` でキャンセルし、判定 `decision` を返す（理由と判定は予約に残す）。予約した
+    /// `canceller` が `now` に理由 `reason`（「そのほか」なら一言 `note`）でキャンセルし、判定 `decision` を返す（理由・一言・
+    /// 判定は予約に残す。理由と一言を付けるのはここの 1 か所）。予約した
     /// スロット `slot` の席を 1 つ空ける（確定済みなら [`Slot::release`]、確定前なら [`Slot::release_hold`]）。失敗したときは
     /// 予約もスロットも変えない。
     fn cancel_as(
         &mut self,
         canceller: BookingCanceller,
         reason: Option<BookingCancelReason>,
+        note: Option<BookingCancelReasonNote>,
         decision: CancellationDecision,
         slot: &mut Slot,
         now: SystemTime,
@@ -319,6 +335,7 @@ impl Booking {
         self.cancelled_at = Some(now);
         self.cancelled_by = Some(canceller);
         self.cancel_reason = reason;
+        self.cancel_reason_note = note;
         self.cancellation_decision = Some(decision);
         Ok(decision)
     }
@@ -398,10 +415,29 @@ impl Booking {
         self.cancelled_by
     }
 
-    /// キャンセルした理由。キャンセル済みの予約のうち、理由を残したもの（本部のコーチのお休みでのキャンセル）だけが持つ。
-    /// 生徒のキャンセル・キャンセルしていない予約・理由を残し始める前のキャンセルは `None`。
+    /// キャンセルした理由。キャンセル済みの予約のうち、理由を残したもの（本部のコーチのお休みでのキャンセルと、生徒が任意で
+    /// 理由を答えたキャンセル）だけが持つ。生徒が答えなかったキャンセル・キャンセルしていない予約・理由を残し始める前の
+    /// キャンセルは `None`。生徒が付けた理由（[`BookingCancelReason::is_student_selectable`]）は本部だけが読む。
     pub const fn cancel_reason(&self) -> Option<BookingCancelReason> {
         self.cancel_reason
+    }
+
+    /// 生徒が理由「そのほか」に添えた一言。一言のないキャンセル・キャンセルしていない予約は `None`。本部だけが読む。
+    pub const fn cancel_reason_note(&self) -> Option<&BookingCancelReasonNote> {
+        self.cancel_reason_note.as_ref()
+    }
+
+    /// 一覧を絞るキャンセルした理由の指定に当てはまるか。指定がなければどの予約も当てはまる。
+    /// [`CancelReasonFilter::Reason`] は理由（[`Self::cancel_reason`]）が同じときだけ、[`CancelReasonFilter::None`] は理由の
+    /// 記録がないときだけ当てはまる。判定は今持っている理由で行うので、古いお休みのキャンセルは先に
+    /// [`Self::with_restored_coach_leave`] で理由を戻してから呼ぶ（戻さないと「理由なし」に入る）。本部が見るキャンセルされた
+    /// 予約の一覧が使う。
+    pub fn matches_cancel_reason(&self, filter: Option<CancelReasonFilter>) -> bool {
+        match filter {
+            None => true,
+            Some(CancelReasonFilter::Reason(reason)) => self.cancel_reason == Some(reason),
+            Some(CancelReasonFilter::None) => self.cancel_reason.is_none(),
+        }
     }
 
     /// キャンセルしたときのキャンセル規定の判定（[`CancellationDecision`]。回数を消費したか）。キャンセルしていない予約と、
@@ -446,6 +482,7 @@ impl Booking {
                 at,
                 self.cancelled_by,
                 self.cancel_reason,
+                self.cancel_reason_note.clone(),
                 self.cancellation_decision,
             )
         });
@@ -531,7 +568,9 @@ mod tests {
         booking.confirm(STUDENT, &mut slot, NOW).unwrap();
 
         // 開始（10 時）の 1 時間前。判定は CancellationPolicy と同じ
-        let decision = booking.cancel(STUDENT, &mut slot, at(9), true).unwrap();
+        let decision = booking
+            .cancel(STUDENT, &mut slot, at(9), true, None)
+            .unwrap();
 
         assert_eq!(decision, CancellationPolicy::decide(&booking, at(9), true));
         assert!(decision.consumes_quota);
@@ -548,7 +587,9 @@ mod tests {
         assert_eq!(slot.remaining_seats(), 0);
 
         // 開始（100 時）の 99 時間前
-        let decision = booking.cancel(STUDENT, &mut slot, at(1), true).unwrap();
+        let decision = booking
+            .cancel(STUDENT, &mut slot, at(1), true, None)
+            .unwrap();
 
         assert!(!decision.consumes_quota);
         assert_eq!(booking.status(), BookingStatus::Cancelled);
@@ -565,12 +606,18 @@ mod tests {
         booking.confirm(STUDENT, &mut slot, at(1)).unwrap();
         assert_eq!(booking.cancelled_by(), None, "確定済み");
 
-        booking.cancel(STUDENT, &mut slot, at(2), true).unwrap();
+        booking
+            .cancel(STUDENT, &mut slot, at(2), true, None)
+            .unwrap();
         assert_eq!(booking.cancelled_by(), Some(BookingCanceller::Student));
 
         // 失敗したキャンセルは変えない
         let mut pending = reserve(2, OTHER_STUDENT, false, &mut slot, &[booking.clone()]).unwrap();
-        assert!(pending.cancel(STUDENT, &mut slot, at(3), true).is_err());
+        assert!(
+            pending
+                .cancel(STUDENT, &mut slot, at(3), true, None)
+                .is_err()
+        );
         assert_eq!(pending.cancelled_by(), None);
 
         // 保存先から読み戻したキャンセル済みの予約も同じ
@@ -651,17 +698,17 @@ mod tests {
 
     #[test]
     fn the_cancel_record_keeps_the_canceller_the_reason_and_the_decision() {
-        // 生徒のキャンセルは理由を持たず、判定を残す
+        // 答えのない生徒のキャンセルは理由を持たず、判定を残す
         let mut slot_a = slot(10, SlotStatus::Open);
         let mut by_student = reserve(1, STUDENT, false, &mut slot_a, &[]).unwrap();
         by_student.confirm(STUDENT, &mut slot_a, at(1)).unwrap();
         by_student
-            .cancel(STUDENT, &mut slot_a, at(9), true)
+            .cancel(STUDENT, &mut slot_a, at(9), true, None)
             .unwrap();
         assert_eq!(by_student.cancel_reason(), None);
         let changes = by_student.status_changes();
         assert_eq!(changes.len(), 2);
-        let (confirmed, cancelled) = (changes[0], changes[1]);
+        let (confirmed, cancelled) = (&changes[0], &changes[1]);
         assert_eq!(confirmed.status(), BookingStatus::Confirmed);
         assert_eq!(confirmed.cancelled_by(), None, "確定の記録は経緯を持たない");
         assert_eq!(confirmed.cancellation_decision(), None);
@@ -722,22 +769,99 @@ mod tests {
         let decision = Some(CancellationDecision {
             consumes_quota: false,
         });
-        let cancelled = restore(BookingStatus::Cancelled, Some(at(2)))
-            .with_restored_cancellation(Some(BookingCancelReason::CoachLeave), decision);
+        let cancelled = restore(BookingStatus::Cancelled, Some(at(2))).with_restored_cancellation(
+            Some(BookingCancelReason::CoachLeave),
+            None,
+            decision,
+        );
         assert_eq!(
             cancelled.cancel_reason(),
             Some(BookingCancelReason::CoachLeave)
         );
         assert_eq!(cancelled.cancellation_decision(), decision);
         // 理由・判定を残し始める前のキャンセルは None のまま
-        let before =
-            restore(BookingStatus::Cancelled, Some(at(2))).with_restored_cancellation(None, None);
+        let before = restore(BookingStatus::Cancelled, Some(at(2)))
+            .with_restored_cancellation(None, None, None);
         assert_eq!(before.cancel_reason(), None);
         assert_eq!(before.status_changes()[0].cancellation_decision(), None);
-        let pending = restore(BookingStatus::Pending, None)
-            .with_restored_cancellation(Some(BookingCancelReason::CoachLeave), decision);
+        let pending = restore(BookingStatus::Pending, None).with_restored_cancellation(
+            Some(BookingCancelReason::CoachLeave),
+            None,
+            decision,
+        );
         assert_eq!(pending.cancel_reason(), None);
         assert_eq!(pending.cancellation_decision(), None);
+    }
+
+    #[test]
+    fn the_restored_note_is_kept_on_the_booking_and_its_cancel_record() {
+        let slot = slot(10, SlotStatus::Open);
+        let restore = |status, cancelled_at| {
+            Booking::restore(
+                BookingId::from_u128(1),
+                STUDENT,
+                &slot,
+                false,
+                status,
+                NOW,
+                None,
+                cancelled_at,
+            )
+        };
+        let note = BookingCancelReasonNote::new("引っ越しました").unwrap();
+        let cancelled = restore(BookingStatus::Cancelled, Some(at(2))).with_restored_cancellation(
+            Some(BookingCancelReason::Other),
+            note.clone(),
+            None,
+        );
+        assert_eq!(cancelled.cancel_reason(), Some(BookingCancelReason::Other));
+        assert_eq!(cancelled.cancel_reason_note(), note.as_ref());
+        let changes = cancelled.status_changes();
+        assert_eq!(changes[0].cancel_reason_note(), note.as_ref());
+        // キャンセルしていない予約には戻さない
+        let pending = restore(BookingStatus::Pending, None).with_restored_cancellation(
+            Some(BookingCancelReason::Other),
+            note,
+            None,
+        );
+        assert_eq!(pending.cancel_reason_note(), None);
+    }
+
+    #[test]
+    fn matches_cancel_reason_uses_the_reason_the_booking_has_now() {
+        let slot = slot(10, SlotStatus::Open);
+        let cancelled = |reason| {
+            Booking::restore(
+                BookingId::from_u128(1),
+                STUDENT,
+                &slot,
+                false,
+                BookingStatus::Cancelled,
+                NOW,
+                None,
+                Some(at(2)),
+            )
+            .with_restored_cancellation(reason, None, None)
+        };
+        let other = cancelled(Some(BookingCancelReason::Other));
+        let none = cancelled(None);
+        assert!(other.matches_cancel_reason(None));
+        assert!(none.matches_cancel_reason(None));
+        assert!(
+            other.matches_cancel_reason(Some(CancelReasonFilter::Reason(
+                BookingCancelReason::Other
+            )))
+        );
+        assert!(
+            !other.matches_cancel_reason(Some(CancelReasonFilter::Reason(
+                BookingCancelReason::AppTrouble
+            )))
+        );
+        assert!(!other.matches_cancel_reason(Some(CancelReasonFilter::None)));
+        assert!(none.matches_cancel_reason(Some(CancelReasonFilter::None)));
+        assert!(!none.matches_cancel_reason(Some(CancelReasonFilter::Reason(
+            BookingCancelReason::CoachLeave
+        ))));
     }
 
     #[test]
@@ -828,7 +952,7 @@ mod tests {
         ] {
             let (before, slot_before) = (booking.clone(), slot.clone());
             assert_eq!(
-                booking.cancel(student, &mut slot, at(2), true),
+                booking.cancel(student, &mut slot, at(2), true, None),
                 Err(expected)
             );
             assert_eq!((booking, slot), (before, slot_before));
@@ -863,7 +987,9 @@ mod tests {
             let mut slot = slot(10, SlotStatus::Open);
             let mut booking = reserve(1, STUDENT, true, &mut slot, &[]).unwrap();
             if cancel {
-                booking.cancel(STUDENT, &mut slot, at(1), true).unwrap();
+                booking
+                    .cancel(STUDENT, &mut slot, at(1), true, None)
+                    .unwrap();
             } else {
                 booking.confirm(STUDENT, &mut slot, at(1)).unwrap();
             }
@@ -896,7 +1022,7 @@ mod tests {
         // キャンセルされた予約はスロットを確保しない
         let mut first_cancelled = first.clone();
         first_cancelled
-            .cancel(STUDENT, &mut slot, NOW, true)
+            .cancel(STUDENT, &mut slot, NOW, true, None)
             .unwrap();
         reserve(2, OTHER_STUDENT, false, &mut slot, &[first_cancelled]).unwrap();
         // 別のスロットの予約は関係ない
@@ -947,7 +1073,9 @@ mod tests {
         }
         assert_eq!(slot.status(), SlotStatus::Booked);
 
-        existing[0].cancel(STUDENT, &mut slot, at(2), true).unwrap();
+        existing[0]
+            .cancel(STUDENT, &mut slot, at(2), true, None)
+            .unwrap();
         assert_eq!(slot.status(), SlotStatus::Open);
         assert_eq!(slot.remaining_seats(), 1);
         // 空いた席は別の生徒が予約できる
@@ -977,7 +1105,7 @@ mod tests {
         // キャンセルした後なら同じ生徒がもう一度予約できる
         let mut first_cancelled = first;
         first_cancelled
-            .cancel(STUDENT, &mut slot, NOW, true)
+            .cancel(STUDENT, &mut slot, NOW, true, None)
             .unwrap();
         reserve(4, STUDENT, false, &mut slot, &[first_cancelled]).unwrap();
     }
@@ -1217,7 +1345,9 @@ mod tests {
             [BookingStatusChange::new(BookingStatus::Confirmed, at(2))]
         );
 
-        booking.cancel(STUDENT, &mut slot, at(5), true).unwrap();
+        booking
+            .cancel(STUDENT, &mut slot, at(5), true, None)
+            .unwrap();
         let changes = booking.status_changes();
         assert_eq!(
             changes
@@ -1235,12 +1365,15 @@ mod tests {
     fn status_changes_of_a_booking_cancelled_before_confirmation_have_only_the_cancellation() {
         let mut slot = slot(10, SlotStatus::Open);
         let mut booking = reserve(1, STUDENT, false, &mut slot, &[]).unwrap();
-        let decision = booking.cancel(STUDENT, &mut slot, at(3), true).unwrap();
+        let decision = booking
+            .cancel(STUDENT, &mut slot, at(3), true, None)
+            .unwrap();
         assert_eq!(
             booking.status_changes(),
             [BookingStatusChange::cancelled(
                 at(3),
                 Some(BookingCanceller::Student),
+                None,
                 None,
                 Some(decision)
             )]
@@ -1267,6 +1400,7 @@ mod tests {
                 at(4),
                 Some(BookingCanceller::Student),
                 None,
+                None,
                 None
             )]
         );
@@ -1284,7 +1418,13 @@ mod tests {
         assert_eq!(
             booking.status_changes(),
             [
-                BookingStatusChange::cancelled(at(4), Some(BookingCanceller::Student), None, None),
+                BookingStatusChange::cancelled(
+                    at(4),
+                    Some(BookingCanceller::Student),
+                    None,
+                    None,
+                    None
+                ),
                 BookingStatusChange::new(BookingStatus::Confirmed, at(6)),
             ]
         );
@@ -1368,7 +1508,9 @@ mod tests {
         let mut confirmed = booking.clone();
         confirmed.confirm(STUDENT, &mut slot, at(1)).unwrap();
         assert_eq!(confirmed.lesson_menu(), booking.lesson_menu());
-        confirmed.cancel(STUDENT, &mut slot, at(2), true).unwrap();
+        confirmed
+            .cancel(STUDENT, &mut slot, at(2), true, None)
+            .unwrap();
         assert_eq!(confirmed.lesson_menu(), booking.lesson_menu());
     }
 
@@ -1486,7 +1628,9 @@ mod tests {
         let mut slot = slot(10, SlotStatus::Open);
         let mut booking = reserve(1, STUDENT, false, &mut slot, &[]).unwrap();
         let before = booking.clone();
-        booking.cancel(STUDENT, &mut slot, at(8), true).unwrap();
+        booking
+            .cancel(STUDENT, &mut slot, at(8), true, None)
+            .unwrap();
         assert_eq!(booking.status(), BookingStatus::Cancelled);
         let coach = account(COACH, Role::Coach, &[Sport::Golf]);
         // キャンセルされた予約の一覧が使う。枠のスポーツ（テニス）でなく、キャンセルの前と同じくコーチの提供スポーツで決める

@@ -54,6 +54,7 @@ where
             let command = CancelBookingCommand {
                 student_id,
                 booking_id: booking.id(),
+                answer: None,
             };
             match self.cancel.execute(command).await {
                 // 読んだ後に並行にキャンセルされた予約は、もう解放されている

@@ -999,6 +999,7 @@ async fn search_excludes_full_slots_and_slots_held_by_the_calling_student() {
                     slot,
                     SystemTime::UNIX_EPOCH + NOW,
                     true,
+                    None,
                 )
                 .map(|_| ())
         })

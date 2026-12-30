@@ -102,6 +102,11 @@ where
                 "トークンが示す生徒のアカウントが存在しない",
             ));
         }
+        // コーチの生徒のメモの判定の誤り。お気に入りに入れる処理からは来ない（MatchingError を網羅する match を
+        // 通すための腕）
+        Err(AddFavoriteCoachError::Rejected(
+            error @ (MatchingError::NoteTooLong | MatchingError::NoteRevisionConflict),
+        )) => return Err(ApiError::internal(error)),
         Err(AddFavoriteCoachError::Unavailable(error)) => return Err(ApiError::internal(error)),
     }
     list(&state, account.account_id()).await

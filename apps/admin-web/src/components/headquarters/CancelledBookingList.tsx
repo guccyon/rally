@@ -16,10 +16,18 @@ import { BOOKING_CANCELLER_LABELS, SPORT_LABELS, formatDateTime, formatDay } fro
 
 import { BookingLessonMenuFilter } from "./BookingLessonMenuFilter";
 import { MAX_PERIOD_DAYS, type Period } from "./bookingPeriod";
+import {
+  CANCEL_REASON_FILTER_OPTIONS,
+  cancelReasonCellText,
+  cancelReasonFilterLabel,
+} from "./bookingStatusChange";
 import { SPORTS } from "./PendingVideoReviewList";
 
 type Sport = Schemas["Sport"];
 type BookingCanceller = Schemas["BookingCanceller"];
+
+/** 絞り込みの理由（契約の `cancel_reason` のクエリの値。`none` は理由の記録がないもの。空は絞らない）。 */
+export type CancelReasonFilter = Schemas["BookingCancelReason"] | "none" | "";
 
 /** キャンセルした人の選択肢（契約の `BookingCanceller` の enum の順）。 */
 export const BOOKING_CANCELLERS: BookingCanceller[] = ["student", "coach", "headquarters"];
@@ -49,8 +57,12 @@ export type CancelledBookingFilter = {
   lessonMenuId: string;
   sport: Sport | "";
   cancelledBy: BookingCanceller | "";
+  cancelReason: CancelReasonFilter;
 };
 type Filter = CancelledBookingFilter;
+
+/** 理由の列の「—」の説明（表の下。設計書 t-579 の文のまま）。 */
+const NO_REASON_NOTE = "「—」は、生徒が理由を答えなかったか、理由を残し始める前のキャンセルです。";
 
 const NO_NAME = "（名前を表示できません）";
 
@@ -65,6 +77,7 @@ const CANCELLED_BOOKING_COLUMNS: DataTableColumn<Schemas["CancelledBooking"]>[] 
     cell: (booking) =>
       booking.cancelled_by === null ? "記録なし" : BOOKING_CANCELLER_LABELS[booking.cancelled_by],
   },
+  { header: "理由", cell: (booking) => cancelReasonCellText(booking.cancel_reason, booking.cancel_reason_note) },
 ];
 
 // 送る前の確かめ（periodError）をすり抜けた 422 の理由。サーバーの `message` は表示用ではない（契約）ので、直す場所をここで伝える。
@@ -95,6 +108,7 @@ export function CancelledBookingList({
   initialLessonMenuId = "",
   initialSport = "",
   initialCancelledBy = "",
+  initialCancelReason = "",
   onFilterChange,
 }: {
   api: Pick<HeadquartersApi, "listCancelledBookings" | "listCoaches" | "listLessonMenus">;
@@ -102,6 +116,7 @@ export function CancelledBookingList({
   initialLessonMenuId?: string;
   initialSport?: Sport | "";
   initialCancelledBy?: BookingCanceller | "";
+  initialCancelReason?: CancelReasonFilter;
   onFilterChange?: (filter: Filter) => void;
 }) {
   // period が null なら API の既定の期間に任せる（開いたときの 1 回だけ）。
@@ -111,6 +126,7 @@ export function CancelledBookingList({
     lessonMenuId: initialLessonMenuId,
     sport: initialSport,
     cancelledBy: initialCancelledBy,
+    cancelReason: initialCancelReason,
   });
   const [draftError, setDraftError] = useState<DateRangeError | null>(null);
   // 最後に読みにいったレッスンメニュー（一覧の上の「絞っています」に出す。選んだだけの draft とは分ける）。
@@ -132,6 +148,7 @@ export function CancelledBookingList({
         ...(filter.lessonMenuId === "" ? {} : { lesson_menu_id: filter.lessonMenuId }),
         ...(filter.sport === "" ? {} : { sport: filter.sport }),
         ...(filter.cancelledBy === "" ? {} : { cancelled_by: filter.cancelledBy }),
+        ...(filter.cancelReason === "" ? {} : { cancel_reason: filter.cancelReason }),
       });
       if (response.ok) return { kind: "loaded", list: response.data, filter };
       return {
@@ -153,6 +170,7 @@ export function CancelledBookingList({
       lessonMenuId: initialLessonMenuId,
       sport: initialSport,
       cancelledBy: initialCancelledBy,
+      cancelReason: initialCancelReason,
     }).then((next) => {
       if (!active || request !== latestRequest.current) return;
       setState(next);
@@ -164,7 +182,7 @@ export function CancelledBookingList({
     return () => {
       active = false;
     };
-  }, [fetchList, initialCoachId, initialLessonMenuId, initialSport, initialCancelledBy]);
+  }, [fetchList, initialCoachId, initialLessonMenuId, initialSport, initialCancelledBy, initialCancelReason]);
 
   // コーチの選択肢。読めなくても一覧は期間だけで引けるようにし、コーチの絞り込みだけを使えなくする。
   // 読めたとき、URL の coach_id などが選択肢に無ければ「すべて」に戻し（表示と送る値を一致させる）、その coach_id で読んでいたら
@@ -306,6 +324,18 @@ export function CancelledBookingList({
             </option>
           ))}
         </Select>
+        <Select
+          label="理由"
+          value={draft.cancelReason}
+          onChange={(event) => setDraft({ ...draft, cancelReason: event.target.value as CancelReasonFilter })}
+        >
+          <option value="">すべて</option>
+          {CANCEL_REASON_FILTER_OPTIONS.map((reason) => (
+            <option key={reason} value={reason}>
+              {cancelReasonFilterLabel(reason)}
+            </option>
+          ))}
+        </Select>
         <Button type="submit" loading={state.kind === "loading"}>
           この条件で見る
         </Button>
@@ -335,15 +365,21 @@ function emptyMessageOf({
   lessonMenuId,
   sport,
   cancelledBy,
-}: Pick<Filter, "coachId" | "lessonMenuId" | "sport" | "cancelledBy">): string {
+  cancelReason,
+}: Pick<Filter, "coachId" | "lessonMenuId" | "sport" | "cancelledBy" | "cancelReason">): string {
   const parts = [
     ...(sport === "" ? [] : [SPORT_LABELS[sport]]),
     ...(coachId === "" ? [] : ["このコーチの枠"]),
     ...(lessonMenuId === "" ? [] : ["このレッスンメニュー"]),
   ];
   const where = parts.length === 0 ? "" : `${parts.join("の")}で`;
-  if (cancelledBy === "") return `この期間に${where}キャンセルされた予約はありません。`;
-  return `この期間に${where}${BOOKING_CANCELLER_LABELS[cancelledBy]}がキャンセルした予約はありません。キャンセルした人を「すべて」にするか、期間を変えて見てください。`;
+  const reason = cancelReason === "" ? "" : `理由が「${cancelReasonFilterLabel(cancelReason)}」の`;
+  if (cancelledBy === "") {
+    return reason === ""
+      ? `この期間に${where}キャンセルされた予約はありません。`
+      : `この期間に${where}${reason}キャンセルされた予約はありません。理由を「すべて」にするか、期間を変えて見てください。`;
+  }
+  return `この期間に${where}${reason}${BOOKING_CANCELLER_LABELS[cancelledBy]}がキャンセルした予約はありません。キャンセルした人${reason === "" ? "" : "・理由"}を「すべて」にするか、期間を変えて見てください。`;
 }
 
 /**
@@ -368,12 +404,15 @@ function LoadedBookings({ list, filter }: { list: Schemas["CancelledBookingList"
       </p>
       {list.bookings.length === 0 && <EmptyState variant="section" message={emptyMessageOf(filter)} />}
       {list.bookings.length > 0 && (
-        <DataTable
-          label="キャンセルされた予約の一覧"
-          columns={CANCELLED_BOOKING_COLUMNS}
-          rows={list.bookings}
-          rowKey={(booking) => booking.booking_id}
-        />
+        <>
+          <DataTable
+            label="キャンセルされた予約の一覧"
+            columns={CANCELLED_BOOKING_COLUMNS}
+            rows={list.bookings}
+            rowKey={(booking) => booking.booking_id}
+          />
+          <p className="text-sm text-text-muted">{NO_REASON_NOTE}</p>
+        </>
       )}
     </div>
   );
