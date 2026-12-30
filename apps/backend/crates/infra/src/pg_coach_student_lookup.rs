@@ -9,13 +9,13 @@ use application::{
     matching::{CoachStudentContact, CoachStudentLookup, NoteLesson},
     scheduling::booking_id_uuid,
 };
-use domain::identity::AccountId;
+use domain::{identity::AccountId, scheduling::BookingStatus};
 use sqlx::{
     PgPool,
     types::{Uuid, time::OffsetDateTime},
 };
 
-use crate::pg_support::timestamp;
+use crate::{pg_support::timestamp, scheduling_values::booking_status_value};
 
 /// [`CoachStudentLookup`] の Postgres 実装。
 ///
@@ -42,18 +42,19 @@ impl PgCoachStudentLookup {
         let sql = if next {
             "SELECT b.booking_id, s.starts_at, s.ends_at
              FROM scheduling.bookings b JOIN scheduling.slots s ON s.slot_id = b.slot_id
-             WHERE s.coach_id = $1 AND b.student_id = $2 AND b.status <> 'cancelled' AND s.starts_at >= $3
+             WHERE s.coach_id = $1 AND b.student_id = $2 AND b.status <> $4 AND s.starts_at >= $3
              ORDER BY s.starts_at ASC, b.booking_id LIMIT 1"
         } else {
             "SELECT b.booking_id, s.starts_at, s.ends_at
              FROM scheduling.bookings b JOIN scheduling.slots s ON s.slot_id = b.slot_id
-             WHERE s.coach_id = $1 AND b.student_id = $2 AND b.status <> 'cancelled' AND s.starts_at < $3
+             WHERE s.coach_id = $1 AND b.student_id = $2 AND b.status <> $4 AND s.starts_at < $3
              ORDER BY s.starts_at DESC, b.booking_id LIMIT 1"
         };
         let row: Option<(Uuid, OffsetDateTime, OffsetDateTime)> = sqlx::query_as(sql)
             .bind(account_id_uuid::to_uuid(coach))
             .bind(account_id_uuid::to_uuid(student))
             .bind(timestamp(now))
+            .bind(booking_status_value(BookingStatus::Cancelled))
             .fetch_optional(&self.pool)
             .await
             .map_err(Unavailable::new)?;
