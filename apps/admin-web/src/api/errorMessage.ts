@@ -29,6 +29,8 @@ const MESSAGES: Record<Schemas["ErrorCode"], string> = {
   coach_leave_overlaps: "この期間に重なるお休みがもうあります。期間を変えて確かめ直してください。",
   email_already_registered: "このメールアドレスはすでに登録されています。別のメールアドレスを入れてください。",
   note_revision_conflict: "ほかの画面でメモが更新されています。読み直してから保存してください。",
+  reply_phrase_limit_reached: "定型文は 30 件までです。使わない定型文を消してから追加してください。",
+  reply_phrase_revision_conflict: "別の画面で先に直されています。一覧へ戻って、もう一度開いてください。",
 };
 
 const UNKNOWN = "エラーが発生しました。時間をおいてやり直してください。";
