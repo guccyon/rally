@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
+import '../api/student_cancel_answer.dart';
 import '../state/student_flow.dart';
+import '../ui/cancel_booking_dialog.dart';
 import '../ui/components/empty_state.dart';
 import '../ui/components/notice.dart';
 import '../ui/components/rally_button.dart';
@@ -12,7 +14,6 @@ import '../ui/components/section_loading.dart';
 import '../ui/flow_scaffold.dart';
 import '../ui/labels.dart';
 import '../ui/my_booking_card.dart';
-import '../ui/pop_once.dart';
 import '../ui/theme/rally_tokens.dart';
 
 /// 自分の予約の一覧（`listMyBookings`）とキャンセル（`cancelBooking`）。
@@ -34,6 +35,9 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   String? _pending;
 
   static const _refreshing = '__refresh__';
+
+  /// 送信に失敗したキャンセルの理由の答え（予約の ID ごと。開き直したときの初期値。「やめる」・成功で捨てる）
+  final Map<String, StudentCancelAnswer> _answers = {};
 
   static const _loadFailedMessage = '予約を読み込めませんでした。「一覧を更新する」でもう一度読み込めます。';
 
@@ -173,40 +177,41 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
     final notifier = ref.read(studentFlowProvider.notifier);
     final usesQuota = notifier.cancellationUsesQuota(item);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        semanticLabel: '予約をキャンセルしますか？',
-        title: const Text('予約をキャンセルしますか？'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${formatTimeRange(item.slot.startsAt, item.slot.endsAt)} の'
-              '${sportLabel(item.slot.sport)}の予約をキャンセルします。',
-            ),
-            if (usesQuota) ...[
-              const SizedBox(height: 8),
-              const Text(cancelConsumesQuotaNotice),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => popOnce(context, false),
-            child: const Text('やめる'),
-          ),
-          FilledButton(
-            onPressed: () => popOnce(context, true),
-            child: const Text('キャンセルする'),
-          ),
-        ],
-      ),
+    final bookingId = item.booking.bookingId;
+    final result = await showCancelBookingDialog(
+      context,
+      body:
+          '${formatTimeRange(item.slot.startsAt, item.slot.endsAt)} の'
+          '${sportLabel(item.slot.sport)}の予約をキャンセルします。',
+      notice: usesQuota ? cancelConsumesQuotaNotice : null,
+      initial: _answers[bookingId],
     );
-    if (!(confirmed ?? false) || !mounted) return;
-    setState(() => _pending = item.booking.bookingId);
-    await notifier.cancelBooking(item.booking);
+    if (!mounted) return;
+    if (!result.confirmed) {
+      // 「やめる」で閉じたら、選んでいた理由は捨てる
+      _answers.remove(bookingId);
+      return;
+    }
+    // 送信に失敗したら開き直したときに残すため、成功するまで覚えておく
+    final answer = result.answer;
+    if (answer == null) {
+      _answers.remove(bookingId);
+    } else {
+      _answers[bookingId] = answer;
+    }
+    setState(() => _pending = bookingId);
+    await notifier.cancelBooking(item.booking, answer: answer);
+    final cancelled =
+        ref
+            .read(studentFlowProvider)
+            .myBookings
+            ?.any(
+              (b) =>
+                  b.booking.bookingId == bookingId &&
+                  b.booking.status == BookingStatus.cancelled,
+            ) ??
+        false;
+    if (cancelled) _answers.remove(bookingId);
     if (mounted) setState(() => _pending = null);
   }
 }
