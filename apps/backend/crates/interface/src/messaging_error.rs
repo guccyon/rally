@@ -37,7 +37,16 @@ impl From<MessagingError> for ApiError {
             | MessagingError::MessageSentBeforeLastActivity
             | MessagingError::MessageReadBeforeSent
             | MessagingError::MessageAuthorMismatchesKind
-            | MessagingError::MessageKindNotSendable => Self::internal(error),
+            | MessagingError::MessageKindNotSendable
+            // 定型文の誤りを 404 / 409 / 422 に写すのは、定型文の API を足す子（tk-135）。それまでは、この変種を返す
+            // ハンドラーがないので、match を網羅するためだけにここに置く
+            | MessagingError::EmptyReplyPhraseTitle
+            | MessagingError::ReplyPhraseTitleTooLong { .. }
+            | MessagingError::EmptyReplyPhraseBody
+            | MessagingError::ReplyPhraseBodyTooLong { .. }
+            | MessagingError::ReplyPhraseLimitReached { .. }
+            | MessagingError::ReplyPhraseNotFound
+            | MessagingError::ReplyPhraseRevisionConflict => Self::internal(error),
         }
     }
 }

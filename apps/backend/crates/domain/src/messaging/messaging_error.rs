@@ -26,6 +26,20 @@ pub enum MessagingError {
     MessageKindNotSendable,
     /// 本部が見る、返信のないまま時間の過ぎたスレッドの返信を待ち始めてからの時間が `min`〜`max` 時間でない
     UnansweredThreadHoursOutOfRange { min: u16, max: u16 },
+    /// 定型文の題が空（空白だけを含む）
+    EmptyReplyPhraseTitle,
+    /// 定型文の題が長すぎる（`max` はコードポイント数）
+    ReplyPhraseTitleTooLong { max: usize },
+    /// 定型文の本文が空（空白だけを含む）
+    EmptyReplyPhraseBody,
+    /// 定型文の本文が長すぎる（`max` はコードポイント数）
+    ReplyPhraseBodyTooLong { max: usize },
+    /// コーチが持てる定型文の数（`max`）にもう達している
+    ReplyPhraseLimitReached { max: usize },
+    /// 直す定型文が無い（ほかのコーチのものも同じ）
+    ReplyPhraseNotFound,
+    /// 画面が開いたときの版と今の版が違う（ほかの画面で先に直された）
+    ReplyPhraseRevisionConflict,
 }
 
 impl fmt::Display for MessagingError {
