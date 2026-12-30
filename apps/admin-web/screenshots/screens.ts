@@ -837,6 +837,17 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    id: "hq-bookings-by-status",
+    title: "本部: 状態（確定待ち）で絞った予約",
+    role: "headquarters",
+    path: "/headquarters/bookings",
+    open: async (page) => {
+      await page.getByText(/・\d+ 件$/).waitFor();
+      await page.getByRole("combobox", { name: "状態" }).selectOption({ label: "確定待ち" });
+      await page.getByText(/・確定待ち \d+ 件$/).waitFor();
+    },
+  },
+  {
     id: "hq-cancelled-bookings",
     title: "本部: キャンセルされた予約",
     role: "headquarters",
