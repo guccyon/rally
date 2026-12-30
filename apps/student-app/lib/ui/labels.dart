@@ -59,6 +59,16 @@ String lessonCompletionMenuLabel(LessonCompletionMenu menu) =>
 String coachNameLabel(String? displayName) =>
     displayName == null ? '担当コーチ' : '$displayName コーチ';
 
+/// 受けたレッスンのコーチ絞り込みの chip。例: `佐藤 コーチ`。同じ呼び名のコーチが複数いるときは [number] を付ける（`担当コーチ 1`）
+String coachFilterChipLabel(String? displayName, {int? number}) =>
+    number == null
+    ? coachNameLabel(displayName)
+    : '${coachNameLabel(displayName)} $number';
+
+/// 受けたレッスンを絞ったとき、上の欄（まだ評価していない）が 0 件のときの文言
+String coachFilterAllReviewedLabel(String chipLabel) =>
+    '$chipLabelのレッスンは、すべて評価済みです。下の「評価したレッスン」で振り返れます。';
+
 /// コーチで絞ったスロット検索の見出し（`searchSlots` の `coach_id`）。例: `佐藤 コーチの空き枠`
 String coachSlotsHeadingLabel(String displayName) =>
     '${coachNameLabel(displayName)}の空き枠';
