@@ -262,7 +262,7 @@ describe("画面 2: メモを読む・書く・直す・消す", () => {
     await user.type(field, "！");
     await user.click(saveButton());
     await waitFor(() => expect(api.saveMyStudentNote).toHaveBeenCalledTimes(2));
-    expect(api.saveMyStudentNote.mock.calls[1]![1].expected_revision).toBe(4);
+    expect(vi.mocked(api.saveMyStudentNote).mock.calls[1]![1].expected_revision).toBe(4);
   });
 
   test("メモなしの生徒に初めて書くときは expected_revision を null で送る", async () => {
@@ -333,8 +333,8 @@ describe("画面 2: メモを読む・書く・直す・消す", () => {
     await user.click(saveButton());
 
     await waitFor(() => expect(api.saveMyStudentNote).toHaveBeenCalledTimes(1));
-    expect(api.saveMyStudentNote.mock.calls[0]![1].body.trim()).toBe("");
-    expect(api.saveMyStudentNote.mock.calls[0]![1].expected_revision).toBe(3);
+    expect(vi.mocked(api.saveMyStudentNote).mock.calls[0]![1].body.trim()).toBe("");
+    expect(vi.mocked(api.saveMyStudentNote).mock.calls[0]![1].expected_revision).toBe(3);
     await waitFor(() => expect(deleteButton()).not.toBeInTheDocument());
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(field).toHaveValue("");
@@ -350,7 +350,7 @@ describe("画面 2: メモを読む・書く・直す・消す", () => {
     expect(saveButton()).toBeEnabled();
     await user.click(saveButton());
     await waitFor(() => expect(api.saveMyStudentNote).toHaveBeenCalledTimes(1));
-    expect([...api.saveMyStudentNote.mock.calls[0]![1].body]).toHaveLength(2000);
+    expect([...vi.mocked(api.saveMyStudentNote).mock.calls[0]![1].body]).toHaveLength(2000);
 
     await typeLong(field, "あ"); // 2001 字
     expect(screen.getByText("2,000 字までです。超えた分を削ってください。")).toBeInTheDocument();
@@ -359,14 +359,17 @@ describe("画面 2: メモを読む・書く・直す・消す", () => {
     expect(api.saveMyStudentNote).toHaveBeenCalledTimes(1);
   });
 
-  test("2001 字の絵文字（UTF-16 で 4002）でも超過になり、1 字削ると保存できる", async () => {
+  test("2001 字の絵文字（UTF-16 で 4002）でも超過になり、2000 字に減らすと保存できる", async () => {
     const { user } = await openNotesTab();
     const field = await openStudent(user, "佐藤 花子");
     await typeLong(field, emojis(2001));
     expect(screen.getByText("2,000 字までです。超えた分を削ってください。")).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
 
-    await user.type(field, "{Backspace}");
+    // user-event の Backspace は UTF-16 の 1 単位（絵文字の半分）を消すので、2000 字に入れ直して確かめる
+    await user.clear(field);
+    await typeLong(field, emojis(2000));
+    expect(screen.queryByText("2,000 字までです。超えた分を削ってください。")).not.toBeInTheDocument();
     expect(saveButton()).toBeEnabled();
   });
 

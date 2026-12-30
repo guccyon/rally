@@ -151,7 +151,7 @@ describe("#1737 何日も前の通話中の予約は、これからの予約に�
     expect(rows[0]).toHaveTextContent("通話中");
     expect(within(rowAt(rows, 0)).getByRole("button", { name: "通話に戻る" })).toBeEnabled();
     expect(rows[1]).toHaveTextContent("井上 三郎");
-    expect(within(rowAt(rows, 1)).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(rowAt(rows, 1)).queryByRole("button", { name: /^(?!メモを見る$)/ })).not.toBeInTheDocument();
   });
 });
 

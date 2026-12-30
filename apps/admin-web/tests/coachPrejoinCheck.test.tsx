@@ -138,7 +138,7 @@ describe("通話への参加の一覧", () => {
 
     const row = await screen.findByRole("row", { name: /鈴木 一郎/ });
     expect(row).toHaveTextContent("開始 5 分前から入室前チェックができます（11:55 から）");
-    expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /^(?!メモを見る$)/ })).not.toBeInTheDocument();
 
     advance(MINUTE);
 
@@ -298,7 +298,7 @@ describe("入室前チェック", () => {
     expect(screen.getByText("1500 秒")).toBeInTheDocument();
     // 終えた通話の行には、もう戻る操作も入室前チェックも出さない
     const ended = within(upcoming).getByRole("row", { name: /鈴木 一郎/ });
-    expect(within(ended).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(ended).queryByRole("button", { name: /^(?!メモを見る$)/ })).not.toBeInTheDocument();
   });
 
   test("通話中の行から戻れなければ（その間に終わっていた）理由を出し、一覧のまま", async () => {
