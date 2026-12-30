@@ -229,8 +229,14 @@ export interface paths {
          *     - `cancelled_by` は `BookingCanceller`（生徒・コーチ・本部）。キャンセルした人の記録がなければ null。今キャンセルできるのは
          *       予約した生徒（student-app の `cancelBooking`。`student`）と、コーチのお休みで本部（`startCoachLeave`。`headquarters`）。
          *       キャンセルした人を残し始める前の生徒のキャンセルも `student`
-         *     - `cancel_reason` はキャンセルの理由（`BookingCancelReason`。今は `coach_leave` だけ）で、理由の記録がなければ null。
-         *       値と扱いは `getBooking` の `status_changes` のキャンセルの記録の `cancel_reason` と同じ。理由では絞らない
+         *     - `cancel_reason` はキャンセルの理由（`BookingCancelReason`）で、理由の記録がなければ null。コーチのお休みでのキャンセルは
+         *       `coach_leave`、生徒が自分でしたキャンセルは生徒が任意で付けた理由（答えなければ null）。`cancel_reason_note` は
+         *       `cancel_reason` が `other` で生徒が一言を書いたときだけ載る（本部だけが読む）。値と扱いは `getBooking` の `status_changes` の
+         *       キャンセルの記録と同じ
+         *     - 任意の `cancel_reason` で、キャンセルの理由がその値のキャンセルされた予約だけに絞れる（都合と不満を見分ける）。値は
+         *       `BookingCancelReason` の値か、理由の記録がないことを表す `none`。古いお休みのキャンセルは `coach_leave` として絞る。
+         *       期間・`coach_id`・`student_id`・`lesson_menu_id`・`sport`・`cancelled_by` と組み合わせられ、期間の規則と並べ方は変わらない。
+         *       省けば今までどおり理由を問わない。それ以外の値は 422 `validation_failed`。該当がなければ 404 にせず `bookings` が空の配列
          *     - 返金や決済の情報は返さない。照会だけで、何も保存しない
          *
          *     行動イベントは発火しない。
@@ -271,8 +277,9 @@ export interface paths {
          *       - `hours_before_start`: 枠の開始（`booking.starts_at`）の何時間前にキャンセルしたか（1 時間に満たない端数は切り捨て。
          *         開始より後は負）
          *       - `cancel_reason`: キャンセルの理由（`BookingCancelReason`）。コーチのお休み（`startCoachLeave`）でキャンセルした予約は
-         *         `coach_leave`。生徒が自分でしたキャンセルは理由を残さないので null（student-app の `cancelBooking` の本文の
-         *         `reason` は保存しない）
+         *         `coach_leave`。生徒が自分でしたキャンセルは、生徒が任意で付けた理由（student-app の `cancelBooking` の `cancel_reason`）で、
+         *         答えなかったときは null（本文の `reason` は deprecated で保存しない）
+         *       - `cancel_reason_note`: 生徒が `other` に添えた一言。本部だけが読む。一言がなければ載せない
          *       - `coach_leave`: `cancel_reason` が `coach_leave` のとき、そのお休みの記録（`CoachLeave`。期間 `from`・`to`・生徒への
          *         一言 `note`・操作した本部のアカウント `created_by` とその表示名 `created_by_display_name`（引けないときは載せない）・
          *         時刻 `created_at`）。それ以外は null
@@ -2707,6 +2714,8 @@ export interface components {
              *     なければ null
              */
             cancel_reason?: components["schemas"]["BookingCancelReason"] | null;
+            /** @description 生徒が `cancel_reason` の `other` に添えた一言（本部だけが読む）。`other` で一言があるときだけ載せ、なければ省く */
+            cancel_reason_note?: string;
         };
         /** @description 本部が見るキャンセルされた予約の一覧（期間と並べ方は `listCancelledBookings` の説明） */
         CancelledBookingList: {
@@ -2752,7 +2761,7 @@ export interface components {
         /**
          * @description 予約の状態が変わった記録 1 件。`status` は変えた後の状態（確定 `confirmed` かキャンセル `cancelled`）で、`changed_at` は変わった時刻。
          *     キャンセルの記録（`status` が `cancelled`）だけが、キャンセルの経緯（`cancelled_by`・`consumes_quota`・`hours_before_start`・
-         *     `cancel_reason`・`coach_leave`）を載せる。確定の記録には載せない（欄ごと省く）。扱いは `getBooking` の説明
+         *     `cancel_reason`・`cancel_reason_note`・`coach_leave`）を載せる。確定の記録には載せない（欄ごと省く）。扱いは `getBooking` の説明
          */
         BookingStatusChange: {
             status: components["schemas"]["BookingStatus"];
@@ -2777,9 +2786,11 @@ export interface components {
             hours_before_start?: number;
             /**
              * @description キャンセルの理由（キャンセルの記録だけ）。`coach_leave` はコーチのお休み（`startCoachLeave`）でのキャンセル。
-             *     理由の記録がないキャンセル（生徒が自分でしたキャンセルと、理由を残し始める前のキャンセル）は null
+             *     理由の記録がないキャンセル（生徒が理由を答えなかったキャンセルと、理由を残し始める前のキャンセル）は null
              */
             cancel_reason?: components["schemas"]["BookingCancelReason"] | null;
+            /** @description 生徒が `cancel_reason` の `other` に添えた一言（キャンセルの記録だけ。本部だけが読む）。一言があるときだけ載せ、なければ省く */
+            cancel_reason_note?: string;
             /**
              * @description このキャンセルのもとになったコーチのお休みの記録（`startCoachLeave` の応答の `coach_leave` と同じ。期間 `from`・`to`・
              *     操作した本部のアカウント `created_by`・時刻 `created_at` を含む）。`cancel_reason` が `coach_leave` のときだけ載り、
@@ -2789,10 +2800,13 @@ export interface components {
         };
         /**
          * @description 予約をキャンセルした理由。coach_leave: コーチのお休み（glossary の coach_leave。本部の `startCoachLeave`）。
+         *     以降は生徒が任意で選ぶ理由（student-app の `StudentCancelReason`）。schedule_conflict: 予定が合わなくなった、
+         *     illness_or_injury: 体調やけが、coach_mismatch: コーチと合わなかった、app_trouble: アプリが使いにくい・うまく動かない、
+         *     other: そのほか（一言 `cancel_reason_note` を持てる）。
          *     値は追加しうる（クライアントは未知の値を「理由の記録なし」と同じに扱う）
          * @enum {string}
          */
-        BookingCancelReason: "coach_leave";
+        BookingCancelReason: "coach_leave" | "schedule_conflict" | "illness_or_injury" | "coach_mismatch" | "app_trouble" | "other";
         /** @description コーチの自分の枠の一覧の 1 件。コーチが公開した枠（glossary の slot）と、その枠に予約（glossary の booking）が入っているか */
         CoachSlot: {
             slot: components["schemas"]["Slot"];
@@ -4653,6 +4667,13 @@ export interface operations {
                  *     422 `validation_failed`。該当がなければ 404 にせず空の一覧を返す（絞り込みの結果が 0 件）
                  */
                 cancelled_by?: components["schemas"]["BookingCanceller"];
+                /**
+                 * @description あればキャンセルの理由がこの値（`BookingCancelReason`）のキャンセルされた予約だけに絞る。`none` は理由の記録がない予約
+                 *     （答えなかった・理由を残し始める前・ログアウトの前のまとめてのキャンセル）。古いお休みのキャンセルは `coach_leave`。
+                 *     省けば理由を問わない。`BookingCancelReason` の値と `none` 以外は 422 `validation_failed`。該当がなければ 404 にせず
+                 *     空の一覧を返す（絞り込みの結果が 0 件）
+                 */
+                cancel_reason?: "coach_leave" | "schedule_conflict" | "illness_or_injury" | "coach_mismatch" | "app_trouble" | "other" | "none";
             };
             header?: never;
             path?: never;
