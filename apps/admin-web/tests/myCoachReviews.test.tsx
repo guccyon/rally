@@ -8,6 +8,7 @@ import { CoachHome } from "@/components/coach/CoachHome";
 import { MyCoachReviews } from "@/components/coach/MyCoachReviews";
 import { formatDateTime } from "@/components/labels";
 
+import { COACH_REPLY_PHRASES } from "../screenshots/fixtures";
 import { EMPTY_LESSON_STATS } from "./lessonStatsFixtures";
 import { noNotifications } from "./notificationFixtures";
 
@@ -50,7 +51,7 @@ function summaryOf(list: HTMLElement) {
 
 type ReviewsApi = Pick<
   CoachApi,
-  "getMyAccount" | "getCoachReviewSummary" | "listCoachReviews" | "replyToLessonReview"
+  "getMyAccount" | "getCoachReviewSummary" | "listCoachReviews" | "replyToLessonReview" | "listMyReplyPhrases"
 >;
 
 function mockApi(overrides: Partial<ReviewsApi> = {}) {
@@ -63,6 +64,10 @@ function mockApi(overrides: Partial<ReviewsApi> = {}) {
     listCoachReviews: vi.fn<CoachApi["listCoachReviews"]>(async (coachId) => ({
       ok: true,
       data: { coach_id: coachId, reviews: REVIEWS },
+    })),
+    listMyReplyPhrases: vi.fn<CoachApi["listMyReplyPhrases"]>(async () => ({
+      ok: true,
+      data: COACH_REPLY_PHRASES,
     })),
     replyToLessonReview: vi.fn<CoachApi["replyToLessonReview"]>(async (_reviewId, body) => ({
       ok: true,
@@ -338,12 +343,137 @@ describe("自分の評価への返信", () => {
     );
     expect(within(row).getByLabelText("返信")).toHaveValue("ありがとうございます");
     expect(within(row).queryByRole("region", { name: "あなたの返信" })).not.toBeInTheDocument();
-    expect(within(row).queryByRole("status")).not.toBeInTheDocument();
+    expect(
+      within(row)
+        .queryAllByRole("status")
+        .filter((node) => node.textContent?.includes("返信を保存しました")),
+    ).toHaveLength(0);
   });
 
   test("本部の画面と同じ一覧の部品でも、返信の欄を渡さなければ出さない", async () => {
     render(<CoachReviewList reviews={REVIEWS} />);
 
     expect(screen.queryByRole("button", { name: /返信/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("評価への返信の定型文の呼び出し（coach-replies-with-saved-phrase）", () => {
+  const OTSU = COACH_REPLY_PHRASES.phrases[0]!.body;
+
+  async function openForm(api: ReturnType<typeof mockApi>) {
+    const items = await renderLoaded(api);
+    const row = items[0]!;
+    await userEvent.click(within(row).getByRole("button", { name: "返信する" }));
+    return within(row).getByRole("form", { name: "評価に返信する" });
+  }
+
+  async function pick(form: HTMLElement, title: string) {
+    await userEvent.click(within(form).getByRole("button", { name: "定型文" }));
+    await userEvent.click(await within(form).findByRole("button", { name: `定型文「${title}」を入れる` }));
+  }
+
+  test("ボタンの並びは 保存する・やめる・定型文。選ぶと入力欄に入るだけで replyToLessonReview は呼ばれない", async () => {
+    const api = mockApi();
+    const form = await openForm(api);
+    expect(within(form).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "保存する",
+      "やめる",
+      "定型文",
+    ]);
+
+    await pick(form, "お礼");
+
+    expect(within(form).getByLabelText("返信")).toHaveValue(OTSU);
+    expect(api.replyToLessonReview).not.toHaveBeenCalled();
+    expect(form).toHaveTextContent(`あと ${200 - OTSU.length} 文字`);
+  });
+
+  test("入れた文を「保存する」で保存すると、入れた本文が保存される（そこまで保存されない）", async () => {
+    const api = mockApi();
+    const form = await openForm(api);
+    await pick(form, "お礼");
+    expect(api.replyToLessonReview).not.toHaveBeenCalled();
+
+    await userEvent.click(within(form).getByRole("button", { name: "保存する" }));
+
+    expect(api.replyToLessonReview).toHaveBeenCalledWith(REVIEWS[0]!.review_id, { comment: OTSU });
+  });
+
+  test("足して 200 を超えても入る。p は「200 文字を ○ 文字超えています」になり、「やめる」と文字数の行は残る", async () => {
+    const api = mockApi();
+    const form = await openForm(api);
+    const written = "あ".repeat(190);
+    fireEvent.change(within(form).getByLabelText("返信"), { target: { value: written } });
+    expect(form).toHaveTextContent("あと 10 文字");
+
+    await pick(form, "お礼");
+
+    const joined = `${written}\n${OTSU}`;
+    const over = Array.from(joined).length - 200;
+    expect(over).toBeGreaterThan(0);
+    expect(within(form).getByLabelText("返信")).toHaveValue(joined);
+    const counter = within(form).getByText(`200 文字を ${over} 文字超えています`);
+    expect(counter.tagName).toBe("P");
+    expect(within(form).getByRole("button", { name: "やめる" })).toBeEnabled();
+    expect(api.replyToLessonReview).not.toHaveBeenCalled();
+  });
+
+  test("200 を超えた状態の「保存する」は保存せず、結果の 1 行に「返信は 200 文字までです。○ 文字減らしてください。」を出す（p も残る）", async () => {
+    const api = mockApi();
+    const form = await openForm(api);
+    fireEvent.change(within(form).getByLabelText("返信"), { target: { value: "あ".repeat(190) } });
+    await pick(form, "お礼");
+    const over = 190 + 1 + OTSU.length - 200;
+
+    await userEvent.click(within(form).getByRole("button", { name: "保存する" }));
+
+    expect(api.replyToLessonReview).not.toHaveBeenCalled();
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      `返信は 200 文字までです。${over} 文字減らしてください。`,
+    );
+    expect(within(form).getByText(`200 文字を ${over} 文字超えています`)).toBeInTheDocument();
+  });
+
+  test("直して 200 以内にすると p は「あと ○ 文字」に戻る", async () => {
+    const api = mockApi();
+    const form = await openForm(api);
+    fireEvent.change(within(form).getByLabelText("返信"), { target: { value: "あ".repeat(190) } });
+    await pick(form, "お礼");
+
+    fireEvent.change(within(form).getByLabelText("返信"), { target: { value: "あ".repeat(150) } });
+
+    expect(form).toHaveTextContent("あと 50 文字");
+    expect(form).not.toHaveTextContent("超えています");
+  });
+
+  test("書き直すとき（保存済みの返信が入っている欄）でも、改行を挟んで足す", async () => {
+    const api = mockApi();
+    const items = await renderLoaded(api);
+    const row = items[1]!;
+    await userEvent.click(within(row).getByRole("button", { name: "返信を書き直す" }));
+    const form = within(row).getByRole("form", { name: "評価に返信する" });
+
+    await pick(form, "持ち物");
+
+    expect(within(form).getByLabelText("返信")).toHaveValue(
+      `${REVIEWS[1]!.reply!.comment}\n${COACH_REPLY_PHRASES.phrases[1]!.body}`,
+    );
+    expect(api.replyToLessonReview).not.toHaveBeenCalled();
+  });
+
+  test("送信中は「定型文」が無効", async () => {
+    let finish: (value: Awaited<ReturnType<CoachApi["replyToLessonReview"]>>) => void = () => {};
+    const api = mockApi({
+      replyToLessonReview: vi.fn<CoachApi["replyToLessonReview"]>(
+        () => new Promise((resolve) => (finish = resolve)),
+      ),
+    });
+    const form = await openForm(api);
+    await userEvent.type(within(form).getByLabelText("返信"), "ありがとう");
+    await userEvent.click(within(form).getByRole("button", { name: "保存する" }));
+
+    expect(within(form).getByRole("button", { name: "定型文" })).toBeDisabled();
+    finish({ ok: true, data: { comment: "ありがとう", replied_at: "2026-10-26T03:00:00Z" } });
+    expect(await screen.findByText("返信を保存しました。")).toBeInTheDocument();
   });
 });

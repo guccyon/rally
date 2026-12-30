@@ -38,7 +38,7 @@ export function MyCoachReviews({
 }: {
   api: Pick<
     CoachApi,
-    "getMyAccount" | "getCoachReviewSummary" | "listCoachReviews" | "replyToLessonReview"
+    "getMyAccount" | "getCoachReviewSummary" | "listCoachReviews" | "replyToLessonReview" | "listMyReplyPhrases"
   >;
 }) {
   const [state, setState] = useState<State>({ kind: "loading" });
