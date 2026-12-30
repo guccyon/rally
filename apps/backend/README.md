@@ -291,7 +291,7 @@ docker compose -p <本番のプロジェクト名> -f deploy/compose.yaml exec b
 1. 手順 2 で控えたコーチの ID で、backend のコンテナから `access-token --account <コーチの ID>` を実行してコーチのトークンを得る
 2. admin-web のログイン画面（ログアウトしてから）で、ロール「コーチ」を選び、コーチのトークンを貼ってログインする
 3. コーチの画面（`/coach`）のタブ「レッスンメニュー」で「メニューを登録」の欄に入力し「登録する」を押す（`POST /coaches/me/lesson-menus`）。一覧で「公開中」でなければ「公開する」を押す
-4. タブ「予約枠」の「枠を公開」のフォームで、スポーツ（メニューと同じもの）・開始・終了などを入れ、「枠を公開」を押す（`PublishSlotForm`。`POST /slots`。枠を公開できるのはコーチだけで、本部のトークンは 403。開始は今より後）
+4. タブ「予約枠」の「枠を公開」のフォームで、スポーツ（メニューと同じもの）・開始・終了などを入れ、「枠を公開」を押す（`PublishSlotForm`。`POST /slots`。枠を公開できるのはコーチだけで、本部のトークンは 403。開始は今より後、公開する時刻から 1 年（366 日）まで）
 
 - 確かめ方: メニューは「「<メニュー名>」を公開しました。」または一覧の「公開中」。枠は「枠を公開しました。」と出て、「これからの枠」の表に載る
 
@@ -307,7 +307,7 @@ docker compose -p <本番のプロジェクト名> -f deploy/compose.yaml exec b
 
 ## scheduling: スロットの公開と検索
 
-- `POST /slots`（admin-web の `publishSlot`。`specs/contracts/api/admin-web/openapi.yaml`）: コーチだけが呼べる（`require_role(&[Role::Coach])`。生徒・本部は 403）。枠のコーチはトークンのアカウント。公開すると行動イベント `slot.published` を 1 回発火する
+- `POST /slots`（admin-web の `publishSlot`。`specs/contracts/api/admin-web/openapi.yaml`）: コーチだけが呼べる（`require_role(&[Role::Coach])`。生徒・本部は 403）。枠のコーチはトークンのアカウント。開始は公開する時刻（サーバーの現在時刻）より後で、366 日（1 年）先ちょうどまで（過去は `SlotStartsInThePast`、先すぎるのは `SlotStartsTooFarAhead` で、どちらも 422 `validation_failed`。枠は保存せず `slot.published` も発火しない。保存した枠の読み戻しでは確かめない）。公開すると行動イベント `slot.published` を 1 回発火する
 - `POST /coaches/me/slots/{slot_id}/withdraw`（admin-web の `withdrawMySlot`）: コーチだけが呼べる。取り下げの規則は domain の `Slot::withdraw` の 1 か所（自分の・公開中の・有効な予約がない・まだ始まっていない枠だけを `closed` にする）で、ユースケース `WithdrawSlot` は判定しない。他のコーチの枠（`SlotOfAnotherCoach`）とない枠は 404、予約が入っている（`SlotHasActiveBookings`）は 409 `slot_has_active_booking`、始まった（`SlotAlreadyStarted`）は 409 `slot_already_started`、閉じた枠は 409 `slot_already_closed`。取り下げると行動イベント `slot.withdrawn` を 1 回発火する。保存先の `SlotRepository::update` は、Postgres ではスロットの行を `FOR UPDATE` でロックしてから席を数える（予約の保存先と同じ `lock_slot`）ので、並行な予約と取り下げの両方が通ることはない
 - `GET /slots`（student-app の `searchSlots`）: 認証した利用者なら誰でも呼べる。公開中（`open`）の枠をスポーツ（必須。ゴルフは 422）・コーチ・開始時刻の期間（`starts_after` 以上 `starts_before` 未満。`starts_after` の既定は現在時刻）で絞り、（開始時刻, スロット ID）の昇順で返す。`limit` は 1〜100（既定 20）、`next_cursor` は次のページの位置（クライアントには不透明。形は `interface` の `contract.rs`）
 - 不変条件は `domain::scheduling` が持ち、破れば `domain::scheduling::SchedulingError` を返す（枠・定員・席・カレンダー・予約・枠へのメニューの結びつけ。集約・値オブジェクトと、ユースケースの `PublishSlotError::Invalid`・`WithdrawSlotError::Invalid`・`CreateBookingError::Invalid`・`ConfirmBookingError::Invalid`・`CancelBookingError::Invalid`、保存先のクロージャもこれ）: 開始 < 終了（期間は終了を含まない）、Gen1 の定員は 1、同じコーチの時間を占める枠（`open` / `booked`）は重ならない（集約 `CoachCalendar`。`closed` は時間を占めない）。重なりは 409 `slot_overlaps`

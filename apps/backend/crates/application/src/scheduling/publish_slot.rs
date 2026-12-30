@@ -82,7 +82,9 @@ where
             command.ends_at,
             command.capacity,
         )?;
-        slot.ensure_starts_after(self.clock.now())?;
+        let now = self.clock.now();
+        slot.ensure_starts_after(now)?;
+        slot.ensure_starts_within(now)?;
         let slot = match command.lesson_menu_id {
             None => slot,
             Some(id) => {
@@ -330,6 +332,51 @@ mod tests {
         let slot = use_case.execute(command(COACH, 11, 12)).await.unwrap();
         assert_eq!(use_case.slots().all(), vec![slot]);
         assert_eq!(use_case.analytics().events().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn slot_starting_more_than_366_days_ahead_is_rejected_without_saving_or_emitting() {
+        let use_case = use_case();
+        let limit = NOW + Duration::from_secs(366 * 24 * 3600);
+        let too_far = [
+            limit + Duration::from_nanos(1),
+            limit + Duration::from_secs(24 * 3600 * 365 * 5),
+        ];
+        for starts_at in too_far {
+            let result = use_case
+                .execute(PublishSlotCommand {
+                    starts_at,
+                    ends_at: starts_at + Duration::from_secs(3600),
+                    ..command(COACH, 10, 11)
+                })
+                .await;
+            assert!(
+                matches!(
+                    result,
+                    Err(PublishSlotError::Invalid(
+                        SchedulingError::SlotStartsTooFarAhead
+                    ))
+                ),
+                "{starts_at:?}: {result:?}"
+            );
+        }
+        assert!(use_case.slots().all().is_empty());
+        assert!(use_case.analytics().events().is_empty());
+
+        // 開始がちょうど 366 日先なら公開できる（slot.published も発火する）
+        let slot = use_case
+            .execute(PublishSlotCommand {
+                starts_at: limit,
+                ends_at: limit + Duration::from_secs(3600),
+                ..command(COACH, 10, 11)
+            })
+            .await
+            .unwrap();
+        assert_eq!(slot.starts_at(), limit);
+        assert_eq!(use_case.slots().all(), vec![slot]);
+        let events = use_case.analytics().events();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].name(), "slot.published");
     }
 
     #[tokio::test]

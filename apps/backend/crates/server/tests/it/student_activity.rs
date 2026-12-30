@@ -12,6 +12,7 @@
 //! Postgres が要るので既定では走らない（`#[ignore]`）。`DATABASE_URL` を設定して
 //! `cargo test -p server --test it student_activity:: -- --include-ignored` で走らせる。
 
+use crate::day_from;
 use std::time::{Duration, SystemTime};
 
 use application::{
@@ -151,7 +152,7 @@ async fn headquarters_sees_upcoming_bookings_cancellations_lessons_and_videos_of
     // 2 つの枠を予約し、遅いほうをキャンセルする
     subscribe(&router, &student).await;
     let mut booking_ids = Vec::new();
-    for day in ["2099-01-01", "2099-01-02"] {
+    for day in [day_from(at(0), 0), day_from(at(0), 1)] {
         let slot = post_ok(
             &router,
             "/slots",

@@ -6,6 +6,7 @@
 //! Postgres が要るので既定では走らない（`#[ignore]`）。`DATABASE_URL` を設定して
 //! `cargo test -p server --test it slot_coach_introduction:: -- --include-ignored` で走らせる。
 
+use crate::future_day;
 use application::{
     clock::SystemClock,
     identity::{RegisterAccount, RegisterAccountCommand, TokenClaims, TokenIssuer},
@@ -74,7 +75,7 @@ async fn register(
         .into_string()
 }
 
-/// コーチ `token` のテニスの枠（2099-01-01 の `hour` 時から 1 時間）を公開し、slot_id を返す。
+/// コーチ `token` のテニスの枠（基準の日（future_day(0)）の `hour` 時から 1 時間）を公開し、slot_id を返す。
 async fn publish(router: &Router, token: &str, hour: u32) -> String {
     let (status, body) = send(
         router,
@@ -83,8 +84,8 @@ async fn publish(router: &Router, token: &str, hour: u32) -> String {
         token,
         Some(json!({
             "sport": "tennis",
-            "starts_at": format!("2099-01-01T{hour:02}:00:00Z"),
-            "ends_at": format!("2099-01-01T{:02}:00:00Z", hour + 1),
+            "starts_at": format!("{}T{hour:02}:00:00Z", future_day(0)),
+            "ends_at": format!("{}T{:02}:00:00Z", future_day(0), hour + 1),
         })),
     )
     .await;

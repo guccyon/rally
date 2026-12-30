@@ -59,3 +59,22 @@ mod version;
 mod video_call_backend;
 mod videos;
 mod walking_skeleton;
+
+/// 試験で公開する枠の開始の日からの、公開する時刻より先の日数。枠の公開は開始が公開する時刻から 1 年（366 日）
+/// 以内でなければ断られる（#1872）ので、固定の遠い日付（2099 年など）は使わず、時計の時刻からの相対にする。
+/// 公開より後に時計を進める試験（最長 30 日）でも枠が始まらない長さにしてある。
+const START_AHEAD_DAYS: u64 = 90;
+
+/// 時計の時刻 `base` の `START_AHEAD_DAYS + n` 日後の UTC の日付（`YYYY-MM-DD`）。時計を固定した試験で、その時計から
+/// 相対の枠の日付を作る。
+pub fn day_from(base: std::time::SystemTime, n: u64) -> String {
+    let at = base + std::time::Duration::from_secs((START_AHEAD_DAYS + n) * 24 * 60 * 60);
+    time::OffsetDateTime::from(at).date().to_string()
+}
+
+/// 実際の現在時刻（`SystemClock`）の `START_AHEAD_DAYS + n` 日後の UTC の日付。試験の 1 回の実行の中では同じ日を返す
+/// （実行が UTC の日付の変わり目をまたいでも、公開した枠の日と問い合わせの日がずれない）。
+pub fn future_day(n: u64) -> String {
+    static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+    day_from(*STARTED.get_or_init(std::time::SystemTime::now), n)
+}

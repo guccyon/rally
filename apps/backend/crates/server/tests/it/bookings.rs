@@ -9,6 +9,7 @@
 //! 403 `video_review_not_entitled`）とする。
 //! 体験を使った月額契約の前の生徒の通常の予約は 403 `live_lesson_not_entitled`（月額契約を始めれば作れる）。
 
+use crate::future_day;
 use application::identity::{TokenClaims, TokenIssuer};
 use axum::{
     Router,
@@ -79,8 +80,8 @@ async fn student_books_a_trial_and_confirms_it() {
             Some(&coach),
             json!({
                 "sport": "tennis",
-                "starts_at": "2099-01-01T10:00:00Z",
-                "ends_at": "2099-01-01T11:00:00Z",
+                "starts_at": format!("{}T10:00:00Z", future_day(0)),
+                "ends_at": format!("{}T11:00:00Z", future_day(0)),
             }),
         ),
     )
@@ -148,8 +149,8 @@ async fn student_cancels_a_confirmed_booking_and_the_slot_is_searchable_again() 
             Some(&coach),
             json!({
                 "sport": "tennis",
-                "starts_at": "2099-01-01T10:00:00Z",
-                "ends_at": "2099-01-01T11:00:00Z",
+                "starts_at": format!("{}T10:00:00Z", future_day(0)),
+                "ends_at": format!("{}T11:00:00Z", future_day(0)),
             }),
         ),
     )
@@ -222,8 +223,8 @@ async fn student_lists_only_own_bookings() {
                 Some(&coach),
                 json!({
                     "sport": "tennis",
-                    "starts_at": format!("2099-01-01T{hour}:00:00Z"),
-                    "ends_at": format!("2099-01-01T{hour}:30:00Z"),
+                    "starts_at": format!("{}T{hour}:00:00Z", future_day(0)),
+                    "ends_at": format!("{}T{hour}:30:00Z", future_day(0)),
                 }),
             ),
         )
@@ -262,7 +263,10 @@ async fn student_lists_only_own_bookings() {
     assert_eq!(bookings[0]["booking"]["status"], "pending");
     assert_eq!(bookings[0]["slot"]["slot_id"], slots[0]["slot_id"]);
     assert_eq!(bookings[0]["slot"]["sport"], "tennis");
-    assert_eq!(bookings[0]["slot"]["starts_at"], "2099-01-01T10:00:00Z");
+    assert_eq!(
+        bookings[0]["slot"]["starts_at"],
+        format!("{}T10:00:00Z", future_day(0))
+    );
 
     // コーチは呼べない
     let (status, body) = send(&router, get(&coach)).await;
@@ -290,8 +294,8 @@ async fn coach_lists_only_bookings_of_own_slots_with_student_display_names() {
                 Some(token),
                 json!({
                     "sport": "tennis",
-                    "starts_at": format!("2099-01-01T{hour}:00:00Z"),
-                    "ends_at": format!("2099-01-01T{hour}:30:00Z"),
+                    "starts_at": format!("{}T{hour}:00:00Z", future_day(0)),
+                    "ends_at": format!("{}T{hour}:30:00Z", future_day(0)),
                 }),
             ),
         )
@@ -338,7 +342,10 @@ async fn coach_lists_only_bookings_of_own_slots_with_student_display_names() {
         [booking_ids[1].clone(), booking_ids[0].clone()],
         "開始時刻の古い順で、別のコーチの枠への予約は出ない: {body}"
     );
-    assert_eq!(bookings[0]["slot"]["starts_at"], "2099-01-01T10:00:00Z");
+    assert_eq!(
+        bookings[0]["slot"]["starts_at"],
+        format!("{}T10:00:00Z", future_day(0))
+    );
     assert_eq!(bookings[0]["slot"]["status"], "open");
     assert_eq!(bookings[0]["booking"]["status"], "pending");
     assert_eq!(bookings[0]["student_display_name"], "たろう");
@@ -361,12 +368,12 @@ async fn headquarters_lists_bookings_of_every_coach_by_date_in_japan() {
     };
     let (coach, other_coach) = (token(42, Role::Coach), token(43, Role::Coach));
     let headquarters = token(1, Role::Headquarters);
-    // 2099-01-01T15:00:00Z は日本時間の 1 月 2 日 0 時
+    // 基準の日（future_day(0)）の 15:00:00Z は日本時間の翌日 0 時
     let mut slots = Vec::new();
     for (token, starts_at) in [
-        (&coach, "2099-01-01T14:00:00Z"),
-        (&other_coach, "2099-01-01T15:00:00Z"),
-        (&coach, "2099-01-02T03:00:00Z"),
+        (&coach, &format!("{}T14:00:00Z", future_day(0))),
+        (&other_coach, &format!("{}T15:00:00Z", future_day(0))),
+        (&coach, &format!("{}T03:00:00Z", future_day(1))),
     ] {
         let (status, slot) = send(
             &router,
@@ -413,13 +420,16 @@ async fn headquarters_lists_bookings_of_every_coach_by_date_in_japan() {
     };
     let (status, body) = send(
         &router,
-        get("/bookings?from=2099-01-02&to=2099-01-02", &headquarters),
+        get(
+            &format!("/bookings?from={0}&to={0}", future_day(1)),
+            &headquarters,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(
         (body["from"].clone(), body["to"].clone()),
-        (json!("2099-01-02"), json!("2099-01-02"))
+        (json!(future_day(1)), json!(future_day(1)))
     );
     let bookings = body["bookings"].as_array().unwrap();
     let listed: Vec<_> = bookings
@@ -443,7 +453,10 @@ async fn headquarters_lists_bookings_of_every_coach_by_date_in_japan() {
     // 終わりの日付が始まりより前なら 422
     let (status, body) = send(
         &router,
-        get("/bookings?from=2099-01-02&to=2099-01-01", &headquarters),
+        get(
+            &format!("/bookings?from={}&to={}", future_day(1), future_day(0)),
+            &headquarters,
+        ),
     )
     .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
@@ -469,8 +482,8 @@ async fn student_who_received_a_video_review_cannot_book_a_trial() {
             Some(&coach),
             json!({
                 "sport": "tennis",
-                "starts_at": "2099-01-01T10:00:00Z",
-                "ends_at": "2099-01-01T11:00:00Z",
+                "starts_at": format!("{}T10:00:00Z", future_day(0)),
+                "ends_at": format!("{}T11:00:00Z", future_day(0)),
             }),
         ),
     )
@@ -602,8 +615,8 @@ async fn student_with_a_trial_booking_cannot_add_a_regular_booking_without_a_sub
                 Some(&coach),
                 json!({
                     "sport": "tennis",
-                    "starts_at": format!("2099-01-01T{hour}:00:00Z"),
-                    "ends_at": format!("2099-01-01T{hour}:30:00Z"),
+                    "starts_at": format!("{}T{hour}:00:00Z", future_day(0)),
+                    "ends_at": format!("{}T{hour}:30:00Z", future_day(0)),
                 }),
             ),
         )

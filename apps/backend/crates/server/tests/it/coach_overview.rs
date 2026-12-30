@@ -11,6 +11,7 @@
 //! Postgres が要るので既定では走らない（`#[ignore]`）。`DATABASE_URL` を設定して
 //! `cargo test -p server --test it coach_overview:: -- --include-ignored` で走らせる。
 
+use crate::day_from;
 use std::time::{Duration, SystemTime};
 
 use application::{
@@ -355,7 +356,7 @@ async fn counts_bookings_of_the_coach_cancelled_in_the_last_30_days_from_postgre
     let router =
         server::router_with_postgres(pool, clock.clone(), RecordingAnalyticsSink::default());
 
-    // たなかの枠を 4 つ、いとうの枠を 1 つ開け、生徒がすべて予約する（枠の開始は 2099 年）
+    // たなかの枠を 4 つ、いとうの枠を 1 つ開け、生徒がすべて予約する（枠の開始は固定した時計の START_AHEAD_DAYS（90）日後から）
     subscribe(&router, &taro_token).await;
     let mut bookings = Vec::new();
     for (i, token) in [
@@ -375,8 +376,8 @@ async fn counts_bookings_of_the_coach_cancelled_in_the_last_30_days_from_postgre
             token,
             Some(json!({
                 "sport": "tennis",
-                "starts_at": format!("2099-01-0{}T10:00:00Z", i + 1),
-                "ends_at": format!("2099-01-0{}T11:00:00Z", i + 1),
+                "starts_at": format!("{}T10:00:00Z", day_from(SystemTime::UNIX_EPOCH + NOW, i as u64)),
+                "ends_at": format!("{}T11:00:00Z", day_from(SystemTime::UNIX_EPOCH + NOW, i as u64)),
             })),
         )
         .await;

@@ -17,6 +17,8 @@ pub enum SchedulingError {
     SlotEndsBeforeItStarts,
     /// 公開する枠の開始が現在時刻以前（過去かちょうど現在）
     SlotStartsInThePast,
+    /// 公開する枠の開始が、公開する時刻から 366 日（1 年）より先（年の打ち間違いで、何年も先の枠が残るのを防ぐ）
+    SlotStartsTooFarAhead,
     /// 同じコーチの時間を占める枠（`existing`）と期間が重なる
     SlotOverlaps { existing: SlotId },
     /// 別のコーチの枠をコーチのカレンダーに入れようとした、または別のコーチの枠を取り下げようとした
