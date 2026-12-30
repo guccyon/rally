@@ -229,7 +229,7 @@ async fn the_coach_creates_lists_updates_and_deletes_in_postgres(pool: PgPool) {
     // 消す: 200・消したあとの一覧。何度消しても 200（版が合わなくても）
     let (status, left) = delete(&router, &first_id, &token, 3).await;
     assert_eq!(status, StatusCode::OK, "{left}");
-    assert_eq!(ids(&left), [second_id.clone()]);
+    assert_eq!(ids(&left), std::slice::from_ref(&second_id));
     assert_eq!(left["max_phrases"], 30);
     let (status, again) = delete(&router, &first_id, &token, 3).await;
     assert_eq!(status, StatusCode::OK, "{again}");
@@ -284,7 +284,7 @@ async fn roles_and_missing_tokens_are_refused_in_postgres(pool: PgPool) {
 
     // 何も変わっていない
     let (_, body) = list(&router, &coach).await;
-    assert_eq!(ids(&body), [id.clone()]);
+    assert_eq!(ids(&body), std::slice::from_ref(&id));
     assert_eq!(body["phrases"][0]["title"], "題0");
     assert_eq!(body["phrases"][0]["revision"], 1);
 }
@@ -313,7 +313,7 @@ async fn another_coachs_phrase_and_a_bad_id_in_postgres(pool: PgPool) {
         assert!(!ids(&left).contains(&their_id), "一覧に出ない");
     }
     let (_, body) = list(&router, &other).await;
-    assert_eq!(ids(&body), [their_id.clone()]);
+    assert_eq!(ids(&body), std::slice::from_ref(&their_id));
     assert_eq!(body["phrases"][0]["title"], "題0");
     assert_eq!(body["phrases"][0]["revision"], 1);
     let (_, body) = list(&router, &mine).await;
