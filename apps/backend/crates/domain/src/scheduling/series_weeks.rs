@@ -10,7 +10,13 @@ impl SeriesWeeks {
 
     /// 2〜12 の外なら [`SchedulingError::SeriesWeeksOutOfRange`]。
     pub fn new(n: u8) -> Result<Self, SchedulingError> {
-        todo!("{n}")
+        if !(Self::MIN..=Self::MAX).contains(&n) {
+            return Err(SchedulingError::SeriesWeeksOutOfRange {
+                min: Self::MIN,
+                max: Self::MAX,
+            });
+        }
+        Ok(Self(n))
     }
 
     pub const fn value(self) -> u8 {

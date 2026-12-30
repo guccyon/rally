@@ -1,10 +1,18 @@
-use std::{collections::BTreeSet, time::SystemTime};
+use std::{
+    collections::BTreeSet,
+    time::{Duration, SystemTime},
+};
 
-use super::{CoachCalendar, SchedulingError, SeriesOccurrence, SeriesWeeks, Slot, SlotCapacity};
+use super::{
+    CoachCalendar, SchedulingError, SeriesOccurrence, SeriesOccurrenceOutcome, SeriesWeeks, Slot,
+    SlotCapacity,
+};
 use crate::{
     catalog::{LessonMenuId, Sport},
     identity::AccountId,
 };
+
+const WEEK: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// 毎週のまとめ公開の並び（同じ曜日・時刻の枠を、第 1 回から 7×24 時間おきに `weeks` 回）。
 ///
@@ -33,7 +41,17 @@ impl WeeklySlotSeries {
         capacity: SlotCapacity,
         lesson_menu_id: Option<LessonMenuId>,
     ) -> Result<Self, SchedulingError> {
-        let _ = (
+        if first_starts_at >= first_ends_at {
+            return Err(SchedulingError::SlotEndsBeforeItStarts);
+        }
+        // 開始 < 終了なので差は正。7 日以上は次の回と重なる
+        let too_long = first_ends_at
+            .duration_since(first_starts_at)
+            .is_ok_and(|length| length >= WEEK);
+        if too_long {
+            return Err(SchedulingError::SeriesSlotTooLong);
+        }
+        Ok(Self {
             coach_id,
             sport,
             first_starts_at,
@@ -41,20 +59,23 @@ impl WeeklySlotSeries {
             weeks,
             capacity,
             lesson_menu_id,
-        );
-        todo!()
+        })
     }
 
     /// 各回の（開始, 終了）。第 k 回 = 第 1 回 + k×7×24 時間。開始の早い順に `weeks` 件。
     pub fn occurrences(&self) -> Vec<(SystemTime, SystemTime)> {
-        let _ = self;
-        todo!()
+        (0..u32::from(self.weeks.value()))
+            .map(|k| {
+                let shift = WEEK * k;
+                (self.first_starts_at + shift, self.first_ends_at + shift)
+            })
+            .collect()
     }
 
     /// 第 1 回の開始から最後の回の終了まで（カレンダーを読む範囲）。
     pub fn span(&self) -> (SystemTime, SystemTime) {
-        let _ = self;
-        todo!()
+        let last = u32::from(self.weeks.value()) - 1;
+        (self.first_starts_at, self.first_ends_at + WEEK * last)
     }
 
     /// 確かめる段と公開する段の共通の判定。`excluded` は並びの回の開始時刻だけ（違えば誤り）。
@@ -68,10 +89,47 @@ impl WeeklySlotSeries {
         calendar: &mut CoachCalendar,
         now: SystemTime,
         excluded: &BTreeSet<SystemTime>,
-        make_slot: impl FnMut(SystemTime, SystemTime) -> Result<Slot, SchedulingError>,
+        mut make_slot: impl FnMut(SystemTime, SystemTime) -> Result<Slot, SchedulingError>,
     ) -> Result<Vec<SeriesOccurrence>, SchedulingError> {
-        let _ = (self, calendar, now, excluded, make_slot);
-        todo!()
+        let occurrences = self.occurrences();
+        let starts: BTreeSet<SystemTime> = occurrences
+            .iter()
+            .map(|(starts_at, _)| *starts_at)
+            .collect();
+        if !excluded.is_subset(&starts) {
+            return Err(SchedulingError::ExcludedOccurrenceNotInSeries);
+        }
+        if excluded.len() == occurrences.len() {
+            return Err(SchedulingError::NothingToPublish);
+        }
+        occurrences
+            .into_iter()
+            .map(|(starts_at, ends_at)| {
+                let outcome = if excluded.contains(&starts_at) {
+                    SeriesOccurrenceOutcome::Excluded
+                } else {
+                    let slot = make_slot(starts_at, ends_at)?;
+                    if slot.ensure_starts_after(now).is_err() {
+                        SeriesOccurrenceOutcome::StartsInThePast
+                    } else if slot.ensure_starts_within(now).is_err() {
+                        SeriesOccurrenceOutcome::StartsTooFarAhead
+                    } else {
+                        match calendar.publish(slot.clone()) {
+                            Ok(()) => SeriesOccurrenceOutcome::Publishable(slot),
+                            Err(SchedulingError::SlotOverlaps { existing }) => {
+                                SeriesOccurrenceOutcome::Overlaps { existing }
+                            }
+                            Err(other) => return Err(other),
+                        }
+                    }
+                };
+                Ok(SeriesOccurrence {
+                    starts_at,
+                    ends_at,
+                    outcome,
+                })
+            })
+            .collect()
     }
 }
 
