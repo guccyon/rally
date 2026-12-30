@@ -9,6 +9,7 @@ import 'package:rally_student_app/screens/student_flow_screen.dart';
 import 'package:rally_student_app/state/chat.dart';
 import 'package:rally_student_app/state/notifications.dart';
 import 'package:rally_student_app/state/student_flow.dart';
+import 'package:rally_student_app/ui/components/list_row.dart';
 import 'package:rally_student_app/ui/labels.dart';
 
 import '../support/fake_student_api.dart';
@@ -114,6 +115,19 @@ void main() {
   Finder tileOf(ApiNotification n) =>
       find.ancestor(of: find.text(n.body), matching: find.byType(ListTile));
 
+  Finder rowOf(ApiNotification n) =>
+      find.ancestor(of: find.text(n.body), matching: find.byType(ListRow));
+
+  /// 行の「未読」のしるし（新着の行だけに出る）
+  Finder unreadMarkOf(ApiNotification n) =>
+      find.descendant(of: rowOf(n), matching: find.text('未読'));
+
+  double topOf(WidgetTester tester, Finder finder) =>
+      tester.getTopLeft(finder).dy;
+
+  const newHeading = '新着のお知らせ';
+  const pastHeading = 'これまでのお知らせ';
+
   group('ホームのしるし', () {
     testWidgets('未読のお知らせがあれば、ホームのアプリバーの「お知らせ」に点のしるしを付ける', (tester) async {
       final api = FakeStudentApi(notifications: [booking, message]);
@@ -155,9 +169,7 @@ void main() {
   });
 
   group('お知らせの画面', () {
-    testWidgets('しるしを押すと開き、新しい順に本文と作った時刻を出し、開いたときに未読だったものに「新着」と添える', (
-      tester,
-    ) async {
+    testWidgets('しるしを押すと開き、新しい順に本文と作った時刻を出す（副題は日時だけ）', (tester) async {
       final api = FakeStudentApi(notifications: [booking, review, message]);
       final container = await pumpHome(tester, api);
       api.calls.clear();
@@ -167,24 +179,106 @@ void main() {
       expect(container.read(studentFlowProvider).step, FlowStep.notifications);
       expect(find.text('お知らせ'), findsOneWidget);
       final bodies = [
-        for (final tile in tester.widgetList<ListTile>(
-          find.descendant(
-            of: find.byType(Card),
-            matching: find.byType(ListTile),
-          ),
-        ))
-          (tile.title! as Text).data!,
+        for (final row in tester.widgetList<ListRow>(find.byType(ListRow)))
+          row.title,
       ];
       expect(bodies, [booking.body, review.body, message.body]);
+      for (final n in [booking, review, message]) {
+        expect(find.text(formatDateTime(n.createdAt)), findsOneWidget);
+      }
+      // 副題の「新着・」は外した（欄の見出しと「未読」のしるしで示す）
+      expect(find.textContaining('新着・'), findsNothing);
+      // 面（Card）で囲まない
+      expect(find.byType(Card), findsNothing);
+    });
+
+    testWidgets('新着と読んだものが混ざるとき、新着を上の欄、読んだものを下の欄に分け、新着の行だけ「未読」のしるしを付ける', (
+      tester,
+    ) async {
+      final api = FakeStudentApi(notifications: [booking, message, review]);
+      await pumpHome(tester, api);
+      await openNotifications(tester);
+
+      expect(find.text(newHeading), findsOneWidget);
+      expect(find.text(pastHeading), findsOneWidget);
+      final newTop = topOf(tester, find.text(newHeading));
+      final pastTop = topOf(tester, find.text(pastHeading));
+      final bookingTop = topOf(tester, tileOf(booking));
+      final reviewTop = topOf(tester, tileOf(review));
+      final messageTop = topOf(tester, tileOf(message));
+      // 新着の見出し → 新着の 2 件（サーバーの並びのまま）→ これまでの見出し → 読んだ 1 件
+      expect(newTop, lessThan(bookingTop));
+      expect(bookingTop, lessThan(reviewTop));
+      expect(reviewTop, lessThan(pastTop));
+      expect(pastTop, lessThan(messageTop));
+
+      expect(unreadMarkOf(booking), findsOneWidget);
+      expect(unreadMarkOf(review), findsOneWidget);
+      expect(unreadMarkOf(message), findsNothing);
+      expect(tester.widget<ListRow>(rowOf(booking)).unread, isTrue);
+      expect(tester.widget<ListRow>(rowOf(message)).unread, isFalse);
+      // 読んだお知らせも今までどおり見返せて、開ける
+      expect(find.text(message.body), findsOneWidget);
+      expect(tester.widget<ListTile>(tileOf(message)).onTap, isNotNull);
+    });
+
+    testWidgets('新着が 0 件のときは、欄の見出しも「未読」のしるしも出さず、読んだものを 1 列で出す', (tester) async {
+      final read2 = notification(
+        'n-read2',
+        kind: NotificationKind.videoReviewReturned,
+        body: '先週の添削が返ってきました',
+        minutesAgo: 60,
+        isRead: true,
+      );
+      await pumpHome(tester, FakeStudentApi(notifications: [message, read2]));
+      await openNotifications(tester);
+
+      expect(find.text(newHeading), findsNothing);
+      expect(find.text(pastHeading), findsNothing);
+      expect(find.text('未読'), findsNothing);
+      expect(find.text(message.body), findsOneWidget);
+      expect(find.text(read2.body), findsOneWidget);
       expect(
-        find.text('新着・${formatDateTime(booking.createdAt)}'),
-        findsOneWidget,
+        topOf(tester, tileOf(message)),
+        lessThan(topOf(tester, tileOf(read2))),
+      );
+    });
+
+    testWidgets('全部が新着のときは、新着の見出しだけを出し、これまでの見出しは出さない', (tester) async {
+      await pumpHome(tester, FakeStudentApi(notifications: [booking, review]));
+      await openNotifications(tester);
+
+      expect(find.text(newHeading), findsOneWidget);
+      expect(find.text(pastHeading), findsNothing);
+      expect(find.text('未読'), findsNWidgets(2));
+      expect(
+        topOf(tester, find.text(newHeading)),
+        lessThan(topOf(tester, tileOf(booking))),
       );
       expect(
-        find.text('新着・${formatDateTime(review.createdAt)}'),
-        findsOneWidget,
+        topOf(tester, tileOf(booking)),
+        lessThan(topOf(tester, tileOf(review))),
       );
-      expect(find.text(formatDateTime(message.createdAt)), findsOneWidget);
+    });
+
+    testWidgets('0 件のときは、欄の見出しも行も出さない', (tester) async {
+      await pumpHome(tester, FakeStudentApi());
+      await openNotifications(tester);
+      expect(find.text(newHeading), findsNothing);
+      expect(find.text(pastHeading), findsNothing);
+      expect(find.byType(ListRow), findsNothing);
+    });
+
+    testWidgets('開けない行（知らない種類）は chevron を出さず、開ける行は出す', (tester) async {
+      await pumpHome(tester, FakeStudentApi(notifications: [booking, unknown]));
+      await openNotifications(tester);
+
+      Finder chevronOf(ApiNotification n) => find.descendant(
+        of: rowOf(n),
+        matching: find.byIcon(Icons.chevron_right_rounded),
+      );
+      expect(chevronOf(booking), findsOneWidget);
+      expect(chevronOf(unknown), findsNothing);
     });
 
     testWidgets('本部による予約のキャンセルは、予約の確定と別のアイコン（カレンダーにバツ）で出す', (tester) async {
@@ -211,11 +305,10 @@ void main() {
       expect(api.calls, ['listMyNotifications', 'markMyNotificationsRead']);
       expect(api.notifications.every((n) => n.isRead), isTrue);
       expect(container.read(notificationsProvider).hasUnread, isFalse);
-      // 既読にしたあとも、開いたときに未読だったものは新着として見分ける
-      expect(
-        find.text('新着・${formatDateTime(booking.createdAt)}'),
-        findsOneWidget,
-      );
+      // 既読にしたあとも、開いたときに未読だったものは新着の欄に残り、「未読」のしるしで見分ける
+      expect(find.text(newHeading), findsOneWidget);
+      expect(unreadMarkOf(booking), findsOneWidget);
+      expect(unreadMarkOf(message), findsNothing);
 
       await tester.tap(find.byTooltip('お知らせを閉じる'));
       await tester.pumpAndSettle();
@@ -243,6 +336,9 @@ void main() {
       await openNotifications(tester);
 
       expect(find.text(booking.body), findsOneWidget);
+      // 新着の欄も残す
+      expect(find.text(newHeading), findsOneWidget);
+      expect(unreadMarkOf(booking), findsOneWidget);
       expect(container.read(studentFlowProvider).errorMessage, isNull);
       expect(container.read(notificationsProvider).hasUnread, isTrue);
 
