@@ -129,6 +129,8 @@ tags:
     description: プラン（受講権。本部が見る生徒の一覧に添える契約種別と契約プラン）
   - name: analytics
     description: 分析（本部が見る事業の KPI。式は specs/analytics/kpi.yaml）
+  - name: matching
+    description: マッチング（コーチが生徒ごとに残す自分だけのメモ）
 
 paths:
   /slots:
@@ -2171,6 +2173,182 @@ paths:
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
 
+  /coaches/me/student-notes:
+    get:
+      operationId: listMyStudentNotes
+      summary: 自分の生徒とメモの冒頭の一覧（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+        「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+        文字数は Unicode のコードポイントで数える。
+
+        - 自分の生徒を、メモの有無にかかわらず返す。各項目にはメモがあるときだけ `note`（冒頭 `excerpt` と最後に直した時刻 `updated_at`）を載せる。
+          本文の全文は載せない（`getMyStudentNote`）。`excerpt` は本文の最初の「空白だけでない行」の、前後の空白を除いた先頭 100 文字
+        - 並べ方: 直近の接点（その生徒の予約のスロットの開始時刻と、動画を送った時刻のうち最も遅いもの）の新しい順。同じなら `student_id` の順
+        - `note` に `with` を付ければメモのある生徒だけ、`without` を付ければ無い生徒だけ。省けば全員。ほかの値は 422 `validation_failed`
+        - ページングはしない。生徒がいなければ `students` は空の配列
+        - 照会だけで、何も保存しない
+
+        行動イベントは発火しない。
+      tags: [matching]
+      x-context: matching
+      x-analytics-events: []
+      parameters:
+        - name: note
+          in: query
+          required: false
+          description: "`with` はメモのある生徒だけ、`without` は無い生徒だけ。省けば全員"
+          schema:
+            type: string
+            enum: [with, without]
+      responses:
+        "200":
+          description: 自分の生徒とメモの冒頭の一覧
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachStudentNoteList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /coaches/me/students/{student_id}/note:
+    get:
+      operationId: getMyStudentNote
+      summary: 生徒 1 人のメモ（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+        「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+        `student_id` が自分の生徒でない・存在しない・UUID でないときは、どれも同じ 404 `not_found`（生徒の存在を明かさない）。
+        文字数は Unicode のコードポイントで数える。
+
+        - メモが無ければ `note` は null。自分の生徒でない・存在しない・UUID でないときは 404
+        - 次のレッスン `next_lesson`・前回のレッスン `previous_lesson` を添える。どちらもこの生徒の、自分のスロットへの予約のうち
+          キャンセル済みでないもの。次は開始時刻がサーバーの今以降で最も早いもの、前回は今より前で最も遅いもの。無ければ載せない
+        - 照会だけで、何も保存しない
+
+        行動イベントは発火しない。
+      tags: [matching]
+      x-context: matching
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/StudentId"
+      responses:
+        "200":
+          description: 生徒 1 人のメモ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachStudentNoteDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    put:
+      operationId: saveMyStudentNote
+      summary: 生徒のメモの保存（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+        「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+        `student_id` が自分の生徒でない・存在しない・UUID でないときは、どれも同じ 404 `not_found`（生徒の存在を明かさない）。
+        文字数は Unicode のコードポイントで数える。
+
+        メモを作る・直す・消すを 1 つの操作で行う。画面が開いたときの版 `expected_revision` を送り返し、ほかの画面で直されたメモを黙って上書きしない。
+        本文は前後の空白を除いて空なら「メモを消す」意味になる。2000 文字を超えれば 422 `validation_failed`。
+
+        | 前の状態 | `expected_revision` | `body` | 結果 |
+        |---|---|---|---|
+        | メモなし | null | 空でない | 作る（`revision` 1） |
+        | メモなし | null | 空 | 何もしない（200、`note: null`） |
+        | メモあり（n） | n | 空でない | 直す（`revision` n+1、`updated_at` を今に） |
+        | メモあり（n） | n | 空 | 消す（200、`note: null`） |
+        | メモあり（n） | null か n 以外 | — | 409 `note_revision_conflict`。変えない |
+        | メモなし | 数値 | — | 409 `note_revision_conflict`（ほかの画面で消された）。変えない |
+
+        - 自分の生徒でない・存在しない → 404（新しく書くときだけ関係を確かめる。既にメモがあれば確かめ直さない）
+        - 応答は保存したあとの `CoachStudentNoteDetail`（`getMyStudentNote` と同じ形）
+        - 本文をログに出さない
+
+        行動イベントは発火しない。
+      tags: [matching]
+      x-context: matching
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/StudentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCoachStudentNoteRequest"
+      responses:
+        "200":
+          description: 保存したあとの生徒のメモ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachStudentNoteDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      operationId: deleteMyStudentNote
+      summary: 生徒のメモの削除（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。メモは書いたコーチ本人だけが読める。
+        「自分の生徒」は、そのコーチのスロットへの予約（状態を問わない）があるか、そのコーチに動画を送った生徒。一度成り立てば消えない。
+        `student_id` が自分の生徒でない・存在しない・UUID でないときは、どれも同じ 404 `not_found`（生徒の存在を明かさない）。
+        文字数は Unicode のコードポイントで数える。
+
+        - 開いたときの版を `expected_revision`（必須。1 以上の整数）で送る。無い・整数でないときは 422 `validation_failed`
+        - メモが無ければ何もせず 200（何度消しても同じ）。版が違えば 409 `note_revision_conflict`（変えない）
+        - 応答は消したあとの `CoachStudentNoteDetail`（`note: null`）
+
+        行動イベントは発火しない。
+      tags: [matching]
+      x-context: matching
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/StudentId"
+        - name: expected_revision
+          in: query
+          required: true
+          description: 画面が開いたときの `note.revision`
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: 消したあとの生徒のメモ（`note` は null）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachStudentNoteDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
   /lesson-menus:
     get:
       operationId: listLessonMenus
@@ -4055,6 +4233,14 @@ components:
         トークンがない・無効なら 401、役割が操作に合わなければ 403。
 
   parameters:
+    StudentId:
+      name: student_id
+      in: path
+      required: true
+      description: 生徒のアカウント ID
+      schema:
+        type: string
+        format: uuid
     MessageThreadId:
       name: thread_id
       in: path
@@ -4083,7 +4269,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Conflict:
-      description: 現在の状態では実行できない（同じコーチの枠と期間が重なる、取り下げる枠に予約が入っている、添削が返却済み、予約が未確定、通話セッションが終了済み、コーチの受付がすでに停止中・停止中でない、レッスンメニューを本部が非公開にしている・していない、お知らせがすでに取り下げてある、対応済みにする評価が低い評価でない、登録するコーチのメールアドレスがすでに登録されているなど）
+      description: 現在の状態では実行できない（同じコーチの枠と期間が重なる、取り下げる枠に予約が入っている、添削が返却済み、予約が未確定、通話セッションが終了済み、コーチの受付がすでに停止中・停止中でない、レッスンメニューを本部が非公開にしている・していない、お知らせがすでに取り下げてある、対応済みにする評価が低い評価でない、登録するコーチのメールアドレスがすでに登録されている、生徒のメモがほかの画面で直されているなど）
       content:
         application/json:
           schema:
@@ -6953,6 +7139,123 @@ components:
           minLength: 1
           description: 画面にそのまま出せる理由の文（例「初回レッスンが 5 件以上のコーチがいないため、出せません。」）
 
+    CoachStudentNoteList:
+      type: object
+      description: コーチの自分の生徒とメモの冒頭の一覧（並べ方は `listMyStudentNotes` の説明）
+      required: [students]
+      properties:
+        students:
+          type: array
+          description: 自分の生徒。直近の接点の新しい順（同じなら `student_id` の順）。ページングしない
+          items:
+            $ref: "#/components/schemas/CoachStudentNoteSummary"
+
+    CoachStudentNoteSummary:
+      type: object
+      description: コーチの自分の生徒 1 人と、メモがあるときはその冒頭
+      required: [student_id]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student_display_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: 生徒のアカウントの表示名。引けないときは載らない
+        note:
+          $ref: "#/components/schemas/CoachStudentNoteExcerpt"
+
+    CoachStudentNoteExcerpt:
+      type: object
+      description: 一覧に載せるメモの冒頭。メモがあるときだけ載る
+      required: [excerpt, updated_at]
+      properties:
+        excerpt:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: 本文の最初の「空白だけでない行」の、前後の空白を除いた先頭 100 文字（切り方は backend の 1 か所。省略の「…」は画面の表示だけ）
+        updated_at:
+          type: string
+          format: date-time
+          description: 最後に直した時刻
+
+    CoachStudentNoteDetail:
+      type: object
+      description: 生徒 1 人のメモと、次・前回のレッスンの日時（コーチ本人だけが読める）
+      required: [student_id, note]
+      properties:
+        student_id:
+          type: string
+          format: uuid
+        student_display_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: 生徒のアカウントの表示名。引けないときは載らない
+        note:
+          description: メモ。無ければ null
+          oneOf:
+            - $ref: "#/components/schemas/CoachStudentNote"
+            - type: "null"
+        next_lesson:
+          $ref: "#/components/schemas/CoachStudentNoteLesson"
+        previous_lesson:
+          $ref: "#/components/schemas/CoachStudentNoteLesson"
+
+    CoachStudentNote:
+      type: object
+      description: コーチが生徒ごとに残す自分だけのメモ（glossary の coach_student_note）
+      required: [body, revision, created_at, updated_at]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: 本文（書いたとおり）。上限はコードポイントの数
+        revision:
+          type: integer
+          minimum: 1
+          description: 版。直すたびに 1 ずつ増える。保存・削除で `expected_revision` に送り返す
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CoachStudentNoteLesson:
+      type: object
+      description: メモに添える、この生徒の予約のレッスンの日時
+      required: [booking_id, starts_at, ends_at]
+      properties:
+        booking_id:
+          type: string
+          format: uuid
+        starts_at:
+          type: string
+          format: date-time
+          description: スロットの開始時刻
+        ends_at:
+          type: string
+          format: date-time
+          description: スロットの終了時刻
+
+    SaveCoachStudentNoteRequest:
+      type: object
+      description: 生徒のメモの保存（`saveMyStudentNote`）。結果の表は操作の説明
+      required: [body, expected_revision]
+      properties:
+        body:
+          type: string
+          maxLength: 2000
+          description: 本文。前後の空白を除いて空なら「メモを消す」意味になる。2000 文字（コードポイント）を超えれば 422 `validation_failed`
+        expected_revision:
+          type: [integer, "null"]
+          minimum: 1
+          description: 画面が開いたときの `note.revision`。メモが無かったなら null
+
     ErrorCode:
       type: string
       description: |
@@ -6982,6 +7285,7 @@ components:
         - leave_preview_outdated
         - coach_leave_overlaps
         - email_already_registered
+        - note_revision_conflict
 
     Error:
       type: object
