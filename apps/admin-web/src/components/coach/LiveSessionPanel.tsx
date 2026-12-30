@@ -92,7 +92,7 @@ function BookingTable({
             <th className="py-1">メニュー</th>
             <th className="py-1">状態</th>
             {renderAction && <th className="py-1">操作</th>}
-            <th className="py-1">メモ</th>
+            <th className="py-1 whitespace-nowrap">メモ</th>
           </tr>
         </thead>
         <tbody>
@@ -113,8 +113,8 @@ function BookingTable({
                 {statusExtra?.(item)}
               </td>
               {renderAction && <td className="py-1">{renderAction(item)}</td>}
-              <td className="py-1">
-                <Button variant="secondary" onClick={() => onOpenNote?.(item.booking.student_id)}>
+              <td className="py-1 whitespace-nowrap">
+                <Button variant="secondary" className="whitespace-nowrap" onClick={() => onOpenNote?.(item.booking.student_id)}>
                   メモを見る
                 </Button>
               </td>

@@ -249,3 +249,14 @@ describe("「メモを見る」から同じ生徒のメモを開く（CoachHome�
     expect(api.saveMyStudentNote).not.toHaveBeenCalled();
   });
 });
+
+describe("「メモを見る」は 1 行で出す", () => {
+  test("両方の表で「メモを見る」のセルに whitespace-nowrap が付く", async () => {
+    const api = mockApi();
+    render(<LiveSessionPanel api={api} media={fakeLocalMedia().media} />);
+    await screen.findByRole("table", { name: "これからの予約" });
+    const buttons = screen.getAllByRole("button", { name: "メモを見る", hidden: true });
+    expect(buttons.length).toBeGreaterThanOrEqual(3);
+    for (const b of buttons) expect(b.closest("td")).toHaveClass("whitespace-nowrap");
+  });
+});

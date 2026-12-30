@@ -259,7 +259,12 @@ export const SCREENS: Screen[] = [
       await page.getByRole("heading", { name: "ビデオ通話中" }).waitFor();
     },
   },
-  { id: "coach-student-notes", title: "コーチ: 生徒のメモ（一覧）", role: "coach", path: "/coach", open: coachTab("生徒のメモ") },
+  { id: "coach-student-notes", title: "コーチ: 生徒のメモ（一覧）", role: "coach", path: "/coach",
+    open: async (page) => {
+      await coachTab("生徒のメモ")(page);
+      await page.getByText(/^\d+ 人$/).first().waitFor({ state: "visible" });
+    },
+  },
   {
     id: "coach-student-note",
     title: "コーチ: 生徒のメモ（1 人分を開く）",
@@ -269,6 +274,7 @@ export const SCREENS: Screen[] = [
       await coachTab("生徒のメモ")(page);
       await page.getByRole("button", { name: /山田 花子/ }).click();
       await page.getByRole("textbox", { name: "メモ" }).waitFor();
+      await page.getByText("メモの更新").first().waitFor({ state: "visible" });
     },
   },
   { id: "coach-reviews", title: "コーチ: 自分の評価", role: "coach", path: "/coach", open: coachTab("自分の評価") },
