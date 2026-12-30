@@ -1,6 +1,9 @@
-use domain::messaging::CoachReplyPhrase;
+use domain::messaging::{CoachReplyPhrase, CoachReplyPhraseRevision, MessagingError};
 
-use super::{CoachReplyPhraseRepository, DeleteMyReplyPhraseCommand, DeleteMyReplyPhraseError};
+use super::{
+    CoachReplyPhraseRepository, DeleteMyReplyPhraseCommand, DeleteMyReplyPhraseError,
+    ReplyPhraseSaveError,
+};
 
 /// 定型文を消すユースケース（admin-web の `deleteMyReplyPhrase`。コーチが呼ぶ）。行動イベントも境界間イベントも
 /// 発火しない。
@@ -20,10 +23,21 @@ impl<P: CoachReplyPhraseRepository> DeleteMyReplyPhrase<P> {
 
     pub async fn execute(
         &self,
-        _command: DeleteMyReplyPhraseCommand,
+        command: DeleteMyReplyPhraseCommand,
     ) -> Result<Vec<CoachReplyPhrase>, DeleteMyReplyPhraseError> {
-        let _ = &self.phrases;
-        todo!("実装の担い手が書く")
+        // 版は 1 から。0 はどの定型文の版でもないので、衝突として断る
+        let expected = CoachReplyPhraseRevision::new(command.expected_revision)
+            .ok_or(MessagingError::ReplyPhraseRevisionConflict)?;
+        let current = self.phrases.find(command.coach, command.phrase_id).await?;
+        let change = CoachReplyPhrase::decide_delete(current.as_ref(), expected)?;
+        match self.phrases.apply(command.coach, &change, expected).await {
+            Ok(()) => {}
+            Err(ReplyPhraseSaveError::Conflict) => {
+                return Err(MessagingError::ReplyPhraseRevisionConflict.into());
+            }
+            Err(ReplyPhraseSaveError::Unavailable(error)) => return Err(error.into()),
+        }
+        Ok(self.phrases.list_by_coach(command.coach).await?)
     }
 }
 

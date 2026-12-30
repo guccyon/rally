@@ -1,6 +1,12 @@
-use domain::messaging::CoachReplyPhrase;
+use domain::messaging::{
+    CoachReplyPhrase, CoachReplyPhraseBody, CoachReplyPhraseId, CoachReplyPhraseTitle,
+};
+use uuid::Uuid;
 
-use super::{CoachReplyPhraseRepository, CreateMyReplyPhraseCommand, CreateMyReplyPhraseError};
+use super::{
+    CoachReplyPhraseRepository, CreateMyReplyPhraseCommand, CreateMyReplyPhraseError,
+    NewCoachReplyPhrase, ReplyPhraseCreateError,
+};
 use crate::clock::Clock;
 
 /// 定型文を作るユースケース（admin-web の `createMyReplyPhrase`。コーチが呼ぶ）。行動イベントも境界間イベントも
@@ -25,10 +31,23 @@ where
 
     pub async fn execute(
         &self,
-        _command: CreateMyReplyPhraseCommand,
+        command: CreateMyReplyPhraseCommand,
     ) -> Result<CoachReplyPhrase, CreateMyReplyPhraseError> {
-        let _ = (&self.phrases, &self.clock);
-        todo!("実装の担い手が書く")
+        let title = CoachReplyPhraseTitle::parse(&command.title)?;
+        let body = CoachReplyPhraseBody::parse(&command.body)?;
+        let draft = NewCoachReplyPhrase {
+            id: CoachReplyPhraseId::from_u128(Uuid::new_v4().as_u128()),
+            coach: command.coach,
+            title,
+            body,
+            now: self.clock.now(),
+        };
+        self.phrases.create(draft).await.map_err(|e| match e {
+            ReplyPhraseCreateError::Rejected(error) => CreateMyReplyPhraseError::Rejected(error),
+            ReplyPhraseCreateError::Unavailable(error) => {
+                CreateMyReplyPhraseError::Unavailable(error)
+            }
+        })
     }
 }
 

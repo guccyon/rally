@@ -11,13 +11,21 @@ impl CoachReplyPhraseTitle {
     /// 書かれた題から作る。空白（改行・全角空白を含む）だけなら [`MessagingError::EmptyReplyPhraseTitle`]
     /// （長さにかかわらず）。長さは書いたとおり（前後の空白を含めて）コードポイントで数え、[`Self::MAX_CHARS`] を
     /// 超えれば [`MessagingError::ReplyPhraseTitleTooLong`]。
-    pub fn parse(_raw: &str) -> Result<Self, MessagingError> {
-        todo!("実装の担い手が書く")
+    pub fn parse(raw: &str) -> Result<Self, MessagingError> {
+        if raw.trim().is_empty() {
+            return Err(MessagingError::EmptyReplyPhraseTitle);
+        }
+        if raw.chars().count() > Self::MAX_CHARS {
+            return Err(MessagingError::ReplyPhraseTitleTooLong {
+                max: Self::MAX_CHARS,
+            });
+        }
+        Ok(Self(raw.to_owned()))
     }
 
     /// 書いたとおりの題。
     pub fn as_str(&self) -> &str {
-        todo!("実装の担い手が書く")
+        &self.0
     }
 }
 

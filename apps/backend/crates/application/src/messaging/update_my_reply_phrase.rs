@@ -1,6 +1,12 @@
-use domain::messaging::CoachReplyPhrase;
+use domain::messaging::{
+    CoachReplyPhrase, CoachReplyPhraseBody, CoachReplyPhraseChange, CoachReplyPhraseRevision,
+    CoachReplyPhraseTitle, MessagingError,
+};
 
-use super::{CoachReplyPhraseRepository, UpdateMyReplyPhraseCommand, UpdateMyReplyPhraseError};
+use super::{
+    CoachReplyPhraseRepository, ReplyPhraseSaveError, UpdateMyReplyPhraseCommand,
+    UpdateMyReplyPhraseError,
+};
 use crate::clock::Clock;
 
 /// 定型文を直すユースケース（admin-web の `updateMyReplyPhrase`。コーチが呼ぶ）。行動イベントも境界間イベントも
@@ -27,10 +33,32 @@ where
 
     pub async fn execute(
         &self,
-        _command: UpdateMyReplyPhraseCommand,
+        command: UpdateMyReplyPhraseCommand,
     ) -> Result<CoachReplyPhrase, UpdateMyReplyPhraseError> {
-        let _ = (&self.phrases, &self.clock);
-        todo!("実装の担い手が書く")
+        let title = CoachReplyPhraseTitle::parse(&command.title)?;
+        let body = CoachReplyPhraseBody::parse(&command.body)?;
+        // 版は 1 から。0 はどの定型文の版でもないので、衝突として断る
+        let expected = CoachReplyPhraseRevision::new(command.expected_revision)
+            .ok_or(MessagingError::ReplyPhraseRevisionConflict)?;
+        let current = self.phrases.find(command.coach, command.phrase_id).await?;
+        let change = CoachReplyPhrase::decide_update(
+            current.as_ref(),
+            expected,
+            title,
+            body,
+            self.clock.now(),
+        )?;
+        // decide_update が返すのは Update だけ。無いはずの Update 以外は版の衝突として扱う
+        let CoachReplyPhraseChange::Update(updated) = &change else {
+            return Err(MessagingError::ReplyPhraseRevisionConflict.into());
+        };
+        match self.phrases.apply(command.coach, &change, expected).await {
+            Ok(()) => Ok(updated.clone()),
+            Err(ReplyPhraseSaveError::Conflict) => {
+                Err(MessagingError::ReplyPhraseRevisionConflict.into())
+            }
+            Err(ReplyPhraseSaveError::Unavailable(error)) => Err(error.into()),
+        }
     }
 }
 

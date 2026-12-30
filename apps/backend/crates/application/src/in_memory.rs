@@ -2343,33 +2343,82 @@ impl InMemoryCoachReplyPhraseRepository {
 }
 
 impl CoachReplyPhraseRepository for InMemoryCoachReplyPhraseRepository {
-    async fn list_by_coach(&self, _coach: AccountId) -> Result<Vec<CoachReplyPhrase>, Unavailable> {
-        let _ = &self.phrases;
-        todo!("実装の担い手が書く")
+    async fn list_by_coach(&self, coach: AccountId) -> Result<Vec<CoachReplyPhrase>, Unavailable> {
+        let mut mine: Vec<CoachReplyPhrase> = self
+            .phrases
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|p| p.coach_id() == coach)
+            .cloned()
+            .collect();
+        mine.sort_by(|a, b| {
+            b.created_at()
+                .cmp(&a.created_at())
+                .then_with(|| a.id().cmp(&b.id()))
+        });
+        Ok(mine)
     }
 
     async fn find(
         &self,
-        _coach: AccountId,
-        _id: CoachReplyPhraseId,
+        coach: AccountId,
+        id: CoachReplyPhraseId,
     ) -> Result<Option<CoachReplyPhrase>, Unavailable> {
-        todo!("実装の担い手が書く")
+        Ok(self
+            .phrases
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p.coach_id() == coach && p.id() == id)
+            .cloned())
     }
 
     async fn create(
         &self,
-        _draft: NewCoachReplyPhrase,
+        draft: NewCoachReplyPhrase,
     ) -> Result<CoachReplyPhrase, ReplyPhraseCreateError> {
-        todo!("実装の担い手が書く")
+        let mut phrases = self.phrases.lock().unwrap();
+        let existing = phrases
+            .iter()
+            .filter(|p| p.coach_id() == draft.coach)
+            .count();
+        let phrase = CoachReplyPhrase::decide_create(
+            existing,
+            draft.id,
+            draft.coach,
+            draft.title,
+            draft.body,
+            draft.now,
+        )?;
+        phrases.push(phrase.clone());
+        Ok(phrase)
     }
 
     async fn apply(
         &self,
-        _coach: AccountId,
-        _change: &CoachReplyPhraseChange,
-        _previous: CoachReplyPhraseRevision,
+        coach: AccountId,
+        change: &CoachReplyPhraseChange,
+        previous: CoachReplyPhraseRevision,
     ) -> Result<(), ReplyPhraseSaveError> {
-        todo!("実装の担い手が書く")
+        let mut phrases = self.phrases.lock().unwrap();
+        let target = match change {
+            CoachReplyPhraseChange::Update(phrase) => phrase.id(),
+            CoachReplyPhraseChange::Delete { id } => *id,
+            CoachReplyPhraseChange::Unchanged => return Ok(()),
+        };
+        // 行があり、持ち主と版が合うときだけ反映する（`WHERE coach_id = .. AND revision = 前の版` が 0 行なら衝突）
+        let i = phrases
+            .iter()
+            .position(|p| p.id() == target && p.coach_id() == coach && p.revision() == previous)
+            .ok_or(ReplyPhraseSaveError::Conflict)?;
+        match change {
+            CoachReplyPhraseChange::Update(phrase) => phrases[i] = phrase.clone(),
+            _ => {
+                phrases.remove(i);
+            }
+        }
+        Ok(())
     }
 }
 

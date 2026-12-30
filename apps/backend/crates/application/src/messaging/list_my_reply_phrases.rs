@@ -16,9 +16,9 @@ impl<P: CoachReplyPhraseRepository> ListMyReplyPhrases<P> {
         Self { phrases }
     }
 
-    pub async fn execute(&self, _coach: AccountId) -> Result<Vec<CoachReplyPhrase>, Unavailable> {
-        let _ = &self.phrases;
-        todo!("実装の担い手が書く")
+    pub async fn execute(&self, coach: AccountId) -> Result<Vec<CoachReplyPhrase>, Unavailable> {
+        // 並び（created_at の新しい順・同じなら phrase_id の順）は保存先のポートが約束する
+        self.phrases.list_by_coach(coach).await
     }
 }
 

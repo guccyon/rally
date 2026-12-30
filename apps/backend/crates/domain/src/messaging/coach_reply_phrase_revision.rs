@@ -8,17 +8,17 @@ impl CoachReplyPhraseRevision {
     pub const FIRST: Self = Self(1);
 
     /// 版 `n`。0 は版ではない（1 から）ので `None`。
-    pub fn new(_n: u32) -> Option<Self> {
-        todo!("実装の担い手が書く（CoachStudentNoteRevision と同じ形）")
+    pub fn new(n: u32) -> Option<Self> {
+        (n >= 1).then_some(Self(n))
     }
 
     pub fn get(self) -> u32 {
-        todo!("実装の担い手が書く")
+        self.0
     }
 
     /// 直したあとの版。
     pub fn next(self) -> Self {
-        todo!("実装の担い手が書く")
+        Self(self.0 + 1)
     }
 }
 

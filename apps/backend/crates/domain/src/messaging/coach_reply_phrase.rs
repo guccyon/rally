@@ -80,14 +80,27 @@ impl CoachReplyPhrase {
     /// 作る判定。`existing` はそのコーチが今持っている件数。[`Self::MAX_PER_COACH`] 以上なら
     /// [`MessagingError::ReplyPhraseLimitReached`]。通れば版 1・`created_at` = `updated_at` = `now`。
     pub fn decide_create(
-        _existing: usize,
-        _id: CoachReplyPhraseId,
-        _coach: AccountId,
-        _title: CoachReplyPhraseTitle,
-        _body: CoachReplyPhraseBody,
-        _now: SystemTime,
+        existing: usize,
+        id: CoachReplyPhraseId,
+        coach: AccountId,
+        title: CoachReplyPhraseTitle,
+        body: CoachReplyPhraseBody,
+        now: SystemTime,
     ) -> Result<CoachReplyPhrase, MessagingError> {
-        todo!("実装の担い手が書く")
+        if existing >= Self::MAX_PER_COACH {
+            return Err(MessagingError::ReplyPhraseLimitReached {
+                max: Self::MAX_PER_COACH,
+            });
+        }
+        Ok(Self::restore(
+            id,
+            coach,
+            title,
+            body,
+            CoachReplyPhraseRevision::FIRST,
+            now,
+            now,
+        ))
     }
 
     /// 直す判定。`current` は今の定型文（無い・ほかのコーチのものは `None`）、`expected` は画面が開いたときの版。
@@ -97,22 +110,40 @@ impl CoachReplyPhrase {
     /// - 版が同じ → [`CoachReplyPhraseChange::Update`]（版 +1・`updated_at` は `now`・`created_at` はそのまま。
     ///   内容が同じでも版は上げる）
     pub fn decide_update(
-        _current: Option<&CoachReplyPhrase>,
-        _expected: CoachReplyPhraseRevision,
-        _title: CoachReplyPhraseTitle,
-        _body: CoachReplyPhraseBody,
-        _now: SystemTime,
+        current: Option<&CoachReplyPhrase>,
+        expected: CoachReplyPhraseRevision,
+        title: CoachReplyPhraseTitle,
+        body: CoachReplyPhraseBody,
+        now: SystemTime,
     ) -> Result<CoachReplyPhraseChange, MessagingError> {
-        todo!("実装の担い手が書く")
+        let current = current.ok_or(MessagingError::ReplyPhraseNotFound)?;
+        if current.revision != expected {
+            return Err(MessagingError::ReplyPhraseRevisionConflict);
+        }
+        Ok(CoachReplyPhraseChange::Update(Self::restore(
+            current.id,
+            current.coach_id,
+            title,
+            body,
+            current.revision.next(),
+            current.created_at,
+            now,
+        )))
     }
 
     /// 消す判定。`None` なら何度でも [`CoachReplyPhraseChange::Unchanged`]、版が同じなら
     /// [`CoachReplyPhraseChange::Delete`]、違えば [`MessagingError::ReplyPhraseRevisionConflict`]。
     pub fn decide_delete(
-        _current: Option<&CoachReplyPhrase>,
-        _expected: CoachReplyPhraseRevision,
+        current: Option<&CoachReplyPhrase>,
+        expected: CoachReplyPhraseRevision,
     ) -> Result<CoachReplyPhraseChange, MessagingError> {
-        todo!("実装の担い手が書く")
+        let Some(current) = current else {
+            return Ok(CoachReplyPhraseChange::Unchanged);
+        };
+        if current.revision != expected {
+            return Err(MessagingError::ReplyPhraseRevisionConflict);
+        }
+        Ok(CoachReplyPhraseChange::Delete { id: current.id })
     }
 }
 
