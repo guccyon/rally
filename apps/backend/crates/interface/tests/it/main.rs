@@ -57,3 +57,4 @@ mod subscriptions;
 mod support;
 mod unanswered_message_threads;
 mod videos;
+mod weekly_slots;

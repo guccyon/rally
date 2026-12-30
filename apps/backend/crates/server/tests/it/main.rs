@@ -63,6 +63,7 @@ mod version;
 mod video_call_backend;
 mod videos;
 mod walking_skeleton;
+mod weekly_slots;
 
 /// 試験で公開する枠の開始の日からの、公開する時刻より先の日数。枠の公開は開始が公開する時刻から 1 年（366 日）
 /// 以内でなければ断られる（#1872）ので、固定の遠い日付（2099 年など）は使わず、時計の時刻からの相対にする。

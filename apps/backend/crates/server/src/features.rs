@@ -59,6 +59,7 @@ mod subscription_plans;
 mod subscriptions;
 mod unanswered_message_threads;
 mod videos;
+mod weekly_slots;
 
 use axum::Router;
 
@@ -123,4 +124,5 @@ pub(crate) fn router<P: Ports>(ports: &P) -> Router {
         .merge(subscriptions::router(ports))
         .merge(unanswered_message_threads::router(ports))
         .merge(videos::router(ports))
+        .merge(weekly_slots::router(ports))
 }

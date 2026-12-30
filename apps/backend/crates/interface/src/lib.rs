@@ -80,6 +80,7 @@ mod subscriptions;
 mod unanswered_message_threads;
 pub mod version;
 mod videos;
+mod weekly_slots;
 
 pub use accounts::accounts_router;
 pub use announcement_drafts::announcement_drafts_router;
@@ -140,3 +141,4 @@ pub use subscription_plans::subscription_plans_router;
 pub use subscriptions::subscriptions_router;
 pub use unanswered_message_threads::unanswered_message_threads_router;
 pub use videos::videos_router;
+pub use weekly_slots::weekly_slots_router;
