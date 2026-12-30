@@ -1,7 +1,96 @@
-//! 毎週のまとめ公開のユースケース `PublishWeeklySlots` の受け入れの試験（本体は実装の仕事）。
-//!
-//! 試験の形は `publish_slot.rs` の試験と同じ（in-memory の保存先・記録する analytics・固定の時計）。
-//! `PreviewWeeklySlots`（確かめる段）と並べて、同じ条件なら outcome の並びが同じことも確かめる。
+use std::{collections::BTreeSet, time::SystemTime};
+
+use domain::scheduling::{SeriesOccurrence, SeriesOccurrenceOutcome, Slot};
+
+use super::{
+    AddToCalendarError, LessonMenuLookup, PublishWeeklySlotsError, SlotRepository,
+    WeeklySlotSeriesCommand, weekly_slot_series_command::bind_menu,
+};
+use crate::{
+    analytics::{AnalyticsEvent, AnalyticsSink},
+    clock::Clock,
+};
+
+/// 毎週のまとめ公開のユースケース（コーチだけが呼ぶ）。
+///
+/// 確かめる段（[`super::PreviewWeeklySlots`]）と同じ判定を、保存先の排他の中で行い（[`SlotRepository::add_series_to_calendar`]）、
+/// 公開できる回（[`SeriesOccurrenceOutcome::Publishable`]）を 1 度に保存する。戻りの Publishable は「保存した」の意味。
+/// 保存したら、Publishable の回ごとに行動イベント `slot.published` を 1 回発火する（外した回・公開できなかった回・
+/// 0 件のとき・保存の失敗では発火しない）。
+pub struct PublishWeeklySlots<S, M, A, C> {
+    slots: S,
+    lesson_menus: M,
+    analytics: A,
+    clock: C,
+}
+
+impl<S, M, A, C> PublishWeeklySlots<S, M, A, C>
+where
+    S: SlotRepository,
+    M: LessonMenuLookup,
+    A: AnalyticsSink,
+    C: Clock,
+{
+    pub fn new(slots: S, lesson_menus: M, analytics: A, clock: C) -> Self {
+        Self {
+            slots,
+            lesson_menus,
+            analytics,
+            clock,
+        }
+    }
+
+    /// `excluded` は公開しない週の開始時刻。
+    pub async fn execute(
+        &self,
+        command: WeeklySlotSeriesCommand,
+        excluded: BTreeSet<SystemTime>,
+    ) -> Result<Vec<SeriesOccurrence>, PublishWeeklySlotsError> {
+        let series = command.series()?;
+        let menu = command.lesson_menu(&self.lesson_menus).await?;
+        let now = self.clock.now();
+
+        let occurrences = self
+            .slots
+            .add_series_to_calendar(command.coach_id, series.span(), |calendar| {
+                series.plan(calendar, now, &excluded, |starts_at, ends_at| {
+                    bind_menu(
+                        Slot::publish(
+                            self.slots.next_id(),
+                            command.coach_id,
+                            command.sport,
+                            starts_at,
+                            ends_at,
+                            command.capacity,
+                        )?,
+                        menu.as_ref(),
+                    )
+                })
+            })
+            .await
+            .map_err(|error| match error {
+                AddToCalendarError::Rejected(error) => PublishWeeklySlotsError::Invalid(error),
+                AddToCalendarError::Unavailable(error) => {
+                    PublishWeeklySlotsError::Unavailable(error)
+                }
+            })?;
+
+        for occurrence in &occurrences {
+            if let SeriesOccurrenceOutcome::Publishable(slot) = &occurrence.outcome {
+                self.analytics
+                    .emit(AnalyticsEvent::SlotPublished {
+                        coach_id: slot.coach_id(),
+                        slot_id: slot.id(),
+                        starts_at: slot.starts_at(),
+                        occurred_at: self.clock.now(),
+                    })
+                    .await;
+            }
+        }
+
+        Ok(occurrences)
+    }
+}
 
 #[cfg(test)]
 mod tests {

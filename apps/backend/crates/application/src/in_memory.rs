@@ -27,8 +27,8 @@ use domain::{
     review::{LessonReview, LessonReviewId, LessonReviewReply, LowRatedReviewHandling},
     scheduling::{
         Booking, BookingId, BookingPeriod, CoachAcceptance, CoachAcceptanceChange,
-        CoachAcceptanceStatus, CoachCalendar, CoachLeave, CoachLeaveId, SchedulingError, Slot,
-        SlotId,
+        CoachAcceptanceStatus, CoachCalendar, CoachLeave, CoachLeaveId, SchedulingError,
+        SeriesOccurrence, SeriesOccurrenceOutcome, Slot, SlotId,
     },
 };
 
@@ -325,6 +325,34 @@ impl SlotRepository for InMemorySlotRepository {
         add(&mut calendar, slot.clone()).map_err(AddToCalendarError::Rejected)?;
         slots.push(slot);
         Ok(())
+    }
+
+    async fn add_series_to_calendar<F>(
+        &self,
+        coach_id: AccountId,
+        span: (SystemTime, SystemTime),
+        plan: F,
+    ) -> Result<Vec<SeriesOccurrence>, AddToCalendarError>
+    where
+        F: FnOnce(&mut CoachCalendar) -> Result<Vec<SeriesOccurrence>, SchedulingError> + Send,
+    {
+        let mut slots = self.slots.lock().unwrap();
+        let mut calendar = CoachCalendar::new(
+            coach_id,
+            slots
+                .iter()
+                .filter(|s| {
+                    s.coach_id() == coach_id && s.starts_at() < span.1 && s.ends_at() > span.0
+                })
+                .cloned(),
+        )
+        .map_err(|e| AddToCalendarError::Unavailable(Unavailable::new(e)))?;
+        let occurrences = plan(&mut calendar).map_err(AddToCalendarError::Rejected)?;
+        slots.extend(occurrences.iter().filter_map(|o| match &o.outcome {
+            SeriesOccurrenceOutcome::Publishable(slot) => Some(slot.clone()),
+            _ => None,
+        }));
+        Ok(occurrences)
     }
 
     async fn update<F>(&self, slot_id: SlotId, update: F) -> Result<Slot, UpdateSlotError>

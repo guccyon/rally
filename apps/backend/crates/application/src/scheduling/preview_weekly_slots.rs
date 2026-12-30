@@ -1,7 +1,72 @@
-//! 毎週のまとめ公開の「確かめる」ユースケース `PreviewWeeklySlots` の受け入れの試験（本体は実装の仕事）。
-//!
-//! 確かめる段と公開の段の outcome の並びが同じことは `publish_weekly_slots.rs` の試験が見る。
-//! ここは、確かめる段だけの約束（排他なし・保存なし・各回の理由が日ごとに出る）を固める。
+use std::collections::BTreeSet;
+
+use domain::scheduling::{CoachCalendar, SeriesOccurrence, Slot};
+
+use super::LessonMenuLookup;
+use super::{
+    PublishWeeklySlotsError, SlotRepository, WeeklySlotSeriesCommand,
+    weekly_slot_series_command::bind_menu,
+};
+use crate::clock::Clock;
+
+/// 毎週のまとめ公開の「確かめる」ユースケース（コーチだけが呼ぶ）。
+///
+/// 公開の段（[`super::PublishWeeklySlots`]）と同じ判定（[`domain::scheduling::WeeklySlotSeries::plan`]）を、保存せず・
+/// 排他も取らずに行い、各回の結果を開始の早い順に返す（外す週は渡さない）。確かめた後に公開するまでに枠が増えれば、
+/// 公開の段の結果は変わりうる。
+pub struct PreviewWeeklySlots<S, M, C> {
+    slots: S,
+    lesson_menus: M,
+    clock: C,
+}
+
+impl<S, M, C> PreviewWeeklySlots<S, M, C>
+where
+    S: SlotRepository,
+    M: LessonMenuLookup,
+    C: Clock,
+{
+    pub fn new(slots: S, lesson_menus: M, clock: C) -> Self {
+        Self {
+            slots,
+            lesson_menus,
+            clock,
+        }
+    }
+
+    pub async fn execute(
+        &self,
+        command: WeeklySlotSeriesCommand,
+    ) -> Result<Vec<SeriesOccurrence>, PublishWeeklySlotsError> {
+        let series = command.series()?;
+        let menu = command.lesson_menu(&self.lesson_menus).await?;
+        let existing = self
+            .slots
+            .slots_of_coach(command.coach_id)
+            .await
+            .map_err(PublishWeeklySlotsError::Unavailable)?;
+        let mut calendar = CoachCalendar::new(command.coach_id, existing)
+            .map_err(|e| PublishWeeklySlotsError::Unavailable(crate::Unavailable::new(e)))?;
+        Ok(series.plan(
+            &mut calendar,
+            self.clock.now(),
+            &BTreeSet::new(),
+            |starts_at, ends_at| {
+                bind_menu(
+                    Slot::publish(
+                        self.slots.next_id(),
+                        command.coach_id,
+                        command.sport,
+                        starts_at,
+                        ends_at,
+                        command.capacity,
+                    )?,
+                    menu.as_ref(),
+                )
+            },
+        )?)
+    }
+}
 
 #[cfg(test)]
 mod tests {

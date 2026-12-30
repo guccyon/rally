@@ -1189,7 +1189,8 @@ async fn concurrent_overlapping_series_save_only_one_of_them(pool: PgPool) {
     let coach_id = coach(&pool).await;
     let slots = PgSlotRepository::new(pool.clone());
     for round in 0..10_u64 {
-        let hour = 100 + round * 3000;
+        // 公開できる範囲（現在から 366 日 = 8784 時間）に 10 周が収まるよう、周の間隔は 500 時間（1 周は約 340 時間）
+        let hour = 100 + round * 500;
         // 3 回とも互いに重なる 2 つの並び（A は hour〜hour+2、B は hour+1〜hour+3）
         let a = series_of(coach_id, hour, hour + 2, 3);
         let b = series_of(coach_id, hour + 1, hour + 3, 3);
