@@ -572,7 +572,7 @@ const LIVE_SESSION_RECORDS: Schemas["LiveLessonSessionRecord"][] = [
 ];
 
 export type Fixture = {
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
   query?: Record<string, string>;
   status?: number;
@@ -612,6 +612,50 @@ export const FIXTURES: Fixture[] = [
     } satisfies Schemas["CoachLessonStats"],
   },
   { method: "GET", path: "/coaches/me/slots", body: { slots: SLOTS } satisfies Schemas["CoachSlotList"] },
+  {
+    // コーチの生徒のメモ（coach-student-notes・coach-student-note）。一覧は先頭の生徒だけメモあり
+    method: "GET",
+    path: "/coaches/me/student-notes",
+    body: {
+      students: [
+        {
+          student_id: STUDENT_ID,
+          student_display_name: YAMADA.name,
+          note: { excerpt: "バックハンドのテイクバックが遅れる。次回はスプリットステップから", updated_at: "2026-10-21T04:05:00Z" },
+        },
+        { student_id: STUDENT_ID_2, student_display_name: SATO.name },
+      ],
+    } satisfies Schemas["CoachStudentNoteList"],
+  },
+  {
+    method: "GET",
+    path: "/coaches/me/students/{student_id}/note",
+    body: {
+      student_id: STUDENT_ID,
+      student_display_name: YAMADA.name,
+      note: {
+        body: "バックハンドのテイクバックが遅れる。\n次回はスプリットステップから。",
+        revision: 2,
+        created_at: "2026-10-20T01:00:00Z",
+        updated_at: "2026-10-21T04:05:00Z",
+      },
+      next_lesson: { booking_id: "a0000000-0000-4000-8000-000000000001", starts_at: "2026-10-28T03:00:00Z", ends_at: "2026-10-28T03:30:00Z" },
+    } satisfies Schemas["CoachStudentNoteDetail"],
+  },
+  {
+    method: "PUT",
+    path: "/coaches/me/students/{student_id}/note",
+    body: {
+      student_id: STUDENT_ID,
+      student_display_name: YAMADA.name,
+      note: { body: "（保存済み）", revision: 3, created_at: "2026-10-20T01:00:00Z", updated_at: "2026-10-28T01:00:00Z" },
+    } satisfies Schemas["CoachStudentNoteDetail"],
+  },
+  {
+    method: "DELETE",
+    path: "/coaches/me/students/{student_id}/note",
+    body: { student_id: STUDENT_ID, student_display_name: YAMADA.name, note: null } satisfies Schemas["CoachStudentNoteDetail"],
+  },
   { method: "GET", path: "/coaches/me/bookings", body: { bookings: BOOKINGS } satisfies Schemas["CoachBookingList"] },
   {
     // 入室前チェックの「入室する」（coach-prejoin-check-failed）。端末の時計が進んでいて、サーバーはまだ開始時刻の前と断る

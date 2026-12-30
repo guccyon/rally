@@ -70,6 +70,7 @@ function BookingTable({
   renderAction,
   highlightId,
   statusExtra,
+  onOpenNote,
 }: {
   label: string;
   bookings: CoachBooking[];
@@ -78,40 +79,50 @@ function BookingTable({
   renderAction?: (item: CoachBooking) => ReactNode;
   /** 状態の cell の「確定済み」などの後ろに足すもの */
   statusExtra?: (item: CoachBooking) => ReactNode;
+  /** 右端の列「メモ」の「メモを見る」（その予約の生徒のメモを開く） */
+  onOpenNote?: (studentId: string) => void;
 }) {
   return (
-    <table aria-label={label} className="w-full text-left text-sm">
-      <thead>
-        <tr>
-          <th className="py-1">日時</th>
-          <th className="py-1">生徒</th>
-          <th className="py-1">メニュー</th>
-          <th className="py-1">状態</th>
-          {renderAction && <th className="py-1">操作</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {bookings.map((item) => (
-          <tr
-            key={item.booking.booking_id}
-            ref={item.booking.booking_id === highlightId ? scrollIntoViewOnce : undefined}
-            aria-current={item.booking.booking_id === highlightId ? "true" : undefined}
-            className={`border-t ${item.booking.booking_id === highlightId ? "bg-surface font-semibold" : ""}`}
-          >
-            <td className="py-1">
-              {formatDateTime(item.slot.starts_at)}〜{formatDateTime(item.slot.ends_at)}
-            </td>
-            <td className="py-1">{item.student_display_name ?? "（名前を表示できません）"}</td>
-            <td className="py-1">{bookingLessonMenuLabel(item.booking.lesson_menu)}</td>
-            <td className="py-1">
-              {BOOKING_STATUS_LABELS[item.booking.status]}
-              {statusExtra?.(item)}
-            </td>
-            {renderAction && <td className="py-1">{renderAction(item)}</td>}
+    <div className="overflow-x-auto">
+      <table aria-label={label} className="w-full text-left text-sm">
+        <thead>
+          <tr>
+            <th className="py-1">日時</th>
+            <th className="py-1">生徒</th>
+            <th className="py-1">メニュー</th>
+            <th className="py-1">状態</th>
+            {renderAction && <th className="py-1">操作</th>}
+            <th className="py-1 whitespace-nowrap">メモ</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {bookings.map((item) => (
+            <tr
+              key={item.booking.booking_id}
+              ref={item.booking.booking_id === highlightId ? scrollIntoViewOnce : undefined}
+              aria-current={item.booking.booking_id === highlightId ? "true" : undefined}
+              className={`border-t ${item.booking.booking_id === highlightId ? "bg-surface font-semibold" : ""}`}
+            >
+              <td className="py-1">
+                {formatDateTime(item.slot.starts_at)}〜{formatDateTime(item.slot.ends_at)}
+              </td>
+              <td className="py-1">{item.student_display_name ?? "（名前を表示できません）"}</td>
+              <td className="py-1">{bookingLessonMenuLabel(item.booking.lesson_menu)}</td>
+              <td className="py-1">
+                {BOOKING_STATUS_LABELS[item.booking.status]}
+                {statusExtra?.(item)}
+              </td>
+              {renderAction && <td className="py-1">{renderAction(item)}</td>}
+              <td className="py-1 whitespace-nowrap">
+                <Button variant="secondary" className="whitespace-nowrap" onClick={() => onOpenNote?.(item.booking.student_id)}>
+                  メモを見る
+                </Button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -169,17 +180,21 @@ function SessionSummary({
  * 時刻の判断は端末の時計ではなくサーバーに合わせた時計で行う。一覧を読んだ応答の Date ヘッダーでずれを決め、入室で 409 slot_not_started が
  * 返ったらその応答の Date で合わせ直す（入室は繰り返し送らない）。Date が読めなければ端末の時計のまま。
  * `initialBookingId`（お知らせのリマインドの booking_id）があれば、一覧のその予約の行を目立たせて（aria-current）画面に見せる。
+ * 予約の表の右端の列「メモ」の「メモを見る」は、その予約の生徒のメモを開く（`onOpenNote`。入室前チェック・通話中の画面には出さない）。表は横に長くなるので `overflow-x-auto` の包みに入れる。
  * media はブラウザーのカメラ・マイク・スピーカー（テストでは作り物に差し替える）。
  */
 export function LiveSessionPanel({
   api,
   media = browserLocalMedia,
   initialBookingId,
+  onOpenNote,
 }: {
   api: Pick<CoachApi, "listMyCoachBookings" | "startLiveLessonSession" | "endLiveLessonSession">;
   media?: LocalMedia;
   /** お知らせから開いた予約。一覧のその行を目立たせる（終わった予約なら折りたたみを開く） */
   initialBookingId?: string;
+  /** 予約の表の「メモを見る」。その予約の生徒のメモを開く（コーチの画面がタブ「生徒のメモ」で開く） */
+  onOpenNote?: (studentId: string) => void;
 }) {
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [session, setSession] = useState<Schemas["LiveLessonSession"] | null>(null);
@@ -394,6 +409,7 @@ export function LiveSessionPanel({
                 bookings={list.upcoming}
                 renderAction={renderAction}
                 highlightId={initialBookingId}
+                onOpenNote={onOpenNote}
               />
             )}
           </div>
@@ -406,6 +422,7 @@ export function LiveSessionPanel({
                 label="終わった予約"
                 bookings={list.past}
                 highlightId={initialBookingId}
+                onOpenNote={onOpenNote}
                 renderAction={hasStale ? renderPastAction : undefined}
                 statusExtra={
                   hasStale

@@ -133,7 +133,7 @@ describe("通話への参加の予約のメニュー", () => {
 
     const upcoming = await screen.findByRole("table", { name: "これからの予約" });
     expect(menuCell(upcoming, "佐藤さん")).toHaveTextContent(/^—$/);
-    expect(within(upcoming).getByRole("row", { name: /佐藤さん/ })).toHaveTextContent(/開始 5 分前から入室前チェックができます（.+ から）$/);
+    expect(within(upcoming).getByRole("row", { name: /佐藤さん/ })).toHaveTextContent(/開始 5 分前から入室前チェックができます（.+ から）メモを見る$/);
   });
 });
 
