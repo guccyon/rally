@@ -22,6 +22,7 @@ type ChatApi = Pick<
   | "markMessageThreadRead"
   | "listMyCoachVideos"
   | "returnVideoReview"
+  | "listMyReplyPhrases"
 >;
 
 type ListState =

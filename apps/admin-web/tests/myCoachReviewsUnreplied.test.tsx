@@ -6,6 +6,8 @@ import type { CoachApi } from "@/api/coach";
 import { MyCoachReviews } from "@/components/coach/MyCoachReviews";
 import { formatDateTime } from "@/components/labels";
 
+import { COACH_REPLY_PHRASES } from "../screenshots/fixtures";
+
 // 「自分の評価」の「返信していない評価」の絞り込み（tk-114 / ui_design）。
 // 入力はこのファイルの固定の値だけ（リポ外の設定は読まない。K-0186）。
 // 確かめるのは単体の範囲（手元の絞りと文言）。実ブラウザでの見た目・折り返しは確かめていない（K-0190）。
@@ -56,6 +58,10 @@ function mockApi(reviews: typeof MIXED = MIXED, overrides: Partial<Pick<CoachApi
     listCoachReviews: vi.fn<CoachApi["listCoachReviews"]>(async (coachId) => ({
       ok: true,
       data: { coach_id: coachId, reviews },
+    })),
+    listMyReplyPhrases: vi.fn<CoachApi["listMyReplyPhrases"]>(async () => ({
+      ok: true,
+      data: COACH_REPLY_PHRASES,
     })),
     replyToLessonReview: vi.fn<CoachApi["replyToLessonReview"]>(async (_id, body) => ({
       ok: true,

@@ -1,8 +1,8 @@
-use std::future::Future;
+use std::{future::Future, time::SystemTime};
 
 use domain::{
     identity::AccountId,
-    scheduling::{CoachCalendar, SchedulingError, Slot, SlotId},
+    scheduling::{CoachCalendar, SchedulingError, SeriesOccurrence, Slot, SlotId},
 };
 
 use super::{SlotCriteria, UpdateSlotError};
@@ -27,6 +27,22 @@ pub trait SlotRepository: Send + Sync {
     ) -> impl Future<Output = Result<(), AddToCalendarError>> + Send
     where
         F: FnOnce(&mut CoachCalendar, Slot) -> Result<(), SchedulingError> + Send;
+
+    /// `coach_id` のコーチのカレンダー（少なくとも `span`（開始, 終了）に重なる時間を占める枠を含む）を読み、
+    /// `plan` に渡す。`plan` が `Ok` なら、その戻りの [`SeriesOccurrence`] のうち
+    /// [`domain::scheduling::SeriesOccurrenceOutcome::Publishable`] の枠を全部保存し、戻りを返す。0 件なら何も保存しない。
+    ///
+    /// 判定は `plan`（domain の [`domain::scheduling::WeeklySlotSeries::plan`]）だけが行い、保存先は判定しない。
+    /// その代わり、[`SlotRepository::add_to_calendar`] と同じく同じコーチへの呼び出しは読み取りから保存までを直列にする。
+    /// 途中で失敗したら（`plan` の誤り・保存の失敗）何も残さない（一部だけ保存された状態にならない）。
+    fn add_series_to_calendar<F>(
+        &self,
+        coach_id: AccountId,
+        span: (SystemTime, SystemTime),
+        plan: F,
+    ) -> impl Future<Output = Result<Vec<SeriesOccurrence>, AddToCalendarError>> + Send
+    where
+        F: FnOnce(&mut CoachCalendar) -> Result<Vec<SeriesOccurrence>, SchedulingError> + Send;
 
     /// `slot_id` のスロット（状態を問わない。席は予約から数える）を読み、`update` に渡す。`update` が `Ok` なら
     /// スロットの状態を保存し、保存したスロットを返す。席の数は保存しない（予約から数える）。

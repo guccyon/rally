@@ -29,6 +29,12 @@ const EMITTERS: &[(&str, &str, &str, &str)] = &[
         "scheduling/publish_slot.rs",
     ),
     (
+        "slot.published",
+        "SlotPublished",
+        "PublishWeeklySlots",
+        "scheduling/publish_weekly_slots.rs",
+    ),
+    (
         "slot.withdrawn",
         "SlotWithdrawn",
         "WithdrawSlot",
@@ -143,12 +149,19 @@ fn every_event_of_events_yaml_has_exactly_one_row_in_the_table() {
         .iter()
         .map(|e| e["name"].as_str().unwrap().to_string())
         .collect();
-    let table: Vec<String> = EMITTERS.iter().map(|row| row.0.to_string()).collect();
-    let unique: BTreeSet<&String> = table.iter().collect();
-    assert_eq!(unique.len(), table.len(), "表のイベント名が重複している");
+    // 1 つのイベントを複数のユースケースが発火してよい（例: slot.published は 1 枠の公開とまとめ公開）。
+    // 同じ（イベント名, ファイル）の行の重複だけを誤りとする
+    let rows: Vec<(&str, &str)> = EMITTERS.iter().map(|row| (row.0, row.3)).collect();
+    let unique_rows: BTreeSet<&(&str, &str)> = rows.iter().collect();
+    assert_eq!(
+        unique_rows.len(),
+        rows.len(),
+        "表の（イベント名, ファイル）が重複している"
+    );
+    let unique: BTreeSet<String> = EMITTERS.iter().map(|row| row.0.to_string()).collect();
     assert_eq!(
         unique,
-        defined.iter().collect::<BTreeSet<_>>(),
+        defined.iter().cloned().collect::<BTreeSet<_>>(),
         "表と events.yaml のイベント名が一致しない"
     );
 }
