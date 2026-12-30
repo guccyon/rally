@@ -15,14 +15,20 @@ steps:
     sees: "「次のレッスン」の欄に、次のレッスンも予約しておくようすすめる一言と「次のレッスンを予約する」。月額契約の欄（契約したプランと今月のビデオ通話の残りの回数、契約がなければ「まだ月額契約はありません」）は今までどおり"
   - where: "student-app ホーム"
     do: "「次のレッスンを予約する」を押す"
-    sees: "スロットを探す画面が開き、自分のスポーツの予約できるスロットが並ぶ。体験予約を使っている（サーバーが自分の予約 `listMyBookings` の `trial_available: false` で返す。受けたレッスンがあるので、受け終えた体験予約をあとでキャンセルしていても false）ので、スロットのボタンは「体験予約する」ではなく「予約する」。体験予約か通常の予約かは `trial_available` だけで決まり（載っていなければ「予約する」）、自分の予約を読み終えるまでボタンは押せない（読めていなければ、スポーツで絞り直したときや予約するときに読んでから決める）"
+    sees: "スロットを探す画面が開き、自分のスポーツの予約できるスロットが並ぶ。席が埋まった枠（ほかの生徒の確定待ちを含む）は並ばない（サーバーが `searchSlots` で返さない）。体験予約を使っている（サーバーが自分の予約 `listMyBookings` の `trial_available: false` で返す。受けたレッスンがあるので、受け終えた体験予約をあとでキャンセルしていても false）ので、スロットのボタンは「体験予約する」ではなく「予約する」。体験予約か通常の予約かは `trial_available` だけで決まり（載っていなければ「予約する」）、自分の予約を読み終えるまでボタンは押せない（読めていなければ、スポーツで絞り直したときや予約するときに読んでから決める）"
   - where: "student-app スロットを探す"
     do: "スロットの「予約する」を押す"
     sees: "予約の確定待ちが開く（`createBooking` は `is_trial: false`。「体験予約はすでに使っています。」で断られない）"
+  - where: "student-app スロットを探す"
+    do: "一覧を読んだあとにほかの生徒に取られた枠の「予約する」を押す"
+    sees: "`createBooking` が 409 `slot_already_booked` で断られ、「このスロットはすでに予約されました。別のスロットを選んでください。」が残る。スロットを探す画面のまま、今のスポーツとコーチの絞り込みで `searchSlots` が読み直され、取られた枠は一覧から消える（体験予約の「体験予約する」でも同じ）"
   - where: "student-app 担当コーチとのチャット"
     do: "月額契約を始める前に、ホームの「添削を依頼する」（またはチャットの「添削を依頼する」）から動画を選んで依頼する"
     sees: "体験を使い終えているので、サーバーが `submitVideo` を 403 `video_review_not_entitled` で断る。「体験はすでに使っています。動画の添削は月額契約を始めると使えます。」の文言と、依頼のボタンのそばに「月額契約へ進む」が出る。押すと月額契約の画面が開き、契約したあとは開いていたスレッドへ戻れる"
 must_not:
+  - "席の残っていない枠を「予約する」付きで並べる"
+  - "予約が 409 `slot_already_booked` で断られた後も、同じ枠を一覧に残す（断られた文言を残したまま、一覧をサーバーから読み直す）"
+  - "アプリで残りの席を数えて枠を出し分ける、または断られた枠を手元で消す（判定と一覧の正本はサーバー。ADR 0010）"
   - "完了したレッスンがまだない生徒に「次のレッスンを予約する」を出す"
   - "初回かどうかをアプリで数え直す（初回の判定はサーバーの完了記録の is_first_lesson だけ。ADR 0006）"
   - "入口を出すために月額契約の欄・プラン・残りの回数の表示を変える、または月額契約や決済の処理を変える"
@@ -50,7 +56,7 @@ touches:
     - student-app.createBooking
     - student-app.submitVideo
 origin:
-  issues: ["guccyon/rally#1360", "guccyon/rally#1505", "guccyon/rally#1518", "guccyon/rally#1522", "guccyon/rally#1523", "guccyon/rally#1594", "guccyon/rally#1653", "guccyon/rally#1656", "guccyon/rally#1659", "guccyon/rally#1700", "guccyon/rally#1711"]
+  issues: ["guccyon/rally#1349", "guccyon/rally#1360", "guccyon/rally#1505", "guccyon/rally#1518", "guccyon/rally#1522", "guccyon/rally#1523", "guccyon/rally#1594", "guccyon/rally#1653", "guccyon/rally#1656", "guccyon/rally#1659", "guccyon/rally#1688", "guccyon/rally#1700", "guccyon/rally#1711"]
   note: "週次の KPI の集計で first_lesson_retention_1m が 0.1644 と見込み（0.2 以上）を下回り、初回のあとに次の行動が示されていないという見立てから。#1711 は出荷の関門の探索で、月額契約を始めた生徒のスロットに「体験予約する」しか出ず、体験予約として今月のビデオ通話の回数が減っていたことから（`trial_available` と 409 `trial_already_used` の判定に月額契約と送った動画を含めた）"
   retro: false
 known_gaps:

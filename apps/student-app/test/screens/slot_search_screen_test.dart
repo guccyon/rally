@@ -365,50 +365,90 @@ void main() {
       api.slots.clear();
       await tapText(tester, '体験予約する');
 
-      expect(
-        find.text('このスロットはすでに予約されました。別のスロットを選んでください。'),
-        findsOneWidget,
-      );
+      expect(find.text('このスロットはすでに予約されました。別のスロットを選んでください。'), findsOneWidget);
       expect(api.calls.where((c) => c == 'searchSlots').length, 2);
       expect(container.read(studentFlowProvider).slots, isEmpty);
       expect(find.text('体験予約する'), findsNothing);
       expect(container.read(studentFlowProvider).step, FlowStep.slotSearch);
     });
 
-    testWidgets('通常の予約が 403 live_lesson_not_entitled なら文言と「月額契約へ進む」を出し、押すと月額契約の画面へ', (
-      tester,
-    ) async {
-      final api = FakeStudentApi(
-        failures: {
-          'createBooking': const StudentApiException(
-            statusCode: 403,
-            error: ApiError(
-              code: ErrorCode.liveLessonNotEntitled,
-              message: 'not entitled',
+    testWidgets(
+      '通常の予約（trial_available false）で 409 slot_already_booked なら文言を残したまま検索を読み直し、取られた枠が一覧から消える',
+      (tester) async {
+        final api = FakeStudentApi(
+          failures: {
+            'createBooking': const StudentApiException(
+              statusCode: 409,
+              error: ApiError(
+                code: ErrorCode.slotAlreadyBooked,
+                message: 'slot already booked',
+              ),
             ),
-          ),
-        },
-      );
-      // 体験を使い終えた生徒（サーバーが `trial_available: false` を返した）
-      final container = await pumpScreen(
-        tester,
-        const SlotSearchScreen(),
-        api: api,
-        initial: registered.copyWith(canBookTrial: false),
-      );
+          },
+        );
+        // 体験を使い終えた生徒（サーバーが `trial_available: false` を返した）
+        final container = await pumpScreen(
+          tester,
+          const SlotSearchScreen(),
+          api: api,
+          initial: registered.copyWith(canBookTrial: false),
+        );
 
-      await tapText(tester, 'テニス');
-      expect(find.text('月額契約へ進む'), findsNothing);
-      await tapText(tester, '予約する');
+        await tapText(tester, 'テニス');
+        expect(find.text('予約する'), findsOneWidget);
+        expect(find.text('体験予約する'), findsNothing);
+        // 押す前に別の生徒に取られた（サーバーの一覧からは消える）
+        api.slots.clear();
+        await tapText(tester, '予約する');
 
-      expect(
-        find.text('体験はすでに使っています。ビデオ通話のレッスンは月額契約を始めると予約できます。'),
-        findsOneWidget,
-      );
-      expect(container.read(studentFlowProvider).step, FlowStep.slotSearch);
-      await tapText(tester, '月額契約へ進む');
-      expect(container.read(studentFlowProvider).step, FlowStep.subscription);
-    });
+        final request = api.requests.whereType<CreateBookingRequest>().last;
+        expect(request.toJson(), {
+          'slot_id': Fixtures.slotId,
+          'is_trial': false,
+        });
+        expect(find.text('このスロットはすでに予約されました。別のスロットを選んでください。'), findsOneWidget);
+        expect(api.calls.where((c) => c == 'searchSlots').length, 2);
+        expect(container.read(studentFlowProvider).slots, isEmpty);
+        expect(find.text('予約する'), findsNothing);
+        expect(container.read(studentFlowProvider).step, FlowStep.slotSearch);
+      },
+    );
+
+    testWidgets(
+      '通常の予約が 403 live_lesson_not_entitled なら文言と「月額契約へ進む」を出し、押すと月額契約の画面へ',
+      (tester) async {
+        final api = FakeStudentApi(
+          failures: {
+            'createBooking': const StudentApiException(
+              statusCode: 403,
+              error: ApiError(
+                code: ErrorCode.liveLessonNotEntitled,
+                message: 'not entitled',
+              ),
+            ),
+          },
+        );
+        // 体験を使い終えた生徒（サーバーが `trial_available: false` を返した）
+        final container = await pumpScreen(
+          tester,
+          const SlotSearchScreen(),
+          api: api,
+          initial: registered.copyWith(canBookTrial: false),
+        );
+
+        await tapText(tester, 'テニス');
+        expect(find.text('月額契約へ進む'), findsNothing);
+        await tapText(tester, '予約する');
+
+        expect(
+          find.text('体験はすでに使っています。ビデオ通話のレッスンは月額契約を始めると予約できます。'),
+          findsOneWidget,
+        );
+        expect(container.read(studentFlowProvider).step, FlowStep.slotSearch);
+        await tapText(tester, '月額契約へ進む');
+        expect(container.read(studentFlowProvider).step, FlowStep.subscription);
+      },
+    );
     testWidgets(
       '予約 0 件で 409 trial_already_used のあとに読み直すと、trial_available false に従って通常の予約で進める（#1645）',
       (tester) async {
