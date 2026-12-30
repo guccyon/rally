@@ -7,6 +7,8 @@ import 'package:rally_student_app/api/error_message.dart';
 import 'package:rally_student_app/api/http_student_api.dart';
 import 'package:rally_student_app/api/models.dart';
 import 'package:rally_student_app/api/student_api.dart';
+import 'package:rally_student_app/api/student_cancel_answer.dart';
+import 'package:rally_student_app/api/student_cancel_reason.dart';
 
 void main() {
   late List<http.Request> sent;
@@ -148,6 +150,81 @@ void main() {
       expect(noBio.isFavorite, isFalse);
     },
   );
+
+  group('cancelBooking の答え（任意の理由）', () {
+    final cancelled = {
+      'booking_id': 'b1',
+      'slot_id': 'sl1',
+      'student_id': 's1',
+      'coach_id': 'c1',
+      'is_trial': true,
+      'status': 'cancelled',
+      'starts_at': '2026-10-28T03:00:00Z',
+      'created_at': '2026-10-26T03:00:00Z',
+      'confirmed_at': null,
+      'cancelled_at': '2026-10-27T03:00:00Z',
+    };
+
+    Future<Object?> bodyFor(StudentCancelAnswer? answer) async {
+      final api = apiReplying(200, cancelled);
+      await api.cancelBooking('b1', answer: answer);
+      expect(sent.single.method, 'POST');
+      expect(sent.single.url.path, '/bookings/b1/cancel');
+      final body = sent.single.body;
+      return body.isEmpty ? null : jsonDecode(body);
+    }
+
+    test('answer が null なら今までどおり本文を送らない', () async {
+      expect(await bodyFor(null), isNull);
+    });
+
+    test('answer があれば cancel_reason を JSON の本文で送る（契約の値）', () async {
+      expect(
+        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.scheduleConflict)),
+        {'cancel_reason': 'schedule_conflict'},
+      );
+      expect(
+        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.illnessOrInjury)),
+        {'cancel_reason': 'illness_or_injury'},
+      );
+      expect(
+        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.coachMismatch)),
+        {'cancel_reason': 'coach_mismatch'},
+      );
+      expect(
+        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.appTrouble)),
+        {'cancel_reason': 'app_trouble'},
+      );
+      expect(
+        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.other)),
+        {'cancel_reason': 'other'},
+      );
+    });
+
+    test('other の一言は cancel_reason_note に（前後の空白を除いて）送り、空白だけなら送らない', () async {
+      expect(
+        await bodyFor(
+          StudentCancelAnswer(reason: StudentCancelReason.other, note: ' 引っ越し '),
+        ),
+        {'cancel_reason': 'other', 'cancel_reason_note': '引っ越し'},
+      );
+      expect(
+        await bodyFor(
+          StudentCancelAnswer(reason: StudentCancelReason.other, note: ' \u3000\n '),
+        ),
+        {'cancel_reason': 'other'},
+      );
+    });
+
+    test('other 以外の一言は送らない', () async {
+      expect(
+        await bodyFor(
+          StudentCancelAnswer(reason: StudentCancelReason.appTrouble, note: 'つながらない'),
+        ),
+        {'cancel_reason': 'app_trouble'},
+      );
+    });
+  });
 
   test('操作ごとのパス', () async {
     final booking = {

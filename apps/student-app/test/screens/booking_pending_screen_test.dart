@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/models.dart';
+import 'package:rally_student_app/api/student_cancel_answer.dart';
+import 'package:rally_student_app/api/student_cancel_reason.dart';
 import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/screens/booking_pending_screen.dart';
 import 'package:rally_student_app/screens/student_flow_screen.dart';
@@ -525,6 +527,123 @@ void main() {
       expect(container.read(studentFlowProvider).step, FlowStep.home);
       expect(api.calls, contains('getMyNextActions'));
       expect(find.text('予約をキャンセルしました'), findsOneWidget);
+    });
+
+    testWidgets('確認の題・本文・ボタンの文言は今のまま（理由の選びが足されても、題と本文と「やめる」「キャンセルする」は変わらない）', (
+      tester,
+    ) async {
+      final api = FakeStudentApi(myBookings: [mine(BookingStatus.pending)]);
+      await openById(tester, api);
+
+      await tapText(tester, 'この予約をキャンセルする');
+
+      final dialog = find.byType(AlertDialog);
+      expect(dialog, findsOneWidget);
+      final slot = api.myBookings.single.slot;
+      expect(
+        find.descendant(of: dialog, matching: find.text('予約をキャンセルしますか？')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.text(
+            '${formatTimeRange(slot.startsAt, slot.endsAt)} のテニスの予約をキャンセルします。'
+            '押さえていたスロットはほかの生徒も予約できるようになります。',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('やめる')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text('キャンセルする')),
+        findsOneWidget,
+      );
+      // 「やめる」は左、「キャンセルする」は右（confirm_dialog の決まり）
+      expect(
+        tester.getTopLeft(find.text('やめる')).dx,
+        lessThan(tester.getTopLeft(find.text('キャンセルする')).dx),
+      );
+    });
+
+    testWidgets('チップを選ばずに押すと、確認を開く 1 回＋「キャンセルする」1 回で cancelBooking が答えなしで 1 回呼ばれる', (
+      tester,
+    ) async {
+      final api = FakeStudentApi(myBookings: [mine(BookingStatus.pending)]);
+      final container = await openById(tester, api);
+      api.calls.clear();
+
+      await tapText(tester, 'この予約をキャンセルする'); // 1 回目
+      await tapText(tester, 'キャンセルする'); // 2 回目
+
+      expect(api.calls.first, 'cancelBooking');
+      expect(api.calls.where((c) => c == 'cancelBooking'), hasLength(1));
+      expect(api.cancelAnswers, [null]);
+      expect(container.read(studentFlowProvider).step, FlowStep.home);
+    });
+
+    testWidgets('1 つ選ぶとその理由が、「そのほか」なら一言も送られる。選んだチップをもう一度押すと外れる', (tester) async {
+      final api = FakeStudentApi(myBookings: [mine(BookingStatus.pending)]);
+      await openById(tester, api);
+
+      await tapText(tester, 'この予約をキャンセルする');
+      await tapText(tester, 'アプリが使いにくい・うまく動かない');
+      await tapText(tester, 'アプリが使いにくい・うまく動かない'); // 外す
+      await tapText(tester, 'そのほか');
+      expect(find.byType(TextField), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '  ほかで受けます ');
+      await tester.pumpAndSettle();
+      await tapText(tester, 'キャンセルする');
+
+      final answer = api.cancelAnswers.single!;
+      expect(answer.reason, StudentCancelReason.other);
+      expect(answer.note, 'ほかで受けます');
+    });
+
+    testWidgets('送信に失敗して開き直すと選択と一言が残り、「やめる」で閉じて開き直すと未選択に戻る', (tester) async {
+      final failures = <String, StudentApiException>{
+        'cancelBooking': Fixtures.unreachable,
+      };
+      final api = FakeStudentApi(
+        myBookings: [mine(BookingStatus.pending)],
+        failures: failures,
+      );
+      await openById(tester, api);
+
+      await tapText(tester, 'この予約をキャンセルする');
+      await tapText(tester, 'そのほか');
+      await tester.enterText(find.byType(TextField), '忙しい');
+      await tester.pumpAndSettle();
+      await tapText(tester, 'キャンセルする'); // 失敗する
+      expect(api.cancelAnswers, hasLength(1));
+
+      await tapText(tester, 'この予約をキャンセルする');
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        '忙しい',
+      );
+      failures.clear();
+      await tapText(tester, 'キャンセルする');
+      expect(api.cancelAnswers, hasLength(2));
+      expect(api.cancelAnswers.last!.reason, StudentCancelReason.other);
+      expect(api.cancelAnswers.last!.note, '忙しい');
+    });
+
+    testWidgets('「やめる」で閉じて開き直すと、選択は捨てられて未選択に戻る', (tester) async {
+      final api = FakeStudentApi(myBookings: [mine(BookingStatus.pending)]);
+      await openById(tester, api);
+
+      await tapText(tester, 'この予約をキャンセルする');
+      await tapText(tester, '体調やけが');
+      await tapText(tester, 'やめる');
+      expect(api.calls.contains('cancelBooking'), isFalse);
+
+      await tapText(tester, 'この予約をキャンセルする');
+      await tapText(tester, 'キャンセルする');
+      expect(api.cancelAnswers, [null]);
     });
 
     testWidgets('キャンセルに失敗したら予約の画面に留まり、失敗の文言を出す', (tester) async {
