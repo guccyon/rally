@@ -3,7 +3,7 @@
 schema_version: "0.1"
 status: draft
 section: governance
-version: 0.13.0    # 正本の版。semver。破る変更（名前・値の削除や意味の変更）は major、足すのは minor、文の直しは patch
+version: 0.14.0    # 正本の版。semver。破る変更（名前・値の削除や意味の変更）は major、足すのは minor、文の直しは patch
 
 lifecycle:
   stages:
@@ -126,6 +126,14 @@ changelog:
   file: specs/design/CHANGELOG.md
   format: 版・日付・変えたもの・理由・効く画面（screens.ts と capture_test.dart の画面の id）・承認（工場か人）
   entries:   # 直近の版だけ。全文は specs/design/CHANGELOG.md
+    - version: 0.14.0
+      date: "2026-12-30"
+      change: >-
+        patterns.yaml の list に、コーチを探す（student-app）が上のお気に入りの欄と下の全員の欄に分ける例外の should を足した
+      reason: >-
+        #1878。お気に入りが人数の中に混ざって探しにくい。どちらの欄も API の順のままで、部品とトークンは変えていない
+      affects: student-app の coach-search・coach-search-w360・coach-search-w402
+      approved_by: 工場（文の追加。must はない）
     - version: 0.13.0
       date: "2026-11-16"
       change: >-
