@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Section } from "@/components/ui/Section";
 
+import { BulkPublishSlots } from "./BulkPublishSlots";
 import { CoachChat } from "./CoachChat";
 import { CoachNotifications, countUnreadNotifications } from "./CoachNotifications";
 import { CoachProfileForm } from "./CoachProfileForm";
@@ -23,11 +24,17 @@ import { StudentNotes } from "./StudentNotes";
 
 type Tab = "tasks" | "slots" | "menus" | "videos" | "chat" | "live" | "notes" | "reviews" | "profile";
 
-/** タブのほかに開ける画面（見出しの「お知らせ」から開く。メニューのタブには並べない）。 */
-export type View = Tab | "notifications";
+/**
+ * タブのほかに開ける画面。お知らせ（見出しから開く）と、予約枠タブの中の「毎週まとめて公開する」（slots_bulk。
+ * URL は `?tab=slots&view=bulk`）。どちらもメニューのタブには並べない。
+ */
+export type View = Tab | "notifications" | "slots_bulk";
 
 /** URL に開いている画面を残すクエリの名前（`/coach?tab=slots`）。値は画面の id。 */
 const TAB_QUERY = "tab";
+/** 予約枠タブの中の画面を URL に残すクエリ（`view=bulk`）。 */
+const VIEW_QUERY = "view";
+const BULK_VIEW = "bulk";
 
 const COACH_PATH = "/coach";
 
@@ -60,6 +67,7 @@ const NOTIFICATION_DESTINATIONS: Record<string, string> = Object.fromEntries(
 
 /** その画面を開いた状態のコーチの画面の URL。開いたときの画面（対応待ち）ならクエリを付けない。 */
 export function coachPath(view: View): string {
+  if (view === "slots_bulk") return `${COACH_PATH}?${new URLSearchParams({ [TAB_QUERY]: "slots", [VIEW_QUERY]: BULK_VIEW })}`;
   return view === "tasks" ? COACH_PATH : `${COACH_PATH}?${new URLSearchParams({ [TAB_QUERY]: view })}`;
 }
 
@@ -67,6 +75,7 @@ export function coachPath(view: View): string {
 export function initialViewFrom(params: Pick<URLSearchParams, "get">): View {
   const value = params.get(TAB_QUERY);
   if (value === "notifications") return value;
+  if (value === "slots" && params.get(VIEW_QUERY) === BULK_VIEW) return "slots_bulk";
   return TABS.find((item) => item.id === value)?.id ?? "tasks";
 }
 
@@ -85,10 +94,13 @@ type Focus = { videoId?: string; threadId?: string; bookingId?: string; studentI
 export function CoachHome({
   token,
   initialView = "tasks",
+  urlView,
   onViewChange,
 }: {
   token: string;
   initialView?: View;
+  /** 今の URL が指す画面。ブラウザの戻る・進むで「毎週まとめて公開する」との行き来が起きたときだけ、画面を URL に合わせる。 */
+  urlView?: View;
   onViewChange?: (view: View) => void;
 }) {
   const api = useMemo(() => coachApi(createApiClient(token)), [token]);
@@ -96,6 +108,13 @@ export function CoachHome({
   const [focus, setFocus] = useState<Focus>({});
   const [tasks, setTasks] = useState<PendingTasks | null>(null);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  // 戻る・進むで URL が変わったとき、まとめ公開の画面に出入りする変化だけ画面に反映する（ほかのタブの切り替えは今の状態のまま）。
+  useEffect(() => {
+    if (urlView === undefined) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- URL（外の状態）に合わせる
+    setTab((current) => (urlView === "slots_bulk" || current === "slots_bulk" ? urlView : current));
+  }, [urlView]);
 
   // 開いたときとタブを切り替えたときに対応待ちを取り直す（ほかの画面で添削を返したり既読にしたりした分を数え直す）。
   // 取り直している間は、前の結果を出したままにする。
@@ -145,7 +164,9 @@ export function CoachHome({
   }
 
   const pendingCount = tasks ? countPendingTasks(tasks) : 0;
-  const current = TABS.find((item) => item.id === tab);
+  // まとめ公開の画面は予約枠タブの中（タブの見出し・選択は予約枠のまま）。
+  const tabId = tab === "slots_bulk" ? "slots" : tab;
+  const current = TABS.find((item) => item.id === tabId);
 
   return (
     <>
@@ -166,7 +187,7 @@ export function CoachHome({
       </div>
       <div role="tablist" aria-label="コーチのメニュー" className="mb-6 flex flex-wrap gap-1 border-b">
         {TABS.map((item) => {
-          const selected = item.id === tab;
+          const selected = item.id === tabId;
           const badge = item.id === "tasks" && pendingCount > 0 ? pendingCount : null;
           return (
             <button
@@ -207,7 +228,7 @@ export function CoachHome({
         </Section>
       )}
       {current && (
-        <div role="tabpanel" id="coach-tab-panel" aria-labelledby={`coach-tab-${tab}`}>
+        <div role="tabpanel" id="coach-tab-panel" aria-labelledby={`coach-tab-${tabId}`}>
           <Section title={current.title}>
             {tab === "tasks" && (
               <div className="space-y-6">
@@ -220,7 +241,15 @@ export function CoachHome({
                 />
               </div>
             )}
-            {tab === "slots" && <PublishSlotForm api={api} />}
+            {tab === "slots" && (
+              <div className="space-y-6">
+                <PublishSlotForm api={api} />
+                <Button variant="secondary" onClick={() => open("slots_bulk")}>
+                  毎週まとめて公開する
+                </Button>
+              </div>
+            )}
+            {tab === "slots_bulk" && <BulkPublishSlots api={api} onBack={() => open("slots")} />}
             {tab === "menus" && <LessonMenus api={api} />}
             {tab === "videos" && <ReturnVideoReviewForm api={api} initialVideoId={focus.videoId} />}
             {tab === "chat" && <CoachChat api={api} initialThreadId={focus.threadId} />}

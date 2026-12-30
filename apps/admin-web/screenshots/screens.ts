@@ -32,6 +32,41 @@ const slotSupplyPeriod = (from: string, to: string, shown: string) => async (pag
   await page.getByText(shown).waitFor();
 };
 
+// 毎週まとめて公開する画面（coach-slots-bulk*）。予約枠タブの入口「毎週まとめて公開する」から開き、条件を入れて進める。
+// 最初の日 10/28（水）・10:00〜11:00・4 週（fixtures の応答と合わせる）。定員 6 を選ぶと、公開の応答だけが「全部重なっていて 0 件」になる（確かめたあとに別の枠が入った）。
+const openBulk = async (page: Page) => {
+  await coachTab("予約枠")(page);
+  await page.getByRole("button", { name: "毎週まとめて公開する" }).click();
+  await page.getByRole("heading", { name: "毎週まとめて公開する" }).waitFor();
+};
+const fillBulk = (capacity?: string) => async (page: Page) => {
+  await openBulk(page);
+  await page.getByLabel("曜日").selectOption({ label: "水" });
+  await page.getByLabel("開始時刻").fill("10:00");
+  await page.getByLabel("終了時刻").fill("11:00");
+  await page.getByLabel("最初の日").fill("2026-10-28");
+  if (capacity) await page.getByLabel("定員").selectOption({ label: capacity });
+};
+const checkBulk = (capacity?: string) => async (page: Page) => {
+  await fillBulk(capacity)(page);
+  await page.getByRole("button", { name: "内容を確かめる" }).click();
+  await page.getByRole("heading", { name: "内容の確認" }).waitFor();
+};
+const confirmBulk = async (page: Page) => {
+  await checkBulk()(page);
+  await page.getByRole("button", { name: "10/28（水）を外す" }).waitFor();
+  await page.getByRole("button", { name: "11/4（水）を外す" }).click();
+  await page.getByRole("button", { name: /件を公開する$/ }).click();
+  await page.getByRole("alertdialog").waitFor();
+};
+const publishBulk = (capacity?: string) => async (page: Page) => {
+  await checkBulk(capacity)(page);
+  if (!capacity) await page.getByRole("button", { name: "11/4（水）を外す" }).click();
+  await page.getByRole("button", { name: /^(\d+ 件を)?公開する$/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: /件を公開する$/ }).click();
+  await page.getByRole("heading", { name: "結果" }).waitFor();
+};
+
 // 予約の詳細を読み終わるまで待つ（「予約の詳細を読み込んでいます…」は撮る側の「読み込み中」の待ちに当たらない）。
 const bookingDetailLoaded = async (page: Page) => {
   await page.getByText("状態が変わった記録").waitFor();
@@ -141,6 +176,41 @@ export const SCREENS: Screen[] = [
       await page.getByRole("button", { name: "枠を公開" }).click();
       await page.getByRole("alert").filter({ hasText: "開始の日時が過去" }).waitFor();
     },
+  },
+  {
+    id: "coach-slots-bulk",
+    title: "コーチ: 予約枠（毎週まとめて公開する・条件）",
+    role: "coach",
+    path: "/coach",
+    open: openBulk,
+  },
+  {
+    id: "coach-slots-bulk-check",
+    title: "コーチ: 予約枠（毎週まとめて公開する・内容の確認）",
+    role: "coach",
+    path: "/coach",
+    open: checkBulk(),
+  },
+  {
+    id: "coach-slots-bulk-confirm",
+    title: "コーチ: 予約枠（毎週まとめて公開する・確認のダイアログ）",
+    role: "coach",
+    path: "/coach",
+    open: confirmBulk,
+  },
+  {
+    id: "coach-slots-bulk-result",
+    title: "コーチ: 予約枠（毎週まとめて公開する・結果は一部失敗）",
+    role: "coach",
+    path: "/coach",
+    open: publishBulk(),
+  },
+  {
+    id: "coach-slots-bulk-zero",
+    title: "コーチ: 予約枠（毎週まとめて公開する・公開できたスロットが 0 件）",
+    role: "coach",
+    path: "/coach",
+    open: publishBulk("6 人"),
   },
   {
     id: "coach-lesson-menus",

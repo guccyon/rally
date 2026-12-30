@@ -571,10 +571,24 @@ const LIVE_SESSION_RECORDS: Schemas["LiveLessonSessionRecord"][] = [
   },
 ];
 
+/** 毎週まとめて公開する画面（coach-slots-bulk*）の 1 回分。第 1 回は 2026-10-28（水）10:00 JST、以降 7 日ごと。 */
+function weeklyOccurrence(week: number, outcome: Schemas["WeeklySlotOutcome"]): Schemas["WeeklySlotOccurrence"] {
+  const start = Date.parse("2026-10-28T01:00:00Z") + week * 7 * 24 * 3_600_000;
+  return {
+    starts_at: new Date(start).toISOString(),
+    ends_at: new Date(start + 3_600_000).toISOString(),
+    outcome,
+    ...(outcome === "published" ? { slot_id: id("dddd", week + 1) } : {}),
+    ...(outcome === "overlaps" ? { overlapping_slot_id: id("eeee", 1) } : {}),
+  };
+}
+
 export type Fixture = {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
   query?: Record<string, string>;
+  /** 依頼の本文にこの文字列を含むときだけ当たる（同じ経路で応答を分けたい画面用。先に書いたものが優先） */
+  bodyIncludes?: string;
   status?: number;
   body: unknown;
 };
@@ -677,6 +691,43 @@ export const FIXTURES: Fixture[] = [
     path: "/slots",
     status: 422,
     body: { code: "validation_failed", message: "starts_at is in the past" } satisfies Schemas["Error"],
+  },
+  {
+    // 毎週まとめて公開する: 確かめる。11/18 だけ重なる
+    method: "POST",
+    path: "/slots/weekly-preview",
+    body: {
+      occurrences: [
+        weeklyOccurrence(0, "publishable"),
+        weeklyOccurrence(1, "publishable"),
+        weeklyOccurrence(2, "publishable"),
+        weeklyOccurrence(3, "overlaps"),
+      ],
+      publishable_count: 3,
+    } satisfies Schemas["WeeklySlotPreview"],
+  },
+  {
+    // 毎週まとめて公開する: 公開。定員 6 は 200 で published_count 0（確かめたあとに別の枠が入った）、ほかは一部失敗（11/4 を外した 2 件のうち 1 件。11/11 に別の枠が入った）
+    method: "POST",
+    path: "/slots/weekly",
+    bodyIncludes: '"capacity":6',
+    body: {
+      occurrences: [0, 1, 2, 3].map((week) => weeklyOccurrence(week, "overlaps")),
+      published_count: 0,
+    } satisfies Schemas["WeeklySlotPublicationResult"],
+  },
+  {
+    method: "POST",
+    path: "/slots/weekly",
+    body: {
+      occurrences: [
+        weeklyOccurrence(0, "published"),
+        weeklyOccurrence(1, "excluded"),
+        weeklyOccurrence(2, "overlaps"),
+        weeklyOccurrence(3, "overlaps"),
+      ],
+      published_count: 1,
+    } satisfies Schemas["WeeklySlotPublicationResult"],
   },
   { method: "GET", path: "/coaches/me/videos", body: { videos: VIDEOS } satisfies Schemas["CoachVideoList"] },
   {
