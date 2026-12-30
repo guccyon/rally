@@ -109,9 +109,13 @@ Future<void> tapText(WidgetTester tester, String text) async {
 /// ボタンへ渡すので、閉じ始めたダイアログのボタンが 2 回押される（#1513）。ここでもセマンティクスの tap で押す。
 Future<void> doubleTapInOneFrame(WidgetTester tester, Finder finder) async {
   final semantics = tester.ensureSemantics();
-  final node = tester.getSemantics(finder);
-  node.owner!.performAction(node.id, SemanticsAction.tap);
-  node.owner!.performAction(node.id, SemanticsAction.tap);
-  await tester.pumpAndSettle();
-  semantics.dispose();
+  // 開いたままのハンドルはテストの終わりで落とされる（addTearDown では間に合わない）ので、try / finally で解放する
+  try {
+    final node = tester.getSemantics(finder);
+    node.owner!.performAction(node.id, SemanticsAction.tap);
+    node.owner!.performAction(node.id, SemanticsAction.tap);
+    await tester.pumpAndSettle();
+  } finally {
+    semantics.dispose();
+  }
 }
