@@ -847,6 +847,48 @@ async fn slot_starting_in_the_past_or_now_is_422_and_not_listed() {
 }
 
 #[tokio::test]
+async fn slot_starting_more_than_one_year_ahead_is_422_and_not_listed() {
+    let app = app();
+    // 現在時刻（2026-10-26T00:00:00Z）の 366 日後は 2027-10-27T00:00:00Z。
+    // 1 秒でも先なら先すぎる（年の打ち間違いの 2099 年も）
+    for starts_at in ["2027-10-27T00:00:01Z", "2099-01-01T10:00:00Z"] {
+        let (status, body) = post_slots(
+            &app.router,
+            Some(COACH_A),
+            slot("tennis", starts_at, "2099-01-01T12:00:00Z"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(body["code"], "validation_failed", "{body}");
+        let message = body["message"].as_str().unwrap_or_default();
+        assert!(
+            message.contains("1 年") || message.contains("366 日"),
+            "先すぎると分かる理由が要る: {body}"
+        );
+    }
+    let near = publish(&app.router, COACH_A, "tennis", 10).await;
+
+    let (_, body) = get_slots(&app.router, Some(STUDENT), "sport=tennis").await;
+    assert_eq!(item_ids(&body), [near]);
+}
+
+#[tokio::test]
+async fn slot_starting_exactly_366_days_ahead_is_published_and_listed() {
+    let app = app();
+    let (status, body) = post_slots(
+        &app.router,
+        Some(COACH_A),
+        slot("tennis", "2027-10-27T00:00:00Z", "2027-10-27T01:00:00Z"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let id = body["slot_id"].as_str().unwrap().to_string();
+
+    let (_, body) = get_slots(&app.router, Some(STUDENT), "sport=tennis").await;
+    assert_eq!(item_ids(&body), [id]);
+}
+
+#[tokio::test]
 async fn search_pages_through_results_with_next_cursor() {
     let app = app();
     let mut expected = Vec::new();

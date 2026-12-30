@@ -114,6 +114,7 @@ impl From<CreateBookingError> for ApiError {
             }
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOverlaps { .. }
             | SchedulingError::SlotOfAnotherCoach
             | SchedulingError::SlotCapacityOutOfRange { .. }
@@ -163,6 +164,7 @@ impl From<ConfirmBookingError> for ApiError {
             }
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOverlaps { .. }
             | SchedulingError::SlotOfAnotherCoach
             | SchedulingError::SlotCapacityOutOfRange { .. }
@@ -211,6 +213,7 @@ impl From<CancelBookingError> for ApiError {
             }
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOverlaps { .. }
             | SchedulingError::SlotOfAnotherCoach
             | SchedulingError::SlotNotOpen { .. }
@@ -261,6 +264,7 @@ impl From<PublishSlotError> for ApiError {
             }
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOfAnotherCoach
             | SchedulingError::SlotNotOpen { .. }
             | SchedulingError::SlotCapacityOutOfRange { .. }
@@ -318,6 +322,7 @@ impl From<WithdrawSlotError> for ApiError {
             } => Self::conflict("slot_already_closed", describe(&error)),
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOverlaps { .. }
             | SchedulingError::SlotNotOpen { .. }
             | SchedulingError::SlotCapacityOutOfRange { .. }
@@ -372,6 +377,7 @@ impl From<ListBookingsError> for ApiError {
             | SchedulingError::BookingPeriodTooLong { .. } => Self::from(error),
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOverlaps { .. }
             | SchedulingError::SlotOfAnotherCoach
             | SchedulingError::SlotNotOpen { .. }
@@ -423,6 +429,7 @@ impl From<ChangeCoachAcceptanceError> for ApiError {
             }
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOverlaps { .. }
             | SchedulingError::SlotOfAnotherCoach
             | SchedulingError::SlotNotOpen { .. }
@@ -480,6 +487,7 @@ impl From<CoachLeaveError> for ApiError {
             }
             SchedulingError::SlotEndsBeforeItStarts
             | SchedulingError::SlotStartsInThePast
+            | SchedulingError::SlotStartsTooFarAhead
             | SchedulingError::SlotOverlaps { .. }
             | SchedulingError::SlotOfAnotherCoach
             | SchedulingError::SlotNotOpen { .. }
@@ -517,6 +525,10 @@ fn describe(error: &SchedulingError) -> String {
         SchedulingError::SlotEndsBeforeItStarts => "スロットの開始が終了より前でない".to_string(),
         SchedulingError::SlotStartsInThePast => {
             "過去の開始の枠は公開できない（開始は現在時刻より後にする）".to_string()
+        }
+        SchedulingError::SlotStartsTooFarAhead => {
+            "開始が先すぎる枠は公開できない（開始は公開する時刻から 1 年（366 日）以内にする）"
+                .to_string()
         }
         SchedulingError::SlotOverlaps { existing } => format!(
             "同じコーチの枠（{}）と期間が重なる",
@@ -636,6 +648,10 @@ mod tests {
             (
                 SchedulingError::SlotStartsInThePast,
                 "過去の開始の枠は公開できない（開始は現在時刻より後にする）",
+            ),
+            (
+                SchedulingError::SlotStartsTooFarAhead,
+                "開始が先すぎる枠は公開できない（開始は公開する時刻から 1 年（366 日）以内にする）",
             ),
             (
                 SchedulingError::SlotOverlaps {
@@ -797,6 +813,7 @@ mod tests {
             match error {
                 SchedulingError::SlotEndsBeforeItStarts
                 | SchedulingError::SlotStartsInThePast
+                | SchedulingError::SlotStartsTooFarAhead
                 | SchedulingError::SlotOverlaps { .. }
                 | SchedulingError::SlotOfAnotherCoach
                 | SchedulingError::SlotNotOpen { .. }

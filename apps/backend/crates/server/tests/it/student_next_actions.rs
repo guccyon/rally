@@ -7,6 +7,7 @@
 //! Postgres の組み立ては既定では走らない（`#[ignore]`）。`DATABASE_URL` を設定して
 //! `cargo test -p server --test it student_next_actions:: -- --include-ignored` で走らせる。
 
+use crate::future_day;
 use application::{
     clock::SystemClock,
     identity::{RegisterAccount, RegisterAccountCommand, TokenClaims, TokenIssuer},
@@ -118,8 +119,8 @@ async fn booking_flow_returns_next_actions(router: Router, coach: String, headqu
             Some(&coach),
             json!({
                 "sport": "tennis",
-                "starts_at": "2099-01-01T10:00:00Z",
-                "ends_at": "2099-01-01T11:00:00Z",
+                "starts_at": format!("{}T10:00:00Z", future_day(0)),
+                "ends_at": format!("{}T11:00:00Z", future_day(0)),
             }),
         ),
     )
@@ -143,7 +144,10 @@ async fn booking_flow_returns_next_actions(router: Router, coach: String, headqu
     assert_eq!(actions[0]["kind"], "confirm_booking");
     assert_eq!(actions[0]["booking_id"], booking["booking_id"]);
     assert_eq!(actions[0]["is_trial"], true);
-    assert_eq!(actions[0]["starts_at"], "2099-01-01T10:00:00Z");
+    assert_eq!(
+        actions[0]["starts_at"],
+        format!("{}T10:00:00Z", future_day(0))
+    );
     assert_eq!(actions[0]["sport"], "tennis");
 
     // ほかの生徒には返らない
