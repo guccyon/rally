@@ -418,7 +418,11 @@ describe("コーチのチャット", () => {
     await user.click(within(form).getByRole("button", { name: "添削を返却" }));
 
     expect(returnVideoReview).toHaveBeenCalledWith(VIDEO_ID, { comment: "腰の回転を早めましょう" });
-    expect(await screen.findByRole("status")).toHaveTextContent("佐藤さんに添削を返却しました");
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("status").filter((node) => node.textContent?.includes("佐藤さんに添削を返却しました")),
+      ).toHaveLength(1),
+    );
     expect(listMessages).toHaveBeenCalledTimes(2);
     expect(listMyCoachVideos).toHaveBeenCalledTimes(2);
     expect(api.listMessageThreads).toHaveBeenCalledTimes(2);

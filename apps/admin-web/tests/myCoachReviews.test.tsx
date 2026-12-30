@@ -343,7 +343,11 @@ describe("自分の評価への返信", () => {
     );
     expect(within(row).getByLabelText("返信")).toHaveValue("ありがとうございます");
     expect(within(row).queryByRole("region", { name: "あなたの返信" })).not.toBeInTheDocument();
-    expect(within(row).queryByRole("status")).not.toBeInTheDocument();
+    expect(
+      within(row)
+        .queryAllByRole("status")
+        .filter((node) => node.textContent?.includes("返信を保存しました")),
+    ).toHaveLength(0);
   });
 
   test("本部の画面と同じ一覧の部品でも、返信の欄を渡さなければ出さない", async () => {

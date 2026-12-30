@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, type RefObject, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
@@ -51,6 +51,25 @@ export function ReplyPhrasePicker({
   const toggleRef = useRef<HTMLButtonElement>(null);
   // 開き直したあとに前の読み込みの結果が来ても、新しいほうだけを使う。
   const requestId = useRef(0);
+  const announceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 部品が外れたときに、読み上げの予約を片付ける。
+  useEffect(
+    () => () => {
+      if (announceTimer.current) clearTimeout(announceTimer.current);
+    },
+    [],
+  );
+
+  function announce(text: string) {
+    if (announceTimer.current) clearTimeout(announceTimer.current);
+    // 同じ文を続けて入れても中身が変わったものとして読まれるよう、一度空にしてから次のタスクで入れる。
+    setAnnouncement("");
+    announceTimer.current = setTimeout(() => {
+      announceTimer.current = null;
+      setAnnouncement(text);
+    }, 0);
+  }
 
   async function load() {
     const id = ++requestId.current;
@@ -62,6 +81,7 @@ export function ReplyPhrasePicker({
 
   function onToggle() {
     setTooLong(false);
+    if (announceTimer.current) clearTimeout(announceTimer.current);
     setAnnouncement("");
     if (open) {
       requestId.current++;
@@ -80,7 +100,7 @@ export function ReplyPhrasePicker({
     }
     onInsert(result.value);
     onOpenChange(false);
-    setAnnouncement(`「${phrase.title}」を入れました。`);
+    announce(`「${phrase.title}」を入れました。`);
     fieldRef.current?.focus();
   }
 
@@ -105,12 +125,11 @@ export function ReplyPhrasePicker({
       >
         定型文
       </Button>
-      {/* 入れたときだけ出す（常に出すと、画面にほかの status があるときに 1 つだけを探す所が迷う）。 */}
-      {announcement && (
-        <span role="status" className="sr-only">
-          {announcement}
-        </span>
-      )}
+      {/* 読み上げ用の live 領域は、部品がある間ずっと空のまま置き、入れたときに中身だけを差し替える
+          （文と一緒に新しく足すと、スクリーンリーダーが読まないことがある）。欄の開閉の外に置く。 */}
+      <span role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
       {open && (
         <fieldset className="w-full space-y-2 rounded-md border p-2" onKeyDown={onKeyDown}>
           <legend className="px-1 text-sm">入れる定型文を選んでください</legend>

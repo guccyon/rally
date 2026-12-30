@@ -151,10 +151,31 @@ describe.each(HOSTS)("定型文の欄: $name", (host) => {
     expect(field).toHaveFocus();
     expect(screen.queryByRole("group", { name: "入れる定型文を選んでください" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "定型文" })).toHaveAttribute("aria-expanded", "false");
-    const announced = screen
-      .getAllByRole("status")
-      .filter((node) => node.textContent === "「持ち物」を入れました。");
-    expect(announced).toHaveLength(1);
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole("status").filter((node) => node.textContent === "「持ち物」を入れました。"),
+      ).toHaveLength(1),
+    );
+  });
+
+  test("読み上げ用の status は欄を開く前から空で DOM にあり、入れると同じ要素の中身だけが変わる（欄が閉じても残る・同じ定型文をもう一度入れても入る）", async () => {
+    const { user } = await host.mount(vi.fn<Listing>(async () => ok(COACH_REPLY_PHRASES)));
+    const toggle = screen.getByRole("button", { name: "定型文" });
+    const live = screen.getAllByRole("status").find((node) => node.textContent === "");
+    expect(live).toBeDefined();
+
+    await user.click(toggle);
+    await user.click(await screen.findByRole("button", { name: "定型文「お礼」を入れる" }));
+    await waitFor(() => expect(live!.textContent).toBe("「お礼」を入れました。"));
+    // 欄が閉じたあとも、同じ要素が DOM に残る。
+    expect(live!.isConnected).toBe(true);
+    expect(screen.queryByRole("group", { name: "入れる定型文を選んでください" })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(live!.textContent).toBe("");
+    await user.click(await screen.findByRole("button", { name: "定型文「お礼」を入れる" }));
+    await waitFor(() => expect(live!.textContent).toBe("「お礼」を入れました。"));
+    expect(live!.isConnected).toBe(true);
   });
 
   test("Esc で閉じて、フォーカスを「定型文」ボタンに戻す。入力欄の文は変わらない", async () => {
