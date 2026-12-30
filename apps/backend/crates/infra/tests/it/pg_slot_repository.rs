@@ -7,6 +7,7 @@
 //! `cargo test -p infra -- --include-ignored` で走らせる。
 
 use std::{
+    collections::BTreeSet,
     num::NonZeroUsize,
     time::{Duration, SystemTime},
 };
@@ -17,9 +18,9 @@ use application::{
     in_memory::{FixedClock, RecordingAnalyticsSink},
     profile::ProfileCoachIntroductionLookup,
     scheduling::{
-        BookingRepository, ListCoachSlots, ListCoachSlotsQuery, PublishSlot, PublishSlotCommand,
-        PublishSlotError, ReserveSlotError, SearchSlots, SearchSlotsQuery, SlotRepository,
-        WithdrawSlot, WithdrawSlotCommand, WithdrawSlotError,
+        AddToCalendarError, BookingRepository, ListCoachSlots, ListCoachSlotsQuery, PublishSlot,
+        PublishSlotCommand, PublishSlotError, ReserveSlotError, SearchSlots, SearchSlotsQuery,
+        SlotRepository, WithdrawSlot, WithdrawSlotCommand, WithdrawSlotError,
     },
 };
 use domain::{
@@ -29,7 +30,10 @@ use domain::{
         LessonMenuName,
     },
     identity::AccountId,
-    scheduling::{Booking, SchedulingError, Slot, SlotCapacity, SlotId, SlotStatus},
+    scheduling::{
+        Booking, SchedulingError, SeriesOccurrence, SeriesOccurrenceOutcome, SeriesWeeks, Slot,
+        SlotCapacity, SlotId, SlotStatus, WeeklySlotSeries,
+    },
 };
 use infra::{PgAccountRepository, PgBookingRepository, PgLessonMenuRepository, PgSlotRepository};
 use sqlx::PgPool;
@@ -942,4 +946,275 @@ async fn withdrawal_and_a_concurrent_reservation_do_not_both_succeed(pool: PgPoo
             (reserved, withdrawn) => panic!("{reserved:?} / {withdrawn:?}"),
         }
     }
+}
+
+// ---- 毎週のまとめ公開（add_series_to_calendar） ----
+
+const WEEK_HOURS: u64 = 168;
+
+fn series_of(coach_id: AccountId, from: u64, to: u64, weeks: u8) -> WeeklySlotSeries {
+    WeeklySlotSeries::new(
+        coach_id,
+        Sport::Tennis,
+        at(from),
+        at(to),
+        SeriesWeeks::new(weeks).unwrap(),
+        SlotCapacity::ONE,
+        None,
+    )
+    .unwrap()
+}
+
+/// 本物の `plan`（domain の判定）を通して、まとめて保存する（現在時刻は 0 時、公開しない週なし）。
+async fn publish_series(
+    slots: &PgSlotRepository,
+    coach_id: AccountId,
+    series: &WeeklySlotSeries,
+) -> Result<Vec<SeriesOccurrence>, AddToCalendarError> {
+    slots
+        .add_series_to_calendar(coach_id, series.span(), |calendar| {
+            series.plan(calendar, at(0), &BTreeSet::new(), |starts_at, ends_at| {
+                Slot::publish(
+                    slots.next_id(),
+                    coach_id,
+                    Sport::Tennis,
+                    starts_at,
+                    ends_at,
+                    SlotCapacity::ONE,
+                )
+            })
+        })
+        .await
+}
+
+fn publishable(occurrences: &[SeriesOccurrence]) -> Vec<Slot> {
+    occurrences
+        .iter()
+        .filter_map(|o| match &o.outcome {
+            SeriesOccurrenceOutcome::Publishable(slot) => Some(slot.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+async fn slot_count(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM scheduling.slots")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn series_saves_every_publishable_slot_and_reads_them_back(pool: PgPool) {
+    let coach_id = coach(&pool).await;
+    let slots = PgSlotRepository::new(pool.clone());
+
+    let occurrences = publish_series(&slots, coach_id, &series_of(coach_id, 100, 101, 4))
+        .await
+        .unwrap();
+
+    let saved = publishable(&occurrences);
+    assert_eq!(saved.len(), 4);
+    let mut read = slots.slots_of_coach(coach_id).await.unwrap();
+    read.sort_by_key(Slot::starts_at);
+    assert_eq!(read, saved, "全部の枠が同じ中身で読み戻せる");
+    assert_eq!(
+        read.iter().map(Slot::starts_at).collect::<Vec<_>>(),
+        (0..4).map(|k| at(100 + WEEK_HOURS * k)).collect::<Vec<_>>()
+    );
+    assert!(read.iter().all(|s| s.status() == SlotStatus::Open));
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn series_sees_existing_slots_in_its_span_and_reports_overlaps(pool: PgPool) {
+    let coach_id = coach(&pool).await;
+    let other_coach = coach(&pool).await;
+    let slots = PgSlotRepository::new(pool.clone());
+    let use_case = publish_slot(&pool);
+    // 第 2 回（268 時）と重なる枠。別のコーチの同じ時間の枠は関係しない
+    let existing = use_case
+        .execute(command(
+            coach_id,
+            Sport::Tennis,
+            100 + WEEK_HOURS,
+            102 + WEEK_HOURS,
+        ))
+        .await
+        .unwrap();
+    use_case
+        .execute(command(other_coach, Sport::Tennis, 100, 101))
+        .await
+        .unwrap();
+
+    let occurrences = publish_series(&slots, coach_id, &series_of(coach_id, 100, 101, 3))
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        occurrences[0].outcome,
+        SeriesOccurrenceOutcome::Publishable(_)
+    ));
+    assert!(
+        matches!(
+            occurrences[1].outcome,
+            SeriesOccurrenceOutcome::Overlaps { existing: id } if id == existing.id()
+        ),
+        "{:?}",
+        occurrences[1]
+    );
+    assert!(matches!(
+        occurrences[2].outcome,
+        SeriesOccurrenceOutcome::Publishable(_)
+    ));
+    // 既存 1 + 別のコーチ 1 + 公開した 2。重なった回は保存しない
+    assert_eq!(slot_count(&pool).await, 4);
+    assert_eq!(slots.slots_of_coach(coach_id).await.unwrap().len(), 3);
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn series_with_nothing_publishable_runs_no_insert_and_succeeds(pool: PgPool) {
+    let coach_id = coach(&pool).await;
+    let slots = PgSlotRepository::new(pool.clone());
+    let use_case = publish_slot(&pool);
+    for k in 0..2 {
+        use_case
+            .execute(command(
+                coach_id,
+                Sport::Tennis,
+                100 + WEEK_HOURS * k,
+                101 + WEEK_HOURS * k,
+            ))
+            .await
+            .unwrap();
+    }
+
+    let occurrences = publish_series(&slots, coach_id, &series_of(coach_id, 100, 101, 2))
+        .await
+        .unwrap();
+
+    assert!(publishable(&occurrences).is_empty());
+    assert_eq!(slot_count(&pool).await, 2);
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn series_leaves_nothing_when_the_insert_fails_midway(pool: PgPool) {
+    let coach_id = coach(&pool).await;
+    let slots = PgSlotRepository::new(pool.clone());
+    let kept = publish_slot(&pool)
+        .execute(command(coach_id, Sport::Tennis, 10, 11))
+        .await
+        .unwrap();
+
+    // plan が同じ SlotId の枠を 2 つ Publishable で返す → 主キーの衝突で INSERT が落ちる
+    let same_id = slots.next_id();
+    let result = slots
+        .add_series_to_calendar(coach_id, (at(100), at(300)), |_calendar| {
+            let slot = |from: u64| {
+                Slot::publish(
+                    same_id,
+                    coach_id,
+                    Sport::Tennis,
+                    at(from),
+                    at(from + 1),
+                    SlotCapacity::ONE,
+                )
+                .unwrap()
+            };
+            Ok(vec![
+                SeriesOccurrence {
+                    starts_at: at(100),
+                    ends_at: at(101),
+                    outcome: SeriesOccurrenceOutcome::Publishable(slot(100)),
+                },
+                SeriesOccurrence {
+                    starts_at: at(268),
+                    ends_at: at(269),
+                    outcome: SeriesOccurrenceOutcome::Publishable(slot(268)),
+                },
+            ])
+        })
+        .await;
+
+    assert!(
+        matches!(result, Err(AddToCalendarError::Unavailable(_))),
+        "{result:?}"
+    );
+    assert_eq!(slot_count(&pool).await, 1, "どちらの枠も残らない");
+    assert_eq!(slots.slots_of_coach(coach_id).await.unwrap(), vec![kept]);
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn series_leaves_nothing_when_plan_fails(pool: PgPool) {
+    let coach_id = coach(&pool).await;
+    let slots = PgSlotRepository::new(pool.clone());
+
+    // plan が、カレンダーに枠を入れた後で Err を返しても、何も保存しない
+    let result = slots
+        .add_series_to_calendar(coach_id, (at(100), at(300)), |calendar| {
+            calendar.publish(
+                Slot::publish(
+                    SlotId::from_u128(1),
+                    coach_id,
+                    Sport::Tennis,
+                    at(100),
+                    at(101),
+                    SlotCapacity::ONE,
+                )
+                .unwrap(),
+            )?;
+            Err(SchedulingError::NothingToPublish)
+        })
+        .await;
+
+    assert!(
+        matches!(
+            result,
+            Err(AddToCalendarError::Rejected(
+                SchedulingError::NothingToPublish
+            ))
+        ),
+        "{result:?}"
+    );
+    assert_eq!(slot_count(&pool).await, 0);
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn concurrent_overlapping_series_save_only_one_of_them(pool: PgPool) {
+    let coach_id = coach(&pool).await;
+    let slots = PgSlotRepository::new(pool.clone());
+    for round in 0..10_u64 {
+        // 公開できる範囲（現在から 366 日 = 8784 時間）に 10 周が収まるよう、周の間隔は 500 時間（1 周は約 340 時間）
+        let hour = 100 + round * 500;
+        // 3 回とも互いに重なる 2 つの並び（A は hour〜hour+2、B は hour+1〜hour+3）
+        let a = series_of(coach_id, hour, hour + 2, 3);
+        let b = series_of(coach_id, hour + 1, hour + 3, 3);
+        let (ra, rb) = tokio::join!(
+            publish_series(&slots, coach_id, &a),
+            publish_series(&slots, coach_id, &b),
+        );
+        let counts = [
+            publishable(&ra.unwrap()).len(),
+            publishable(&rb.unwrap()).len(),
+        ];
+        assert!(
+            counts == [3, 0] || counts == [0, 3],
+            "round {round}: 重なる並びが両方は保存されない: {counts:?}"
+        );
+    }
+    assert_eq!(slot_count(&pool).await, 30);
+    let overlapping_pairs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM scheduling.slots a JOIN scheduling.slots b
+           ON a.coach_id = b.coach_id AND a.slot_id < b.slot_id
+          AND a.starts_at < b.ends_at AND b.starts_at < a.ends_at",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(overlapping_pairs, 0);
 }

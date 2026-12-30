@@ -1,6 +1,7 @@
 //! messaging のユースケースとポート。
 
 mod chat_gate;
+pub mod coach_reply_phrase_id_uuid;
 mod coach_reply_phrase_repository;
 mod create_my_reply_phrase;
 mod create_my_reply_phrase_command;

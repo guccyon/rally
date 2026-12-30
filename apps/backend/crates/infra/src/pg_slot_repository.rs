@@ -1,5 +1,7 @@
 //! スロットの保存先（Postgres の `scheduling.slots`）。
 
+use std::time::SystemTime;
+
 use application::{
     Unavailable,
     catalog::lesson_menu_id_uuid,
@@ -9,12 +11,12 @@ use application::{
 use domain::{
     identity::AccountId,
     scheduling::{
-        BookingStatus, CoachAcceptanceStatus, CoachCalendar, SchedulingError, Slot, SlotCapacity,
-        SlotId, SlotSeats, SlotStatus,
+        BookingStatus, CoachAcceptanceStatus, CoachCalendar, SchedulingError, SeriesOccurrence,
+        SeriesOccurrenceOutcome, Slot, SlotCapacity, SlotId, SlotSeats, SlotStatus,
     },
 };
 use sqlx::{
-    PgPool, Postgres, Row, Transaction,
+    PgPool, Postgres, QueryBuilder, Row, Transaction,
     postgres::PgRow,
     types::{Uuid, time::OffsetDateTime},
 };
@@ -181,6 +183,75 @@ impl SlotRepository for PgSlotRepository {
         .await
         .map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)
+    }
+
+    async fn add_series_to_calendar<F>(
+        &self,
+        coach_id: AccountId,
+        span: (SystemTime, SystemTime),
+        plan: F,
+    ) -> Result<Vec<SeriesOccurrence>, AddToCalendarError>
+    where
+        F: FnOnce(&mut CoachCalendar) -> Result<Vec<SeriesOccurrence>, SchedulingError> + Send,
+    {
+        let coach_uuid = account_id_uuid::to_uuid(coach_id);
+        let mut tx = self.pool.begin().await.map_err(unavailable)?;
+        Self::lock_coach(&mut tx, coach_uuid)
+            .await
+            .map_err(unavailable)?;
+
+        // span に重なる同じコーチの枠（状態を問わない。時間を占めるかは domain が決める）
+        let rows: Vec<SlotRow> = sqlx::query_as(concat!(
+            "SELECT ",
+            slot_columns!(),
+            " FROM scheduling.slots s
+             WHERE s.coach_id = $1 AND s.starts_at < $3 AND s.ends_at > $2"
+        ))
+        .bind(coach_uuid)
+        .bind(timestamp(span.0))
+        .bind(timestamp(span.1))
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(unavailable)?;
+        let existing = rows
+            .into_iter()
+            .map(slot_from_row)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(AddToCalendarError::Unavailable)?;
+        let mut calendar = CoachCalendar::new(coach_id, existing)
+            .map_err(|e| AddToCalendarError::Unavailable(Unavailable::new(e)))?;
+        let occurrences = plan(&mut calendar).map_err(AddToCalendarError::Rejected)?;
+
+        let publishable: Vec<&Slot> = occurrences
+            .iter()
+            .filter_map(|o| match &o.outcome {
+                SeriesOccurrenceOutcome::Publishable(slot) => Some(slot),
+                _ => None,
+            })
+            .collect();
+        if !publishable.is_empty() {
+            let mut insert = QueryBuilder::<Postgres>::new(
+                "INSERT INTO scheduling.slots
+                     (slot_id, coach_id, sport, starts_at, ends_at, status, capacity, lesson_menu_id) ",
+            );
+            insert.push_values(publishable, |mut row, slot| {
+                row.push_bind(slot_id_uuid::to_uuid(slot.id()))
+                    .push_bind(coach_uuid)
+                    .push_bind(sport_value(slot.sport()))
+                    .push_bind(timestamp(slot.starts_at()))
+                    .push_bind(timestamp(slot.ends_at()))
+                    .push_bind(slot_status_value(slot.status()))
+                    .push_bind(i16::from(slot.capacity().value()))
+                    .push_bind(slot.lesson_menu_id().map(lesson_menu_id_uuid::to_uuid));
+            });
+            insert
+                .build()
+                .execute(&mut *tx)
+                .await
+                .map_err(unavailable)?;
+        }
+        tx.commit().await.map_err(unavailable)?;
+        Ok(occurrences)
     }
 
     async fn update<F>(&self, slot_id: SlotId, update: F) -> Result<Slot, UpdateSlotError>

@@ -23,6 +23,7 @@ mod pg_announcement_repository;
 mod pg_booking_repository;
 mod pg_coach_acceptance_repository;
 mod pg_coach_leave_repository;
+mod pg_coach_reply_phrase_repository;
 mod pg_coach_student_lookup;
 mod pg_coach_student_note_repository;
 mod pg_entitlement_repository;
