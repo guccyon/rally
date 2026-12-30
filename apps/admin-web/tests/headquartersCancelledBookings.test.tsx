@@ -270,6 +270,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: "",
       sport: "",
       cancelledBy: "",
+      cancelReason: "",
     });
 
     await user.selectOptions(select, "すべて");
@@ -373,6 +374,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: FOREHAND,
       sport: "",
       cancelledBy: "",
+      cancelReason: "",
     });
     expect(await screen.findByText(/^レッスンメニューで絞っています:/)).toHaveTextContent(
       "レッスンメニューで絞っています: フォアハンドの基礎",
@@ -480,6 +482,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: "",
       sport: "tennis",
       cancelledBy: "",
+      cancelReason: "",
     });
     expect(await screen.findByText("2026年10月20日（火） 〜 2026年10月26日（月）・テニス 1 件")).toBeInTheDocument();
 
@@ -568,6 +571,7 @@ describe("本部のキャンセルされた予約", () => {
       lessonMenuId: "",
       sport: "",
       cancelledBy: "headquarters",
+      cancelReason: "",
     });
     expect(
       await screen.findByText("2026年10月20日（火） 〜 2026年10月26日（月）・キャンセルした人: 本部・1 件"),
