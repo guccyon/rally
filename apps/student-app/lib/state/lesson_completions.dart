@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../api/student_api.dart';
+import 'lesson_review.dart';
 import 'student_flow.dart';
 
 /// 受けたレッスン（生徒の完了したレッスン。glossary の lesson_completion）の画面の状態。画面の段（[FlowStep]）と、
@@ -48,6 +49,24 @@ class LessonCompletionsNotifier extends Notifier<LessonCompletionsState> {
   StudentApi get _api => ref.read(studentApiProvider);
 
   StudentFlowNotifier get _flow => ref.read(studentFlowProvider.notifier);
+
+  /// 受けたレッスンの画面の 2 つの欄。まだ評価していない（上）と評価した（下）に分ける。
+  /// 評価済みの判定は API の `isReviewed` か、一覧を読んだあとにこの端末で評価したか（[LessonReviewState.isReviewed]）で、
+  /// ここの 1 か所だけで決める（画面の「評価する」の出し分けも [sections] の欄で決め、判定を別に持たない）。
+  /// 欄の中は `listMyLessonCompletions` の順（完了の新しい順）のまま並べ替えない
+  ({List<MyLessonCompletion> unreviewed, List<MyLessonCompletion> reviewed})
+  sections() {
+    final review = ref.read(lessonReviewProvider);
+    final unreviewed = <MyLessonCompletion>[];
+    final reviewed = <MyLessonCompletion>[];
+    for (final item in state.completions ?? const <MyLessonCompletion>[]) {
+      (item.isReviewed || review.isReviewed(item.lessonId)
+              ? reviewed
+              : unreviewed)
+          .add(item);
+    }
+    return (unreviewed: unreviewed, reviewed: reviewed);
+  }
 
   /// 受けたレッスンの画面を開き、一覧を読む（開くたびに読み直す）
   Future<void> open() {

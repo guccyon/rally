@@ -29,6 +29,10 @@ patterns:
         why: 人数が増えてもお気に入りをすぐ見つけられ、全員の一覧は見比べるためにそのまま残る
         check: design_inspector
       - level: should
+        statement: 例外として、受けたレッスン（student-app）と自分の動画（student-app）は、評価していない・添削を待っているものを上の欄に、そのほかを下の欄に分けて出す（どちらも API が返した順のまま。欄が 0 件なら、その欄に空の表示を出す）
+        why: 次にやることを上で見つけられ、下の欄で見比べられる
+        check: design_inspector
+      - level: should
         statement: 1 行に出すのは題・日時・状態の 3 つまで。残りは詳細へ
         why: スマホで一目で見比べられる
         check: design_inspector
