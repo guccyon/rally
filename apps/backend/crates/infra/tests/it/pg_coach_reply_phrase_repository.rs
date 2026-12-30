@@ -230,9 +230,13 @@ async fn concurrent_creates_at_29_let_only_one_through_and_stay_at_30(pool: PgPo
     }
     assert_eq!(repo.list_by_coach(coach).await.unwrap().len(), 29);
 
+    let (repo_a, repo_b) = (
+        PgCoachReplyPhraseRepository::new(pool.clone()),
+        PgCoachReplyPhraseRepository::new(pool.clone()),
+    );
     let (a, b) = tokio::join!(
-        PgCoachReplyPhraseRepository::new(pool.clone()).create(draft(1, coach, 100)),
-        PgCoachReplyPhraseRepository::new(pool.clone()).create(draft(2, coach, 101)),
+        repo_a.create(draft(1, coach, 100)),
+        repo_b.create(draft(2, coach, 101)),
     );
 
     let (ok, rejected): (Vec<_>, Vec<_>) = [a, b].into_iter().partition(Result::is_ok);

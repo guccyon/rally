@@ -128,6 +128,7 @@ async fn migrations_create_core_tables(pool: PgPool) {
             "live_lesson.sessions",
             "matching.coach_student_notes",
             "matching.favorite_coaches",
+            "messaging.coach_reply_phrases",
             "messaging.messages",
             "messaging.threads",
             "notification.announcement_drafts",
