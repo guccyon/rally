@@ -4,9 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/semantics.dart';
 
 import '../api/models.dart';
+import '../api/student_cancel_answer.dart';
 import '../state/prejoin_check.dart';
 import '../state/student_flow.dart';
-import '../ui/components/confirm_dialog.dart';
+import '../ui/cancel_booking_dialog.dart';
 import '../ui/components/notice.dart';
 import '../ui/components/rally_button.dart';
 import '../ui/components/section_loading.dart';
@@ -23,14 +24,23 @@ import '../ui/ticking_now.dart';
 /// 確定待ちなら「この予約をキャンセルする」（確認のダイアログ）で確定せずに枠を返せる。
 /// 出すのはサーバーの記録の予約（作った・確定した・キャンセルした応答か、予約の ID で `listMyBookings` から読み直したもの。ADR 0010）。
 /// キャンセル済み・見つからない予約は info の知らせと「ホームに戻る」だけで、確定・入室・動画の送付の道は出さない。
-class BookingPendingScreen extends ConsumerWidget {
+class BookingPendingScreen extends ConsumerStatefulWidget {
   const BookingPendingScreen({super.key});
+
+  @override
+  ConsumerState<BookingPendingScreen> createState() =>
+      _BookingPendingScreenState();
+}
+
+class _BookingPendingScreenState extends ConsumerState<BookingPendingScreen> {
+  /// 送信に失敗したキャンセルの理由の答え（開き直したときの初期値。「やめる」・成功で捨てる）
+  StudentCancelAnswer? _answer;
 
   /// キャンセル済み・見つからない予約の知らせ
   static const _goneNotice = 'この予約はもう確定待ちではありません。ホームで次にやることを確かめてください。';
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final state = ref.watch(studentFlowProvider);
     final notifier = ref.read(studentFlowProvider.notifier);
     final booking = state.booking;
@@ -81,13 +91,10 @@ class BookingPendingScreen extends ConsumerWidget {
       children: [
         Text(booking.isTrial ? '体験予約' : '予約'),
         // ホームの「次にやること」の確定待ちのカードと同じ形（日時を大きく、スポーツ・メニュー・コーチを控えめに）
-        Text(
-          switch (booking.endsAt) {
-            final end? => formatTimeRange(booking.startsAt, end),
-            null => formatDateTime(booking.startsAt),
-          },
-          style: RallyTypography.figureSm,
-        ),
+        Text(switch (booking.endsAt) {
+          final end? => formatTimeRange(booking.startsAt, end),
+          null => formatDateTime(booking.startsAt),
+        }, style: RallyTypography.figureSm),
         Text(
           [
             if (booking.sport case final sport?) sportLabel(sport),
@@ -113,7 +120,7 @@ class BookingPendingScreen extends ConsumerWidget {
           RallyButton(
             label: 'この予約をキャンセルする',
             variant: RallyButtonVariant.text,
-            onPressed: state.busy ? null : () => _confirmCancel(context, ref),
+            onPressed: state.busy ? null : () => _confirmCancel(context),
           ),
         ] else ...[
           // 受け方を選ぶ文と動画の送付は体験予約だけ（月額契約の生徒の通常の予約はビデオ通話の入口だけ。#1810）
@@ -136,7 +143,7 @@ class BookingPendingScreen extends ConsumerWidget {
 
   /// 確定待ちの予約をキャンセルしてよいかを確かめ、よければ `cancelBooking`。キャンセルできたらホームへ戻り、toast で知らせる。
   /// 確定待ちはキャンセル規定で回数を使わないので、そのことは書かない
-  Future<void> _confirmCancel(BuildContext context, WidgetRef ref) async {
+  Future<void> _confirmCancel(BuildContext context) async {
     final state = ref.read(studentFlowProvider);
     final booking = state.booking!;
     final sport = state.bookedSlot?.sport;
@@ -146,18 +153,20 @@ class BookingPendingScreen extends ConsumerWidget {
     final kind = booking.isTrial ? '体験予約' : '予約';
     final what = sport == null ? kind : '${sportLabel(sport)}の$kind';
     final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showConfirmDialog(
+    final result = await showCancelBookingDialog(
       context,
       title: '予約をキャンセルしますか？',
       body: '$range の$whatをキャンセルします。押さえていたスロットはほかの生徒も予約できるようになります。',
       confirmLabel: 'キャンセルする',
-      danger: true,
+      initial: _answer,
     );
-    if (!confirmed) return;
+    _answer = result.confirmed ? result.answer : null;
+    if (!result.confirmed) return;
     final cancelled = await ref
         .read(studentFlowProvider.notifier)
-        .cancelOpenBooking();
+        .cancelOpenBooking(answer: result.answer);
     if (cancelled) {
+      _answer = null;
       messenger.showSnackBar(const SnackBar(content: Text('予約をキャンセルしました')));
     }
   }

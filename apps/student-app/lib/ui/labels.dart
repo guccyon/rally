@@ -1,4 +1,5 @@
 import '../api/models.dart';
+import '../api/student_cancel_reason.dart';
 
 /// 契約の値 → 画面の文言（表示の変換はここだけ）。
 String sportLabel(Sport sport) => switch (sport) {
@@ -294,3 +295,12 @@ const coachReviewReplyHeading = 'コーチからの返信';
 
 /// 文字数の上限がある入力欄の、読み上げの文字数の残り。例: `残り 2000 文字`
 String remainingCharactersLabel(int remaining) => '残り $remaining 文字';
+
+/// キャンセルの確認で出す理由のチップの語（契約の値との対応はここ 1 か所。出す順は [StudentCancelReason.values] のまま）
+String studentCancelReasonLabel(StudentCancelReason reason) => switch (reason) {
+  StudentCancelReason.scheduleConflict => '予定が合わなくなった',
+  StudentCancelReason.illnessOrInjury => '体調やけが',
+  StudentCancelReason.coachMismatch => 'コーチと合わなかった',
+  StudentCancelReason.appTrouble => 'アプリが使いにくい・うまく動かない',
+  StudentCancelReason.other => 'そのほか',
+};

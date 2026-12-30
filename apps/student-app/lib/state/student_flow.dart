@@ -7,6 +7,7 @@ import '../api/http_student_api.dart';
 import '../api/models.dart';
 import '../api/server_clock.dart';
 import '../api/student_api.dart';
+import '../api/student_cancel_answer.dart';
 import '../session/session_store.dart';
 import 'chat.dart';
 import 'coach_profile.dart';
@@ -986,13 +987,13 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
 
   /// 予約の確定待ちの画面の「この予約をキャンセルする」（`cancelBooking`）。キャンセルできたらホームへ戻って true を返す。
   /// 409 `invalid_booking_state` なら、サーバーの文言を出したうえで予約を読み直す
-  Future<bool> cancelOpenBooking() async {
+  Future<bool> cancelOpenBooking({StudentCancelAnswer? answer}) async {
     var cancelled = false;
     await run(() async {
       final bookingId = state.booking!.bookingId;
       final Booking booking;
       try {
-        booking = await _api.cancelBooking(bookingId);
+        booking = await _api.cancelBooking(bookingId, answer: answer);
       } on StudentApiException catch (e) {
         if (e.error?.code == ErrorCode.invalidBookingState) {
           await _reloadBooking(bookingId);
@@ -1402,20 +1403,24 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
   };
 
   /// `cancelBooking`。キャンセルできたら一覧のその予約を応答で置き換える（予約の確定待ちの画面の予約なら、それも置き換える）。
-  Future<void> cancelBooking(Booking booking) => run(() async {
-    final cancelled = await _api.cancelBooking(booking.bookingId);
-    state = state.copyWith(
-      booking: state.booking?.bookingId == cancelled.bookingId
-          ? cancelled
-          : null,
-      myBookings: [
-        for (final item in state.myBookings ?? const <MyBooking>[])
-          item.booking.bookingId == cancelled.bookingId
-              ? MyBooking(booking: cancelled, slot: item.slot)
-              : item,
-      ],
-    );
-  });
+  Future<void> cancelBooking(Booking booking, {StudentCancelAnswer? answer}) =>
+      run(() async {
+        final cancelled = await _api.cancelBooking(
+          booking.bookingId,
+          answer: answer,
+        );
+        state = state.copyWith(
+          booking: state.booking?.bookingId == cancelled.bookingId
+              ? cancelled
+              : null,
+          myBookings: [
+            for (final item in state.myBookings ?? const <MyBooking>[])
+              item.booking.bookingId == cancelled.bookingId
+                  ? MyBooking(booking: cancelled, slot: item.slot)
+                  : item,
+          ],
+        );
+      });
 
   /// 読んだら、応答の Date で時計のずれを合わせ直し（予約の確定と入室前チェックの時刻の判断に使う）、
   /// 体験予約できるかをサーバーの判定 `trial_available` で置き換える（載っていなければ false）

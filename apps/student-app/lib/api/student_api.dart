@@ -1,4 +1,5 @@
 import 'models.dart';
+import 'student_cancel_answer.dart';
 
 /// student-app の契約の操作。メソッドは operationId と 1 対 1（Gen1 の一周シナリオ・自分の予約・自分の動画・受講権の照会・レッスンの評価・コーチを探す・コーチの紹介・コーチの評価・お気に入りのコーチ・契約プランの一覧・チャット・通知の受け取り設定・お知らせ・次の操作で使うものだけ）。
 ///
@@ -23,9 +24,12 @@ abstract interface class StudentApi {
   /// `listMyBookings`（GET /bookings/me）。キャンセル済みも含み、スロットの開始時刻の新しい順
   Future<MyBookingList> listMyBookings();
 
-  /// `cancelBooking`（POST /bookings/{booking_id}/cancel）。本文（任意の `reason`）は送らない。
+  /// `cancelBooking`（POST /bookings/{booking_id}/cancel）。[answer]（任意の理由）があれば `cancel_reason`（other なら `cancel_reason_note` も）を本文で送り、null なら本文を送らない。
   /// 回数を消費するかはサーバー（scheduling）が判定し、応答には含まれない
-  Future<Booking> cancelBooking(String bookingId);
+  Future<Booking> cancelBooking(
+    String bookingId, {
+    StudentCancelAnswer? answer,
+  });
 
   /// `startLiveLessonSession`（POST /live-lesson-sessions）
   Future<LiveLessonSession> startLiveLessonSession(
