@@ -687,6 +687,23 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     return returned.take(limit).toList();
   }
 
+  /// 自分の動画の一覧の 2 つの欄。返却済み（[returnedVideos] と同じ条件: reviewStatus が returned）と、それ以外（添削待ち）に分ける。
+  /// 欄の中は `listMyVideos` の順（送った新しい順）のまま並べ替えない
+  ({List<MyVideo> returned, List<MyVideo> waiting}) myVideoSections() {
+    final videos = state.myVideos ?? const <MyVideo>[];
+    bool isReturned(MyVideo v) => v.reviewStatus == VideoReviewStatus.returned;
+    return (
+      returned: [
+        for (final v in videos)
+          if (isReturned(v)) v,
+      ],
+      waiting: [
+        for (final v in videos)
+          if (!isReturned(v)) v,
+      ],
+    );
+  }
+
   /// スロット検索へ（生徒のスポーツで絞って検索しておく）。[coach] を渡せばそのコーチの枠に絞り、
   /// スポーツはコーチの紹介を開いたスポーツ（[SelectedCoach.sport]）にする。渡さなければコーチの絞り込みを外す
   Future<void> goToSlotSearch({SelectedCoach? coach}) {
@@ -1131,15 +1148,13 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
   /// スロットを探す画面から開くときは [fromSlotSearch] を true にする
   /// （契約を始めたあとにチャット・スロットを探す画面へ戻る入口を出す。ほかの入口から開いたら出さない）。
   /// 「戻る」で戻る段（[StudentFlowState.subscriptionReturnStep]）は、脇の画面から開いたらその画面、ほかはホーム
-  void goToSubscription({
-    bool fromChat = false,
-    bool fromSlotSearch = false,
-  }) => state = state.copyWith(
-    step: FlowStep.subscription,
-    subscriptionFromChat: fromChat,
-    subscriptionFromSlotSearch: fromSlotSearch,
-    subscriptionReturnStep: state.step.isAside ? state.step : FlowStep.home,
-  );
+  void goToSubscription({bool fromChat = false, bool fromSlotSearch = false}) =>
+      state = state.copyWith(
+        step: FlowStep.subscription,
+        subscriptionFromChat: fromChat,
+        subscriptionFromSlotSearch: fromSlotSearch,
+        subscriptionReturnStep: state.step.isAside ? state.step : FlowStep.home,
+      );
 
   /// 月額契約の画面を閉じて、開いた脇の画面に戻る（一周の段から開いたらホームへ。ホームは欄を読み直す）。
   /// 脇の画面に戻るときは、契約を始めていても月額契約の欄が合うよう受講権を読み直す（プロフィールを開いたときと同じ）。
