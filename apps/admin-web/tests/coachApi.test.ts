@@ -600,4 +600,87 @@ describe("coachApi", () => {
     expect(new URL(request.url).pathname).toBe("/api/notifications/me/read");
     expect(await request.text()).toBe("");
   });
+
+  describe("生徒のメモ（t-602）", () => {
+    const STUDENT_ID = "33333333-3333-4333-8333-333333333333";
+    const NOTE_DETAIL = {
+      student_id: STUDENT_ID,
+      student_display_name: "鈴木 一郎",
+      note: {
+        body: "バックハンドが遅れる",
+        revision: 2,
+        created_at: "2026-10-20T01:00:00Z",
+        updated_at: "2026-10-21T04:05:00Z",
+      },
+    };
+
+    test("listMyStudentNotes は絞り込みなしなら GET /api/coaches/me/student-notes をクエリなしで呼ぶ", async () => {
+      const list = { students: [{ student_id: STUDENT_ID, student_display_name: "鈴木 一郎" }] };
+      const { api, fetchMock } = setup(json(200, list));
+      const result = await api.listMyStudentNotes();
+      expect(result).toEqual({ ok: true, data: list });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("GET");
+      const url = new URL(request.url);
+      expect(url.pathname).toBe("/api/coaches/me/student-notes");
+      expect(url.search).toBe("");
+      expect(request.headers.get("Authorization")).toBe("Bearer mock.coach.abc");
+    });
+
+    test("listMyStudentNotes は note=with / note=without をクエリで送る", async () => {
+      for (const note of ["with", "without"] as const) {
+        const { api, fetchMock } = setup(json(200, { students: [] }));
+        await api.listMyStudentNotes({ note });
+        expect(new URL(fetchMock.mock.calls[0]![0].url).searchParams.get("note")).toBe(note);
+      }
+    });
+
+    test("getMyStudentNote は GET /api/coaches/me/students/{student_id}/note を呼び、メモを返す", async () => {
+      const { api, fetchMock } = setup(json(200, NOTE_DETAIL));
+      const result = await api.getMyStudentNote(STUDENT_ID);
+      expect(result).toEqual({ ok: true, data: NOTE_DETAIL });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("GET");
+      expect(new URL(request.url).pathname).toBe(`/api/coaches/me/students/${STUDENT_ID}/note`);
+    });
+
+    test("getMyStudentNote の 404 は code not_found で返す", async () => {
+      const { api } = setup(json(404, { code: "not_found", message: "not found" }));
+      const result = await api.getMyStudentNote(STUDENT_ID);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.code).toBe("not_found");
+    });
+
+    test("saveMyStudentNote は PUT で body と expected_revision を本文に送る（メモなしは null）", async () => {
+      const { api, fetchMock } = setup(json(200, NOTE_DETAIL));
+      const result = await api.saveMyStudentNote(STUDENT_ID, { body: "バックハンドが遅れる", expected_revision: null });
+      expect(result).toEqual({ ok: true, data: NOTE_DETAIL });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("PUT");
+      expect(new URL(request.url).pathname).toBe(`/api/coaches/me/students/${STUDENT_ID}/note`);
+      expect(await request.json()).toEqual({ body: "バックハンドが遅れる", expected_revision: null });
+    });
+
+    test("saveMyStudentNote の 409 は code note_revision_conflict と「ほかの画面で…」の文言で返す", async () => {
+      const { api } = setup(json(409, { code: "note_revision_conflict", message: "conflict" }));
+      const result = await api.saveMyStudentNote(STUDENT_ID, { body: "x", expected_revision: 1 });
+      expect(result).toEqual({
+        ok: false,
+        message: "ほかの画面でメモが更新されています。読み直してから保存してください。",
+        code: "note_revision_conflict",
+      });
+    });
+
+    test("deleteMyStudentNote は DELETE で expected_revision をクエリに送り、本文を持たない", async () => {
+      const { api, fetchMock } = setup(json(200, { student_id: STUDENT_ID, note: null }));
+      const result = await api.deleteMyStudentNote(STUDENT_ID, 2);
+      expect(result).toEqual({ ok: true, data: { student_id: STUDENT_ID, note: null } });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("DELETE");
+      const url = new URL(request.url);
+      expect(url.pathname).toBe(`/api/coaches/me/students/${STUDENT_ID}/note`);
+      expect(url.searchParams.get("expected_revision")).toBe("2");
+      expect(await request.text()).toBe("");
+    });
+  });
 });
