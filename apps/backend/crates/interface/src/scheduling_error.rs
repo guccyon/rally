@@ -158,7 +158,11 @@ impl From<CreateBookingError> for ApiError {
             | SchedulingError::CoachLeaveStartsTooSoon
             | SchedulingError::CoachLeaveOverlaps
             | SchedulingError::CoachLeavePreviewOutdated
-            | SchedulingError::CoachLeaveNoteTooLong { .. } => Self::from(error),
+            | SchedulingError::CoachLeaveNoteTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::from(error),
         }
     }
 }
@@ -210,7 +214,11 @@ impl From<ConfirmBookingError> for ApiError {
             | SchedulingError::CoachLeaveStartsTooSoon
             | SchedulingError::CoachLeaveOverlaps
             | SchedulingError::CoachLeavePreviewOutdated
-            | SchedulingError::CoachLeaveNoteTooLong { .. } => Self::internal(error),
+            | SchedulingError::CoachLeaveNoteTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::internal(error),
         }
     }
 }
@@ -261,7 +269,11 @@ impl From<CancelBookingError> for ApiError {
             | SchedulingError::CoachLeaveStartsTooSoon
             | SchedulingError::CoachLeaveOverlaps
             | SchedulingError::CoachLeavePreviewOutdated
-            | SchedulingError::CoachLeaveNoteTooLong { .. } => Self::internal(error),
+            | SchedulingError::CoachLeaveNoteTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::internal(error),
         }
     }
 }
@@ -313,7 +325,11 @@ impl From<PublishSlotError> for ApiError {
             | SchedulingError::CoachLeaveStartsTooSoon
             | SchedulingError::CoachLeaveOverlaps
             | SchedulingError::CoachLeavePreviewOutdated
-            | SchedulingError::CoachLeaveNoteTooLong { .. } => Self::from(error),
+            | SchedulingError::CoachLeaveNoteTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::from(error),
         }
     }
 }
@@ -369,7 +385,11 @@ impl From<WithdrawSlotError> for ApiError {
             | SchedulingError::CoachLeaveStartsTooSoon
             | SchedulingError::CoachLeaveOverlaps
             | SchedulingError::CoachLeavePreviewOutdated
-            | SchedulingError::CoachLeaveNoteTooLong { .. } => Self::internal(error),
+            | SchedulingError::CoachLeaveNoteTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::internal(error),
         }
     }
 }
@@ -425,7 +445,11 @@ impl From<ListBookingsError> for ApiError {
             | SchedulingError::CoachLeaveStartsTooSoon
             | SchedulingError::CoachLeaveOverlaps
             | SchedulingError::CoachLeavePreviewOutdated
-            | SchedulingError::CoachLeaveNoteTooLong { .. } => Self::internal(error),
+            | SchedulingError::CoachLeaveNoteTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::internal(error),
         }
     }
 }
@@ -477,7 +501,11 @@ impl From<ChangeCoachAcceptanceError> for ApiError {
             | SchedulingError::CoachLeaveStartsTooSoon
             | SchedulingError::CoachLeaveOverlaps
             | SchedulingError::CoachLeavePreviewOutdated
-            | SchedulingError::CoachLeaveNoteTooLong { .. } => Self::internal(error),
+            | SchedulingError::CoachLeaveNoteTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::internal(error),
         }
     }
 }
@@ -531,7 +559,11 @@ impl From<CoachLeaveError> for ApiError {
             | SchedulingError::CoachAlreadySuspended
             | SchedulingError::CoachNotSuspended
             | SchedulingError::CoachNotAcceptingBookings
-            | SchedulingError::CoachSuspensionReasonTooLong { .. } => Self::internal(error),
+            | SchedulingError::CoachSuspensionReasonTooLong { .. }
+            | SchedulingError::SeriesWeeksOutOfRange { .. }
+            | SchedulingError::SeriesSlotTooLong
+            | SchedulingError::ExcludedOccurrenceNotInSeries
+            | SchedulingError::NothingToPublish => Self::internal(error),
         }
     }
 }
@@ -632,6 +664,14 @@ fn describe(error: &SchedulingError) -> String {
         SchedulingError::CoachLeaveNoteTooLong { max } => {
             format!("生徒への一言は {max} 文字まで")
         }
+        SchedulingError::SeriesWeeksOutOfRange { min, max } => {
+            format!("週数は {min}〜{max} の整数")
+        }
+        SchedulingError::SeriesSlotTooLong => "1 回の枠の長さは 7 日より短くする".to_string(),
+        SchedulingError::ExcludedOccurrenceNotInSeries => {
+            "公開しない週に、並びに無い開始時刻がある".to_string()
+        }
+        SchedulingError::NothingToPublish => "公開する週がない（全部の週を外している）".to_string(),
     }
 }
 
@@ -824,6 +864,22 @@ mod tests {
                 SchedulingError::CoachLeaveNoteTooLong { max: 200 },
                 "生徒への一言は 200 文字まで",
             ),
+            (
+                SchedulingError::SeriesWeeksOutOfRange { min: 2, max: 12 },
+                "週数は 2〜12 の整数",
+            ),
+            (
+                SchedulingError::SeriesSlotTooLong,
+                "1 回の枠の長さは 7 日より短くする",
+            ),
+            (
+                SchedulingError::ExcludedOccurrenceNotInSeries,
+                "公開しない週に、並びに無い開始時刻がある",
+            ),
+            (
+                SchedulingError::NothingToPublish,
+                "公開する週がない（全部の週を外している）",
+            ),
         ];
         // 変種を足したらここで止まる（上の一覧にも足す）
         for (error, _) in &all {
@@ -863,7 +919,11 @@ mod tests {
                 | SchedulingError::CoachLeaveStartsTooSoon
                 | SchedulingError::CoachLeaveOverlaps
                 | SchedulingError::CoachLeavePreviewOutdated
-                | SchedulingError::CoachLeaveNoteTooLong { .. } => {}
+                | SchedulingError::CoachLeaveNoteTooLong { .. }
+                | SchedulingError::SeriesWeeksOutOfRange { .. }
+                | SchedulingError::SeriesSlotTooLong
+                | SchedulingError::ExcludedOccurrenceNotInSeries
+                | SchedulingError::NothingToPublish => {}
             }
         }
         all
