@@ -12,6 +12,7 @@ mod coach_leaves;
 mod coach_overviews;
 mod coach_profiles;
 mod coach_registrations;
+mod coach_student_notes;
 mod coaches;
 mod entitlements;
 mod favorite_coaches;
