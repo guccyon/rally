@@ -8,6 +8,7 @@ import '../state/student_flow.dart';
 import '../ui/components/empty_state.dart';
 import '../ui/components/rally_button.dart';
 import '../ui/components/rally_card.dart';
+import '../ui/components/rally_choice_chips.dart';
 import '../ui/components/status_tag.dart';
 import '../ui/flow_scaffold.dart';
 import '../ui/labels.dart';
@@ -29,6 +30,12 @@ class LessonCompletionsScreen extends ConsumerWidget {
     final notifier = ref.read(lessonCompletionsProvider.notifier);
     final completions = state.completions;
     final sections = notifier.sections();
+    final options = notifier.coachOptions();
+    final selectedLabel = [
+      for (final o in options)
+        if (o.coachId == state.coachId)
+          coachFilterChipLabel(o.displayName, number: o.number),
+    ].firstOrNull;
     return FlowScaffold(
       title: '受けたレッスン',
       children: [
@@ -52,11 +59,29 @@ class LessonCompletionsScreen extends ConsumerWidget {
         else if (completions.isEmpty)
           const Text('まだ受けたレッスンはありません。レッスンの完了を記録すると、ここで振り返れます。')
         else ...[
+          if (options.isNotEmpty) ...[
+            RallyChoiceChips<String?>(
+              label: 'コーチ',
+              options: [
+                const RallyChipOption<String?>(null, 'すべて'),
+                for (final o in options)
+                  RallyChipOption<String?>(
+                    o.coachId,
+                    coachFilterChipLabel(o.displayName, number: o.number),
+                  ),
+              ],
+              selected: state.coachId,
+              onSelected: notifier.selectCoach,
+            ),
+            const SizedBox(height: RallySpacing.md),
+          ],
           const _Heading('まだ評価していないレッスン'),
           const SizedBox(height: RallySpacing.sm),
           if (sections.unreviewed.isEmpty)
-            const EmptyState(
-              message: '今、評価していないレッスンはありません。',
+            EmptyState(
+              message: selectedLabel == null
+                  ? '今、評価していないレッスンはありません。'
+                  : coachFilterAllReviewedLabel(selectedLabel),
               variant: EmptyStateVariant.section,
             ),
           for (final item in sections.unreviewed)
