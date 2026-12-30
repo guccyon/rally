@@ -18,10 +18,11 @@ import { LiveSessionPanel } from "./LiveSessionPanel";
 import { MyCoachReviews } from "./MyCoachReviews";
 import { countPendingTasks, loadPendingTasks, type PendingTasks } from "./pendingTasks";
 import { PublishSlotForm } from "./PublishSlotForm";
+import { ReplyPhrases } from "./ReplyPhrases";
 import { ReturnVideoReviewForm } from "./ReturnVideoReviewForm";
 import { StudentNotes } from "./StudentNotes";
 
-type Tab = "tasks" | "slots" | "menus" | "videos" | "chat" | "live" | "notes" | "reviews" | "profile";
+type Tab = "tasks" | "slots" | "menus" | "videos" | "chat" | "live" | "notes" | "reviews" | "phrases" | "profile";
 
 /** タブのほかに開ける画面（見出しの「お知らせ」から開く。メニューのタブには並べない）。 */
 export type View = Tab | "notifications";
@@ -40,6 +41,7 @@ const TABS: { id: Tab; title: string }[] = [
   { id: "live", title: "通話への参加" },
   { id: "notes", title: "生徒のメモ" },
   { id: "reviews", title: "自分の評価" },
+  { id: "phrases", title: "定型文" },
   { id: "profile", title: "自己紹介" },
 ];
 
@@ -75,7 +77,7 @@ type Focus = { videoId?: string; threadId?: string; bookingId?: string; studentI
 
 /**
  * コーチの画面: メニュー（タブ）で、対応待ち・枠の公開・レッスンメニューの登録と編集・添削の返却・
- * 生徒とのチャット（添削の依頼をスレッドの中から返せる）・通話への参加（ADR 0002 Q3）・生徒のメモ（ADR 0020。通話への参加の「メモを見る」からも開く）・自分の評価・自己紹介の編集を切り替える。開いたときは対応待ち。
+ * 生徒とのチャット（添削の依頼をスレッドの中から返せる）・通話への参加（ADR 0002 Q3）・生徒のメモ（ADR 0020。通話への参加の「メモを見る」からも開く）・自分の評価・定型文（ADR 0022）・自己紹介の編集を切り替える。開いたときは対応待ち。
  * 対応待ちの上には、今月と先月のレッスンの実績（LessonStats）を出す。
  * メニューの「対応待ち」には未対応の件数のバッジを出し（0 件なら出さない）、タブを切り替えるたびに数え直す。
  * メニューの上の「お知らせ」には未読のお知らせの数のバッジを出し（0 件なら出さない）、押すとお知らせの一覧を開いて
@@ -241,6 +243,7 @@ export function CoachHome({
               />
             )}
             {tab === "reviews" && <MyCoachReviews api={api} />}
+            {tab === "phrases" && <ReplyPhrases api={api} />}
             {tab === "profile" && <CoachProfileForm api={api} />}
           </Section>
         </div>

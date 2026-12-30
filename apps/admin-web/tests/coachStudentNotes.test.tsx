@@ -126,7 +126,7 @@ describe("タブ「生徒のメモ」", () => {
     expect(initialViewFrom(new URLSearchParams("tab=notes"))).toBe("notes");
 
     const { api, onViewChange } = await openNotesTab();
-    expect(screen.getAllByRole("tab")).toHaveLength(9);
+    expect(screen.getAllByRole("tab")).toHaveLength(10);
     expect(screen.getByRole("tab", { name: "生徒のメモ" })).toHaveAttribute("aria-selected", "true");
     expect(onViewChange).toHaveBeenCalledWith("notes");
     await screen.findByText("鈴木 一郎");

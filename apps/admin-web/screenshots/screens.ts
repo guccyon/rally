@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import type { Role } from "@/session/session";
 
-import { HQ_BOOKING_DETAIL_STATES, PREJOIN_STARTED_SESSION, PREJOIN_STARTS_AT } from "./fixtures";
+import { COACH_REPLY_PHRASES_EMPTY, HQ_BOOKING_DETAIL_STATES, PREJOIN_STARTED_SESSION, PREJOIN_STARTS_AT } from "./fixtures";
 
 // キャプチャする画面の一覧。画面を足したり、たどり方（押す文言）を変えたりしたらここを直す。
 // id はファイル名と、前後の比較の突き合わせに使うので変えない（変えると「消えた画面」と「新しい画面」になる）。
@@ -275,6 +275,52 @@ export const SCREENS: Screen[] = [
       await page.getByRole("button", { name: /山田 花子/ }).click();
       await page.getByRole("textbox", { name: "メモ" }).waitFor();
       await page.getByText("メモの更新").first().waitFor({ state: "visible" });
+    },
+  },
+  {
+    id: "coach-phrases",
+    title: "コーチ: 定型文（一覧）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("定型文")(page);
+      await page.getByRole("button", { name: /お礼/ }).waitFor();
+    },
+  },
+  {
+    id: "coach-phrases-empty",
+    title: "コーチ: 定型文（空）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await page.route("**/api/coaches/me/reply-phrases", async (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(COACH_REPLY_PHRASES_EMPTY) });
+      });
+      await coachTab("定型文")(page);
+      await page.getByText(/^まだ定型文はありません/).waitFor();
+    },
+  },
+  {
+    id: "coach-phrase-add",
+    title: "コーチ: 定型文を追加する",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("定型文")(page);
+      await page.getByRole("button", { name: "追加する" }).click();
+      await page.getByRole("textbox", { name: "題" }).waitFor();
+    },
+  },
+  {
+    id: "coach-phrase-edit",
+    title: "コーチ: 定型文を直す",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("定型文")(page);
+      await page.getByRole("button", { name: /持ち物/ }).click();
+      await page.getByRole("textbox", { name: "本文" }).waitFor();
     },
   },
   { id: "coach-reviews", title: "コーチ: 自分の評価", role: "coach", path: "/coach", open: coachTab("自分の評価") },
