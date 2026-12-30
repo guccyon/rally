@@ -160,6 +160,18 @@ export const SCREENS: Screen[] = [
       await page.getByRole("button", { name: /山田 花子/ }).first().click();
     },
   },
+  {
+    id: "coach-chat-phrase-picker",
+    title: "コーチ: チャットで定型文の欄を開いた形",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("チャット")(page);
+      await page.getByRole("button", { name: /山田 花子/ }).first().click();
+      await page.getByRole("button", { name: "定型文", exact: true }).click();
+      await page.getByRole("button", { name: /^定型文「.+」を入れる$/ }).first().waitFor();
+    },
+  },
   { id: "coach-live", title: "コーチ: 通話への参加", role: "coach", path: "/coach", open: coachTab("通話への参加") },
   {
     id: "coach-prejoin-check",
@@ -278,6 +290,18 @@ export const SCREENS: Screen[] = [
     },
   },
   { id: "coach-reviews", title: "コーチ: 自分の評価", role: "coach", path: "/coach", open: coachTab("自分の評価") },
+  {
+    id: "coach-review-reply-phrase-picker",
+    title: "コーチ: 自分の評価の返信で定型文の欄を開いた形",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("自分の評価")(page);
+      await page.getByRole("button", { name: "返信する" }).first().click();
+      await page.getByRole("button", { name: "定型文", exact: true }).click();
+      await page.getByRole("button", { name: /^定型文「.+」を入れる$/ }).first().waitFor();
+    },
+  },
   {
     id: "coach-reviews-unreplied",
     title: "コーチ: 自分の評価（返信していない評価に絞る）",
