@@ -224,6 +224,40 @@ export const HQ_BOOKING_DETAIL_STATES: {
     ],
   },
   {
+    state: "student-reason",
+    label: "生徒のキャンセル（理由あり）",
+    bookingId: id("4444", 37),
+    statusChanges: [
+      {
+        status: "cancelled",
+        changed_at: at(-2),
+        cancelled_by: "student",
+        consumes_quota: false,
+        hours_before_start: 50,
+        cancel_reason: "app_trouble",
+        coach_leave: null,
+      },
+    ],
+  },
+  {
+    state: "student-other-long",
+    label: "生徒のキャンセル（そのほかの長い一言）",
+    bookingId: id("4444", 38),
+    statusChanges: [
+      {
+        status: "cancelled",
+        changed_at: at(-2),
+        cancelled_by: "student",
+        consumes_quota: false,
+        hours_before_start: 50,
+        cancel_reason: "other",
+        cancel_reason_note:
+          "引っ越しで通えなくなりました。新しい住まいの近くにジムが無く、オンラインだけでは続けにくいと感じています。落ち着いたらまた申し込みたいです。",
+        coach_leave: null,
+      },
+    ],
+  },
+  {
     state: "coach-leave",
     label: "コーチのお休みのキャンセル",
     bookingId: id("4444", 32),
@@ -1580,6 +1614,29 @@ export const FIXTURES: Fixture[] = [
     } satisfies Schemas["CancelledBookingList"],
   },
   {
+    // 理由で絞ったとき（hq-cancelled-bookings-by-reason）。「アプリが使いにくい・うまく動かない」のキャンセルだけを返す。
+    method: "GET",
+    path: "/bookings/cancelled",
+    query: { cancel_reason: "app_trouble" },
+    body: {
+      from: "2026-10-20",
+      to: "2026-10-26",
+      bookings: [
+        {
+          booking_id: id("4444", 21),
+          student_id: YAMADA.id,
+          student_display_name: YAMADA.name,
+          coach_id: COACH_ID,
+          coach_display_name: SUZUKI_COACH.name,
+          starts_at: at(24 * 2),
+          cancelled_at: at(-3),
+          cancelled_by: "student",
+          cancel_reason: "app_trouble",
+        },
+      ],
+    } satisfies Schemas["CancelledBookingList"],
+  },
+  {
     // mockApi は先に一致した応答を返すので、`/bookings/{booking_id}` より前に置く（でないと cancelled を ID として拾う）。
     method: "GET",
     path: "/bookings/cancelled",
@@ -1596,6 +1653,7 @@ export const FIXTURES: Fixture[] = [
           starts_at: at(24 * 2),
           cancelled_at: at(-3),
           cancelled_by: "student",
+          cancel_reason: "app_trouble",
         },
         {
           booking_id: id("4444", 22),
@@ -1606,6 +1664,8 @@ export const FIXTURES: Fixture[] = [
           starts_at: at(-24 * 1 + 6),
           cancelled_at: at(-24 * 2 - 4.5),
           cancelled_by: "student",
+          cancel_reason: "other",
+          cancel_reason_note: "引っ越しで通えなくなりました。新しい住まいの近くにジムが無く、続けにくいです。",
         },
         {
           booking_id: id("4444", 23),

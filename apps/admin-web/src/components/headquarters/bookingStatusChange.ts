@@ -71,12 +71,55 @@ export function quotaLabel(change: BookingStatusChange, hours?: number): string 
   return "使っていません";
 }
 
-/**
- * 理由。生徒・コーチのキャンセルは理由を保存しない決まりなので、理由の記録がなければ行ごと出さない（undefined）。
- */
-export function reasonLabel(change: BookingStatusChange): string | undefined {
-  if (isCoachLeaveCancel(change)) return "コーチのお休み";
-  if (change.cancelled_by === "headquarters") return `${NO_RECORD}（本部のキャンセルで、理由が残っていません）`;
-  if (change.cancelled_by == null) return NO_RECORD;
-  return undefined;
+type CancelReason = Schemas["BookingCancelReason"];
+
+/** 理由がないとき（null・未指定・契約に無い値）の表記。 */
+export const NO_REASON = "—";
+
+/** 一覧のセルで「そのほか」の一言を切る字数（これを超えたら先頭からこの字数 + …）。 */
+export const CANCEL_REASON_NOTE_CELL_LENGTH = 20;
+
+/** 理由の語の正本（設計書 t-579「理由の語の一覧」）。生徒アプリのチップの語と同じ。一覧のセル・絞り込み・詳細はこれを使う。 */
+export const CANCEL_REASON_LABELS: Record<CancelReason, string> = {
+  schedule_conflict: "予定が合わなくなった",
+  illness_or_injury: "体調やけが",
+  coach_mismatch: "コーチと合わなかった",
+  app_trouble: "アプリが使いにくい・うまく動かない",
+  other: "そのほか",
+  coach_leave: "コーチのお休み",
+};
+
+/** 絞り込みの選択肢の順（すべての次から。「理由なし」は `none`、最後がコーチのお休み）。 */
+export const CANCEL_REASON_FILTER_OPTIONS: (CancelReason | "none")[] = [
+  "schedule_conflict",
+  "illness_or_injury",
+  "coach_mismatch",
+  "app_trouble",
+  "other",
+  "none",
+  "coach_leave",
+];
+
+/** 絞り込みの「理由なし」の語。 */
+export const NO_REASON_FILTER_LABEL = "理由なし";
+
+/** 理由の語。理由が無い・契約に無い値（新しい版の値）は理由なしと同じ「—」（落とさない）。 */
+export function cancelReasonLabel(reason: CancelReason | null | undefined): string {
+  if (reason != null && Object.hasOwn(CANCEL_REASON_LABELS, reason)) return CANCEL_REASON_LABELS[reason];
+  return NO_REASON;
+}
+
+/** 絞り込みの値（`none` を含む）の語。 */
+export function cancelReasonFilterLabel(value: CancelReason | "none"): string {
+  return value === "none" ? NO_REASON_FILTER_LABEL : cancelReasonLabel(value);
+}
+
+/** 一覧のセル。「そのほか」に一言があれば、語のあとに先頭 20 字（超えたら …）を続ける。 */
+export function cancelReasonCellText(reason: CancelReason | null | undefined, note: string | null | undefined): string {
+  const label = cancelReasonLabel(reason);
+  if (reason !== "other" || label === NO_REASON || !note) return label;
+  const chars = Array.from(note);
+  const short =
+    chars.length > CANCEL_REASON_NOTE_CELL_LENGTH ? `${chars.slice(0, CANCEL_REASON_NOTE_CELL_LENGTH).join("")}…` : note;
+  return `${label}　${short}`;
 }
