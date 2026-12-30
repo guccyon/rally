@@ -316,6 +316,19 @@ terms:
       本部の応答では CancelledBooking と BookingStatusChange の cancel_reason_note（任意）に、理由が other で一言があるときだけ載る。
       一覧の表は先頭 20 字 + …、予約の詳細は全文を出す。生徒への応答・コーチの画面・境界間イベント・行動イベントには載せない。
       語の表は booking_cancel_reason の note。保存期間・消す操作は決めていない（作らない）。
+  - id: coach_student_note
+    ja: "生徒のメモ"
+    definition: "コーチが自分の生徒 1 人について、次のレッスンの前に見返すために残す自分だけの覚え書きで、コーチと生徒の組に高々 1 つあり、本文（1〜2000 文字）・作った時刻・最後に直した時刻・版を持ち、読む・書く・直す・消すのは書いたコーチ本人だけで、生徒・本部・ほかのコーチには見せない。"
+    context: matching
+    code: [CoachStudentNote, CoachStudentNoteBody, CoachStudentNoteRevision, matching.coach_student_notes, listMyStudentNotes, getMyStudentNote, saveMyStudentNote, deleteMyStudentNote]
+    note: >-
+      #1883 の「コーチのひとこと」（生徒に見せる・完了したレッスンごと）、message（チャットのメッセージ。当事者の両方に見える）、
+      booking_cancel_reason_note（キャンセルの理由の一言。生徒が書き本部だけが読む）とは別の概念で、型・表・契約のスキーマ・画面の部品を共有しない。
+      メモからひとことへ写す・公開する操作は作らない。画面の語は「生徒のメモ」（見出しの列では「メモ」と縮めてよい）。
+      メモの項目は admin-web のコーチ専用の 4 操作のスキーマにだけ載せ、student-app の契約・Booking・CoachBooking・listStudents・getStudentActivity・境界間イベントには載せない。
+      新しく書けるのは「自分の生徒」（そのコーチのスロットへの予約が状態を問わずある、またはそのコーチに動画を送った生徒）だけ。
+      保存は版（revision）を送り返す楽観的な排他で、版が違えば 409 note_revision_conflict。空の本文で保存するとメモが無くなる。
+      上限 2000 文字・表の置き場所 matching・コーチ交代時（見せない）・退会時（残す）・行動イベント（足さない）は事業主の確かめ待ちの仮決め（docs/adr/0020-coach-student-note.md）。
   - id: call_quality_score
     ja: "通話品質スコア"
     definition: "終わった通話セッション 1 回ごとに接続品質の生の指標 4 つ（call.ended の属性）から減点式で出す 0〜100 の点で、式の正本はセマンティック層（kpi.yaml）の call_quality_score で、バックエンドは評価器（docs/adr/0017-kpi-semantic-layer-evaluator.md）で評価して式を写さず、画面は計算しない（docs/adr/0018-call-quality-score-via-kpi-evaluator.md）。"
