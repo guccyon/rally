@@ -365,7 +365,14 @@ paths:
         作った無料の予約で、月額の回数を使って取った予約でないので、あとで月額契約してもいつキャンセルしても回数を消費しない
         （確定で使った枠があれば戻る。#1798）。
         別の生徒の予約は 404、キャンセル済みの予約は 409 `invalid_booking_state`。生徒だけが呼べる（それ以外の役割は 403）。
-        本文の `reason` は任意で、Gen1 では保存しない。返す予約には `createBooking` と同じく `ends_at`・`sport`・`coach_display_name` を載せる。
+        本文は任意で、省く・空・`{}` は「答えなし」（今までと同じ）。生徒が任意で付けられる理由 `cancel_reason`
+        （`StudentCancelReason` の 5 値）と、`other` のときだけ付けられる一言 `cancel_reason_note`（500 字まで。前後の空白を除いて
+        空なら一言なし）を受ける。理由と一言は本部だけが読み（admin-web の `listCancelledBookings`・`getBooking`）、この応答には
+        含めない。理由はキャンセルの成否・回数の消費に効かない。本文の `reason` は deprecated で、今までどおり読まず保存しない。
+        次のときは 422 `validation_failed` で、キャンセルもしない: `cancel_reason` が `StudentCancelReason` の値でない・
+        `cancel_reason_note` が 500 字を超える・`cancel_reason_note` に中身があるのに `cancel_reason` が `other` でない（`cancel_reason` が
+        ないときも）・本文が JSON として読めない。生徒アプリは固定の値しか送らないので、操作では起きない。
+        返す予約には `createBooking` と同じく `ends_at`・`sport`・`coach_display_name` を載せる。
       tags: [scheduling]
       x-context: scheduling
       x-analytics-events: [booking.cancelled]
@@ -392,6 +399,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
 
   /subscriptions:
     post:
@@ -1888,10 +1897,31 @@ components:
 
     CancelBookingRequest:
       type: object
+      description: |
+        予約のキャンセルの本文（本文ごと任意。項目はどれも必須にしない）。本文なし・空・`{}` は答えなし。
+        `cancel_reason_note` は `cancel_reason` が `other` のときだけ付けられる
       properties:
+        cancel_reason:
+          $ref: "#/components/schemas/StudentCancelReason"
+        cancel_reason_note:
+          type: string
+          maxLength: 500
+          description: |
+            `cancel_reason` が `other` のときだけ付けられる一言（本部だけが読む）。前後の空白を除いて空なら一言なし。
+            `other` でないのに中身があれば 422 `validation_failed`
         reason:
           type: string
           maxLength: 500
+          deprecated: true
+          description: 使わない（`cancel_reason` を使う）。今までどおり読まず保存しない
+
+    StudentCancelReason:
+      type: string
+      description: |
+        生徒がキャンセルに任意で付けられる理由。schedule_conflict: 予定が合わなくなった、illness_or_injury: 体調やけが、
+        coach_mismatch: コーチと合わなかった、app_trouble: アプリが使いにくい・うまく動かない、other: そのほか（一言を付けられる）。
+        コーチのお休み（`coach_leave`）など本部が付ける理由は含まない
+      enum: [schedule_conflict, illness_or_injury, coach_mismatch, app_trouble, other]
 
     ContractType:
       type: string
