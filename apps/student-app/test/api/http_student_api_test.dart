@@ -180,19 +180,27 @@ void main() {
 
     test('answer があれば cancel_reason を JSON の本文で送る（契約の値）', () async {
       expect(
-        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.scheduleConflict)),
+        await bodyFor(
+          StudentCancelAnswer(reason: StudentCancelReason.scheduleConflict),
+        ),
         {'cancel_reason': 'schedule_conflict'},
       );
       expect(
-        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.illnessOrInjury)),
+        await bodyFor(
+          StudentCancelAnswer(reason: StudentCancelReason.illnessOrInjury),
+        ),
         {'cancel_reason': 'illness_or_injury'},
       );
       expect(
-        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.coachMismatch)),
+        await bodyFor(
+          StudentCancelAnswer(reason: StudentCancelReason.coachMismatch),
+        ),
         {'cancel_reason': 'coach_mismatch'},
       );
       expect(
-        await bodyFor(StudentCancelAnswer(reason: StudentCancelReason.appTrouble)),
+        await bodyFor(
+          StudentCancelAnswer(reason: StudentCancelReason.appTrouble),
+        ),
         {'cancel_reason': 'app_trouble'},
       );
       expect(
@@ -204,13 +212,19 @@ void main() {
     test('other の一言は cancel_reason_note に（前後の空白を除いて）送り、空白だけなら送らない', () async {
       expect(
         await bodyFor(
-          StudentCancelAnswer(reason: StudentCancelReason.other, note: ' 引っ越し '),
+          StudentCancelAnswer(
+            reason: StudentCancelReason.other,
+            note: ' 引っ越し ',
+          ),
         ),
         {'cancel_reason': 'other', 'cancel_reason_note': '引っ越し'},
       );
       expect(
         await bodyFor(
-          StudentCancelAnswer(reason: StudentCancelReason.other, note: ' \u3000\n '),
+          StudentCancelAnswer(
+            reason: StudentCancelReason.other,
+            note: ' \u3000\n ',
+          ),
         ),
         {'cancel_reason': 'other'},
       );
@@ -219,7 +233,10 @@ void main() {
     test('other 以外の一言は送らない', () async {
       expect(
         await bodyFor(
-          StudentCancelAnswer(reason: StudentCancelReason.appTrouble, note: 'つながらない'),
+          StudentCancelAnswer(
+            reason: StudentCancelReason.appTrouble,
+            note: 'つながらない',
+          ),
         ),
         {'cancel_reason': 'app_trouble'},
       );

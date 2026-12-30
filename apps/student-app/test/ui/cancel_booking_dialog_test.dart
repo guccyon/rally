@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/student_cancel_answer.dart';
 import 'package:rally_student_app/api/student_cancel_reason.dart';
@@ -56,9 +55,7 @@ void main() {
     for (final chip in chips) {
       expect(find.text(chip), findsOneWidget, reason: chip);
     }
-    final xs = [
-      for (final chip in chips) tester.getTopLeft(find.text(chip)),
-    ];
+    final xs = [for (final chip in chips) tester.getTopLeft(find.text(chip))];
     // 上から下、同じ行なら左から右の順で語の一覧どおり
     for (var i = 1; i < xs.length; i++) {
       final before = xs[i - 1];
@@ -154,10 +151,7 @@ void main() {
     final handle = tester.ensureSemantics();
     try {
       await open(tester);
-      expect(
-        find.bySemanticsLabel('予約をキャンセルしますか？'),
-        findsWidgets,
-      );
+      expect(find.bySemanticsLabel('予約をキャンセルしますか？'), findsWidgets);
       await tester.tap(find.text('体調やけが'));
       await tester.pumpAndSettle();
       expect(find.bySemanticsLabel('体調やけが'), findsWidgets);

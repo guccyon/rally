@@ -217,6 +217,11 @@ final screens = <Screen>[
     await tapText(t, 'このコーチの空き枠を見る');
   }),
   Screen('booking-pending', '予約の確定待ち', _toBooking),
+  // 「この予約をキャンセルする」を押した確認（理由のチップは未選択）
+  Screen('booking-pending-cancel-confirm', '予約の確定待ち: キャンセルの確認', (t) async {
+    await _toBooking(t);
+    await tapText(t, 'この予約をキャンセルする');
+  }),
   // 開始 5 分前より早い（「ビデオ通話で受ける」は押せず、開ける時刻を出す）
   Screen('booking-confirmed', '予約の確定', _toConfirmed),
   Screen('booking-confirmed-prejoin-open', '予約の確定: 入室前チェックを開ける', (t) async {
@@ -452,6 +457,16 @@ final screens = <Screen>[
     await _register(t);
     await _tapTooltip(t, '自分の予約');
     // 「これからの予約」と「これまでの予約」の両方の欄が出る見本（3 日後・12 時間後がこれから、キャンセル済み・2 日前がこれまで）
+  }, api: () => _api(myBookings: Fixtures.myBookings)),
+  // これからの予約の「キャンセルする」を押した確認（理由のチップは未選択）
+  Screen('my-bookings-cancel-confirm', '自分の予約: キャンセルの確認', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    // キャンセルできる予約は 2 件あるので、いちばん上（次のレッスン）のボタンを押す
+    final button = find.text('この予約をキャンセルする').first;
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
   }, api: () => _api(myBookings: Fixtures.myBookings)),
   Screen(
     'my-videos',

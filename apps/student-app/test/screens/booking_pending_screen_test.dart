@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/models.dart';
-import 'package:rally_student_app/api/student_cancel_answer.dart';
 import 'package:rally_student_app/api/student_cancel_reason.dart';
 import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/screens/booking_pending_screen.dart';
@@ -69,7 +68,9 @@ void main() {
     expect(find.text('動画を送って添削を受ける'), findsNothing);
   });
 
-  testWidgets('体験でない確定待ちの予約を確定すると、受け方を選ぶ文も動画の送付も出さず「ビデオ通話で受ける」だけが出る', (tester) async {
+  testWidgets('体験でない確定待ちの予約を確定すると、受け方を選ぶ文も動画の送付も出さず「ビデオ通話で受ける」だけが出る', (
+    tester,
+  ) async {
     final regular = Fixtures.bookingWith(
       Booking(
         bookingId: Fixtures.bookingId,
@@ -409,7 +410,9 @@ void main() {
       expect(find.text('ビデオ通話で受ける'), findsOneWidget);
     });
 
-    testWidgets('体験でない確定済みの予約を ID で開くと、日時・メニュー・「ビデオ通話で受ける」だけを出す', (tester) async {
+    testWidgets('体験でない確定済みの予約を ID で開くと、日時・メニュー・「ビデオ通話で受ける」だけを出す', (
+      tester,
+    ) async {
       final item = mine(BookingStatus.confirmed);
       final api = FakeStudentApi(
         myBookings: [
@@ -569,23 +572,26 @@ void main() {
       );
     });
 
-    testWidgets('チップを選ばずに押すと、確認を開く 1 回＋「キャンセルする」1 回で cancelBooking が答えなしで 1 回呼ばれる', (
+    testWidgets(
+      'チップを選ばずに押すと、確認を開く 1 回＋「キャンセルする」1 回で cancelBooking が答えなしで 1 回呼ばれる',
+      (tester) async {
+        final api = FakeStudentApi(myBookings: [mine(BookingStatus.pending)]);
+        final container = await openById(tester, api);
+        api.calls.clear();
+
+        await tapText(tester, 'この予約をキャンセルする'); // 1 回目
+        await tapText(tester, 'キャンセルする'); // 2 回目
+
+        expect(api.calls.first, 'cancelBooking');
+        expect(api.calls.where((c) => c == 'cancelBooking'), hasLength(1));
+        expect(api.cancelAnswers, [null]);
+        expect(container.read(studentFlowProvider).step, FlowStep.home);
+      },
+    );
+
+    testWidgets('1 つ選ぶとその理由が、「そのほか」なら一言も送られる。選んだチップをもう一度押すと外れる', (
       tester,
     ) async {
-      final api = FakeStudentApi(myBookings: [mine(BookingStatus.pending)]);
-      final container = await openById(tester, api);
-      api.calls.clear();
-
-      await tapText(tester, 'この予約をキャンセルする'); // 1 回目
-      await tapText(tester, 'キャンセルする'); // 2 回目
-
-      expect(api.calls.first, 'cancelBooking');
-      expect(api.calls.where((c) => c == 'cancelBooking'), hasLength(1));
-      expect(api.cancelAnswers, [null]);
-      expect(container.read(studentFlowProvider).step, FlowStep.home);
-    });
-
-    testWidgets('1 つ選ぶとその理由が、「そのほか」なら一言も送られる。選んだチップをもう一度押すと外れる', (tester) async {
       final api = FakeStudentApi(myBookings: [mine(BookingStatus.pending)]);
       await openById(tester, api);
 

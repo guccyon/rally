@@ -564,22 +564,23 @@ void main() {
       return api;
     }
 
-    testWidgets('チップを選ばずに押すと、確認を開く 1 回＋「キャンセルする」1 回で cancelBooking が答えなしで 1 回呼ばれる', (
-      tester,
-    ) async {
-      final api = await openWith(tester);
-      final later = bookingOf('booking-later');
+    testWidgets(
+      'チップを選ばずに押すと、確認を開く 1 回＋「キャンセルする」1 回で cancelBooking が答えなしで 1 回呼ばれる',
+      (tester) async {
+        final api = await openWith(tester);
+        final later = bookingOf('booking-later');
 
-      await tapCancelOf(tester, later); // 1 回目: 確認を開く
-      expect(find.text('理由を教えてください（答えなくても進めます）'), findsOneWidget);
-      expect(find.byType(TextField), findsNothing);
-      await tapText(tester, 'キャンセルする'); // 2 回目: 確定
+        await tapCancelOf(tester, later); // 1 回目: 確認を開く
+        expect(find.text('理由を教えてください（答えなくても進めます）'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+        await tapText(tester, 'キャンセルする'); // 2 回目: 確定
 
-      expect(api.calls, ['listMyBookings', 'cancelBooking']);
-      expect(api.requests.single, 'booking-later');
-      expect(api.cancelAnswers, [null]);
-      expect(find.text('予約をキャンセルしますか？'), findsNothing);
-    });
+        expect(api.calls, ['listMyBookings', 'cancelBooking']);
+        expect(api.requests.single, 'booking-later');
+        expect(api.cancelAnswers, [null]);
+        expect(find.text('予約をキャンセルしますか？'), findsNothing);
+      },
+    );
 
     testWidgets('1 つ選ぶとその理由が送られ、選んだチップをもう一度押すと外れて答えなしになる', (tester) async {
       final api = await openWith(tester);
@@ -590,7 +591,10 @@ void main() {
       await tapText(tester, 'キャンセルする');
 
       expect(api.cancelAnswers, hasLength(1));
-      expect(api.cancelAnswers.single!.reason, StudentCancelReason.illnessOrInjury);
+      expect(
+        api.cancelAnswers.single!.reason,
+        StudentCancelReason.illnessOrInjury,
+      );
       expect(api.cancelAnswers.single!.note, isNull);
 
       // もう一方の予約: 選んで、もう一度押して外す
@@ -635,7 +639,13 @@ void main() {
       await tapText(tester, 'キャンセルする'); // 失敗する
       expect(api.cancelAnswers, hasLength(1));
 
-      // 開き直すと、そのほか＋一言が残っている
+      // ほかの予約の確認には持ち越さない（選択は予約 id ごと）
+      final soon = bookingOf('booking-soon');
+      await tapCancelOf(tester, soon);
+      expect(find.byType(TextField), findsNothing);
+      await tapText(tester, 'やめる');
+
+      // 失敗した予約を開き直すと、そのほか＋一言が残っている
       await tapCancelOf(tester, later);
       expect(find.byType(TextField), findsOneWidget);
       expect(
@@ -643,16 +653,8 @@ void main() {
         '仕事が忙しい',
       );
 
-      // ほかの予約の確認には持ち越さない（選択は予約 id ごと）
-      await tapText(tester, 'やめる');
-      final soon = bookingOf('booking-soon');
-      await tapCancelOf(tester, soon);
-      expect(find.byType(TextField), findsNothing);
-      await tapText(tester, 'やめる');
-
-      // 失敗した予約を開き直し、直さずに送ると前の答えがそのまま送られる
+      // 直さずに送ると前の答えがそのまま送られる
       failures.clear();
-      await tapCancelOf(tester, later);
       await tapText(tester, 'キャンセルする');
       expect(api.cancelAnswers, hasLength(2));
       expect(api.cancelAnswers.last!.reason, StudentCancelReason.other);

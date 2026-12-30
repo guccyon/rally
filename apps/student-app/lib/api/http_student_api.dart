@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'models.dart';
 import 'server_clock.dart';
 import 'student_api.dart';
+import 'student_cancel_answer.dart';
 
 /// [StudentApi] の HTTP 実装。トークンは不透明なものとして `Authorization: Bearer` に載せるだけ。
 /// 応答の Date ヘッダーから出したサーバーの時計とのずれ（[clockOffsetOf]）を、`listMyBookings` の応答と失敗（[StudentApiException]）に添える。
@@ -60,8 +61,15 @@ class HttpStudentApi implements StudentApi {
   }
 
   @override
-  Future<Booking> cancelBooking(String bookingId) async => Booking.fromJson(
-    await _send('POST', '/bookings/${Uri.encodeComponent(bookingId)}/cancel'),
+  Future<Booking> cancelBooking(
+    String bookingId, {
+    StudentCancelAnswer? answer,
+  }) async => Booking.fromJson(
+    await _send(
+      'POST',
+      '/bookings/${Uri.encodeComponent(bookingId)}/cancel',
+      body: answer?.toJson(),
+    ),
   );
 
   @override
