@@ -2,7 +2,10 @@ use std::time::SystemTime;
 
 use domain::{
     identity::AccountId,
-    scheduling::{Booking, BookingCanceller, BookingId, CancellationDecision, SchedulingError},
+    scheduling::{
+        Booking, BookingCanceller, BookingId, CancellationDecision, SchedulingError,
+        StudentCancelAnswer,
+    },
 };
 use uuid::Uuid;
 
@@ -19,6 +22,8 @@ use crate::{
 pub struct CancelBookingCommand {
     pub student_id: AccountId,
     pub booking_id: BookingId,
+    /// 生徒が任意で付けた理由と一言（答えなしは `None`）。キャンセルの成否・回数の消費・イベントには効かない
+    pub answer: Option<StudentCancelAnswer>,
 }
 
 #[derive(Debug)]
@@ -79,8 +84,13 @@ where
         let booking = self
             .bookings
             .update(command.booking_id, |booking, slot| {
-                decision =
-                    Some(booking.cancel(command.student_id, slot, now, has_live_lesson_quota)?);
+                decision = Some(booking.cancel(
+                    command.student_id,
+                    slot,
+                    now,
+                    has_live_lesson_quota,
+                    command.answer.clone(),
+                )?);
                 Ok(())
             })
             .await
@@ -686,9 +696,32 @@ mod tests {
                     strip(use_case.events().events()),
                     strip(plain.events().events())
                 );
+                // 予約 ID は毎回違うので、それ以外の中身を答えなしと並べる
+                let strip_analytics = |events: Vec<AnalyticsEvent>| -> Vec<_> {
+                    events
+                        .into_iter()
+                        .map(|event| match event {
+                            AnalyticsEvent::BookingCancelled {
+                                student_id,
+                                coach_id,
+                                slot_id,
+                                hours_before_start,
+                                occurred_at,
+                                ..
+                            } => (
+                                student_id,
+                                coach_id,
+                                slot_id,
+                                hours_before_start,
+                                occurred_at,
+                            ),
+                            other => panic!("{other:?}"),
+                        })
+                        .collect()
+                };
                 assert_eq!(
-                    use_case.analytics().events(),
-                    plain.analytics().events(),
+                    strip_analytics(use_case.analytics().events()),
+                    strip_analytics(plain.analytics().events()),
                     "booking.cancelled の中身も答えで変わらない"
                 );
                 assert_eq!(

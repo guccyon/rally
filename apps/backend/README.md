@@ -338,7 +338,7 @@ docker compose -p <本番のプロジェクト名> -f deploy/compose.yaml exec b
 
 ## scheduling: 予約のキャンセルとキャンセル規定
 
-- `POST /bookings/{booking_id}/cancel`（`cancelBooking`）: 生徒だけが呼べ、キャンセルできるのは自分の予約（`pending` / `confirmed`）だけ（別の生徒の予約・UUID でない ID は 404、キャンセル済みは 409 `invalid_booking_state`）。確定済みならスロットを `open` に戻す（検索に戻り、別の生徒が予約できる）。本文の `reason` は任意で、Gen1 では保存しない
+- `POST /bookings/{booking_id}/cancel`（`cancelBooking`）: 生徒だけが呼べ、キャンセルできるのは自分の予約（`pending` / `confirmed`）だけ（別の生徒の予約・UUID でない ID は 404、キャンセル済みは 409 `invalid_booking_state`）。確定済みならスロットを `open` に戻す（検索に戻り、別の生徒が予約できる）。本文は任意（省く・空・`{}`・Content-Type なしは答えなしで、今までと同じ結果）。生徒が任意で付ける `cancel_reason`（`schedule_conflict`・`illness_or_injury`・`coach_mismatch`・`app_trouble`・`other` の 5 値）と、`other` のときだけの一言 `cancel_reason_note`（前後の空白を除いて 500 字まで。空白だけは一言なし）は予約に残り、本部の一覧・詳細で読める。`coach_leave`・未知の値・`other` 以外への一言・501 字以上の一言・読めない JSON は、予約を読む前に 422 `validation_failed` にしてキャンセルしない。答えはキャンセルの成否・`consumes_quota`・イベントに効かない。廃止した `reason` は今までどおり捨てる
 - キャンセル規定（開始の何時間前以降なら回数を消費するか）は `domain::scheduling::CancellationPolicy` の 1 か所だけに置く（不変条件 3。ADR 0002 Q2）。判定の境界（ちょうどの時刻は消費する側）と前後のテストもそこにある。閾値を application・interface・infra や entitlement に写さない
 - 判定の結果は境界間イベント `BookingCancelled` の `consumes_quota` に載せて発行する（scheduling → entitlement / notification / analytics）。受講権（ビデオ通話の暦月の枠）の消費の実行は entitlement が購読して行う（下の「entitlement: 月額契約の開始と通話の枠の消費」）。API のレスポンスと行動イベントには判定を載せない
 - 行動イベント `booking.cancelled` を 1 回発火する。`hours_before_start` はキャンセルした時刻から開始時刻までの時間を時間単位で切り捨てた整数（開始後のキャンセルは負）

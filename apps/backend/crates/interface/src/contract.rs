@@ -192,6 +192,14 @@ const BOOKING_CANCEL_REASONS: [BookingCancelReason; 6] = [
     BookingCancelReason::Other,
 ];
 
+/// student-app の `cancelBooking` の `cancel_reason`（`StudentCancelReason`）を読む。`BookingCancelReason` の値の文字列に
+/// 当たらなければ `None`（生徒が付けられない値かは [`domain::scheduling::StudentCancelAnswer::new`] が確かめる）。
+pub(crate) fn booking_cancel_reason_from_contract(value: &str) -> Option<BookingCancelReason> {
+    BOOKING_CANCEL_REASONS
+        .into_iter()
+        .find(|reason| booking_cancel_reason_to_contract(*reason) == value)
+}
+
 /// admin-web の `listCancelledBookings` の `cancel_reason` を読む。`BookingCancelReason` の値か、理由の記録がないことを表す
 /// `none`。それ以外（大文字・空を含む）は 422。
 pub(crate) fn cancel_reason_filter_from_contract(
@@ -519,6 +527,23 @@ mod tests {
                 "other",
             ]
         );
+    }
+
+    #[test]
+    fn student_cancel_reasons_are_read_from_the_contract_values() {
+        for reason in BOOKING_CANCEL_REASONS {
+            assert_eq!(
+                booking_cancel_reason_from_contract(booking_cancel_reason_to_contract(reason)),
+                Some(reason)
+            );
+        }
+        for value in ["", "OTHER", "none", "bogus"] {
+            assert_eq!(
+                booking_cancel_reason_from_contract(value),
+                None,
+                "{value:?}"
+            );
+        }
     }
 
     #[test]

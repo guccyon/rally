@@ -136,7 +136,7 @@ async fn book(
     bookings
         .update(booking.id(), |booking, slot| {
             booking
-                .cancel(student, slot, cancelled_at, true)
+                .cancel(student, slot, cancelled_at, true, None)
                 .map(|_| ())
         })
         .await
@@ -480,7 +480,7 @@ async fn book_with_menu(
     bookings
         .update(booking.id(), |booking, slot| {
             booking
-                .cancel(student, slot, cancelled_at, true)
+                .cancel(student, slot, cancelled_at, true, None)
                 .map(|_| ())
         })
         .await

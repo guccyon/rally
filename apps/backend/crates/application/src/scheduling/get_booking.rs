@@ -213,7 +213,7 @@ mod tests {
         bookings
             .update(booked.id(), |booking, slot| {
                 booking
-                    .cancel(STUDENT, slot, START + 2 * HOUR, true)
+                    .cancel(STUDENT, slot, START + 2 * HOUR, true, None)
                     .map(|_| ())
             })
             .await

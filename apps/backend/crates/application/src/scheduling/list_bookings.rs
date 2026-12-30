@@ -378,7 +378,7 @@ mod tests {
         bookings
             .update(cancelled.id(), |booking, slot| {
                 booking
-                    .cancel(OTHER_STUDENT, slot, at(1, 1), true)
+                    .cancel(OTHER_STUDENT, slot, at(1, 1), true, None)
                     .map(|_| ())
             })
             .await
@@ -613,7 +613,9 @@ mod tests {
             .unwrap();
         bookings
             .update(id_of(3), |booking, slot| {
-                booking.cancel(STUDENT, slot, at(1, 1), true).map(|_| ())
+                booking
+                    .cancel(STUDENT, slot, at(1, 1), true, None)
+                    .map(|_| ())
             })
             .await
             .unwrap();
@@ -731,7 +733,9 @@ mod tests {
         // キャンセルした体験予約も体験予約のまま
         bookings
             .update(trial.id(), |booking, slot| {
-                booking.cancel(STUDENT, slot, at(1, 1), true).map(|_| ())
+                booking
+                    .cancel(STUDENT, slot, at(1, 1), true, None)
+                    .map(|_| ())
             })
             .await
             .unwrap();
@@ -828,7 +832,7 @@ mod tests {
         bookings
             .update(trial.id(), |booking, slot| {
                 booking
-                    .cancel(OTHER_STUDENT, slot, at(1, 1), true)
+                    .cancel(OTHER_STUDENT, slot, at(1, 1), true, None)
                     .map(|_| ())
             })
             .await
@@ -990,7 +994,7 @@ mod tests {
         bookings
             .update(cancelled.id(), |booking, slot| {
                 booking
-                    .cancel(OTHER_STUDENT, slot, at(1, 1), true)
+                    .cancel(OTHER_STUDENT, slot, at(1, 1), true, None)
                     .map(|_| ())
             })
             .await
