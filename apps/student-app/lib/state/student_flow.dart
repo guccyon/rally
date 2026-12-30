@@ -677,12 +677,16 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     return upcoming.take(limit).toList();
   }
 
+  /// 返却済み（添削が返ってきた）かの判定。ホームと自分の動画の一覧で共通
+  bool _isReturnedVideo(MyVideo v) =>
+      v.reviewStatus == VideoReviewStatus.returned;
+
   /// ホームに出す返ってきた添削: 返却済みの動画を、返却の新しい順に [limit] 件まで
   List<MyVideo> returnedVideos({int limit = 3}) {
     DateTime returnedAt(MyVideo video) => video.returnedAt ?? video.submittedAt;
     final returned = [
       for (final video in state.myVideos ?? const <MyVideo>[])
-        if (video.reviewStatus == VideoReviewStatus.returned) video,
+        if (_isReturnedVideo(video)) video,
     ]..sort((a, b) => returnedAt(b).compareTo(returnedAt(a)));
     return returned.take(limit).toList();
   }
@@ -691,15 +695,14 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
   /// 欄の中は `listMyVideos` の順（送った新しい順）のまま並べ替えない
   ({List<MyVideo> returned, List<MyVideo> waiting}) myVideoSections() {
     final videos = state.myVideos ?? const <MyVideo>[];
-    bool isReturned(MyVideo v) => v.reviewStatus == VideoReviewStatus.returned;
     return (
       returned: [
         for (final v in videos)
-          if (isReturned(v)) v,
+          if (_isReturnedVideo(v)) v,
       ],
       waiting: [
         for (final v in videos)
-          if (!isReturned(v)) v,
+          if (!_isReturnedVideo(v)) v,
       ],
     );
   }
