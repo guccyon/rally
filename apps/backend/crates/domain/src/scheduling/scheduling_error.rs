@@ -88,6 +88,14 @@ pub enum SchedulingError {
     CoachLeavePreviewOutdated,
     /// コーチのお休みで生徒に添える一言が `max` 文字より長い
     CoachLeaveNoteTooLong { max: usize },
+    /// 毎週のまとめ公開の週数が `min`〜`max` の整数でない
+    SeriesWeeksOutOfRange { min: u8, max: u8 },
+    /// 毎週のまとめ公開の 1 回の枠の長さが 7 日以上（次の週の回と重なる長さ）
+    SeriesSlotTooLong,
+    /// 公開しない週に、並びの回の開始時刻でない時刻がある
+    ExcludedOccurrenceNotInSeries,
+    /// 公開しない週が並びの全部の回を指している（公開する回がない）
+    NothingToPublish,
 }
 
 impl fmt::Display for SchedulingError {
