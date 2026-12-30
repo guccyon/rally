@@ -14,6 +14,7 @@ import { JoinBar } from "./JoinBar";
 import { KPI_DIRECTION_LABELS, KpiCell, KpiFigure, type KpiDirection, type KpiUnit, type KpiValue } from "./KpiFigure";
 import { LevelMeter } from "./LevelMeter";
 import { ListRow } from "./ListRow";
+import { SchedulePreviewRow, SchedulePreviewRows } from "./SchedulePreviewRow";
 import { LoadingBar, SectionLoading, Spinner } from "./Loading";
 import { MediaToggle, type MediaToggleKind } from "./MediaToggle";
 import { Notice } from "./Notice";
@@ -656,6 +657,67 @@ export const CATALOG: CatalogEntry[] = [
     component: "list_row",
     state: "unread",
     render: () => <ListRow title="コーチから返事が届きました" subtitle="2026/10/27 18:04" unread onClick={noop} />,
+  },
+  {
+    component: "admin_schedule_preview_row",
+    state: "publishable",
+    render: () => (
+      <SchedulePreviewRows columns={["日時", "状態", "この週"]}>
+        <SchedulePreviewRow
+          when="10/28（水）10:00〜11:00"
+          status={{ label: "公開できます", status: "info" }}
+          action={{ label: "外す", accessibleLabel: "10/28（水）を外す", onClick: noop }}
+        />
+      </SchedulePreviewRows>
+    ),
+  },
+  {
+    component: "admin_schedule_preview_row",
+    state: "excluded",
+    render: () => (
+      <SchedulePreviewRows columns={["日時", "状態", "この週"]}>
+        <SchedulePreviewRow
+          when="11/4（水）10:00〜11:00"
+          status={{ label: "公開しない", status: "neutral" }}
+          action={{ label: "戻す", accessibleLabel: "11/4（水）を戻す", onClick: noop }}
+        />
+      </SchedulePreviewRows>
+    ),
+  },
+  {
+    component: "admin_schedule_preview_row",
+    state: "blocked",
+    render: () => (
+      <SchedulePreviewRows columns={["日時", "状態", "この週"]}>
+        <SchedulePreviewRow
+          when="11/11（水）10:00〜11:00"
+          status={{ label: "すでに枠があります（重なるため公開されません）", status: "danger" }}
+          action={null}
+        />
+      </SchedulePreviewRows>
+    ),
+  },
+  {
+    component: "admin_schedule_preview_row",
+    state: "published",
+    render: () => (
+      <SchedulePreviewRows columns={["日時", "結果"]}>
+        <SchedulePreviewRow when="10/28（水）10:00〜11:00" status={{ label: "公開しました", status: "success" }} />
+      </SchedulePreviewRows>
+    ),
+  },
+  {
+    component: "admin_schedule_preview_row",
+    state: "failed",
+    render: () => (
+      <SchedulePreviewRows columns={["日時", "結果"]}>
+        <SchedulePreviewRow
+          when="11/18（水）10:00〜11:00"
+          status={{ label: "公開できませんでした", status: "danger" }}
+          reason="別のスロットと重なり、公開されませんでした。確かめたあとに別の枠が入った可能性があります。"
+        />
+      </SchedulePreviewRows>
+    ),
   },
   { component: "badge", variant: "count", render: () => <Badge count={3} /> },
   { component: "badge", variant: "dot", render: () => <Badge /> },

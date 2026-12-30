@@ -295,6 +295,28 @@ components:
       - label: "未読"
         html: '<div class="pv row unread"><div class="main"><div class="type-body t"><span class="badge type-caption">未読</span> コーチから返事が届きました</div><div class="type-small muted">10/27 18:04</div></div><span class="muted">›</span></div>'
 
+  - id: admin_schedule_preview_row
+    ja: 日ごとの確認の行（admin-web）
+    lifecycle: trial
+    use: admin-web で、同じ曜日・時刻の回を日ごとに並べ、公開前の確かめと公開の結果を 1 行 1 回で見せる（毎週のまとめ公開）。確かめる段は行ごとに「外す」「戻す」を持つ
+    not_for: 押して詳細へ移る行 → list_row。項目を列で見比べる表 → data_table（横に動かす包みしかなく、phone 幅の日ごとの確認には向かない）。チェックで外す → 作らない（外し方は文字のボタン）
+    parts: [when（日時）, status_tag（状態）, action（外す・戻す。外せない行は「—」）, reason（公開できなかった理由。任意）]
+    style: {container: background・行のあいだに border 1px, when: body 700・数字は tabular-nums, reason: small text_muted・折り返す, action: button の text（48px）}
+    layout: {phone_under_600px: 2 段（日時／状態と操作）, from_600px: 1 行 3 列（日時・状態・この週）, rule: 横に動かす包みと固定の幅を持たない。長い状態の文言と理由は折り返す}
+    states:
+      publishable: 状態「公開できます」（info の点）と「外す」
+      excluded: 状態「公開しない」（neutral の点）と「戻す」。字は薄くせず、字で示す
+      blocked: 重なり・過去・1 年より先。状態に理由（danger の点）、操作は無く「—」
+      published: 結果の段。「公開しました」（success の点）
+      failed: 結果の段。「公開できませんでした」（danger の点）と理由
+    a11y: 「外す」「戻す」の読み上げの名前に日付を含める（「10/28（水）を外す」）。列の見出しは読み上げない（行の文が自分で読める）
+    examples:
+      good: 「10/28（水）10:00〜11:00」・公開できます・外す
+      bad: 外した行の文字を薄くして「公開しない」と書かない。外すボタンの名前を「外す」だけにする
+    preview:
+      - label: "公開できます・公開しない・重なり"
+        html: '<div class="pv"><div class="type-body t">10/28（水）10:00〜11:00</div><span class="tag type-small"><i class="d d-info"></i>公開できます</span><span class="muted">外す</span></div>'
+
   - id: data_table
     ja: 表
     lifecycle: trial
