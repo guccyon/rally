@@ -1,20 +1,83 @@
-// 受け入れの試験（作り手より先に書いた）。本体は作り手がこのファイルの上に足す。
-// 形（design/architecture.md §3.2）: `ListMyStudentNotes::new(notes, students, accounts)`・
-// `execute(&self, coach: AccountId, filter: Option<NoteFilter>) -> Result<Vec<StudentNoteListing>, Unavailable>`。
-// `NoteFilter::{With, Without}`、`StudentNoteListing { student_id, display_name: Option<DisplayName>, note: Option<CoachStudentNote> }`
-// （フィールドは pub。一覧の冒頭は境界が `note.body().excerpt()` で作る）。
+use std::{cmp::Reverse, collections::HashMap};
+
+use domain::{identity::AccountId, matching::CoachStudentNote};
+
+use super::{CoachStudentLookup, CoachStudentNoteRepository, NoteFilter, StudentNoteListing};
+use crate::{Unavailable, identity::AccountRepository};
+
+/// コーチの生徒のメモの一覧のユースケース（admin-web の `listMyStudentNotes`。コーチが呼ぶ）。照会だけで、何も
+/// 保存しない。
+///
+/// 自分の生徒を、直近の接点の新しい順（同じ時刻は生徒の ID の順）に、表示名とメモ（あれば）を添えて返す。
+/// `filter` で、メモのある生徒だけ・無い生徒だけに絞れる。ほかのコーチのメモは数えない（コーチの ID で引く）。
+pub struct ListMyStudentNotes<N, S, R> {
+    notes: N,
+    students: S,
+    accounts: R,
+}
+
+impl<N, S, R> ListMyStudentNotes<N, S, R>
+where
+    N: CoachStudentNoteRepository,
+    S: CoachStudentLookup,
+    R: AccountRepository,
+{
+    pub fn new(notes: N, students: S, accounts: R) -> Self {
+        Self {
+            notes,
+            students,
+            accounts,
+        }
+    }
+
+    /// コーチ `coach`（認証したアカウント。役割の確認は境界が行う）の生徒の一覧。
+    pub async fn execute(
+        &self,
+        coach: AccountId,
+        filter: Option<NoteFilter>,
+    ) -> Result<Vec<StudentNoteListing>, Unavailable> {
+        let mut contacts = self.students.list_students(coach).await?;
+        contacts.sort_by_key(|c| (Reverse(c.last_contact_at), c.student_id));
+        let mut notes: HashMap<AccountId, CoachStudentNote> = self
+            .notes
+            .list_by_coach(coach)
+            .await?
+            .into_iter()
+            .map(|note| (note.student_id(), note))
+            .collect();
+        let mut listings = Vec::with_capacity(contacts.len());
+        for contact in contacts {
+            let note = notes.remove(&contact.student_id);
+            let keep = match filter {
+                None => true,
+                Some(NoteFilter::With) => note.is_some(),
+                Some(NoteFilter::Without) => note.is_none(),
+            };
+            if !keep {
+                continue;
+            }
+            let display_name = self
+                .accounts
+                .find(contact.student_id)
+                .await?
+                .map(|account| account.display_name().clone());
+            listings.push(StudentNoteListing {
+                student_id: contact.student_id,
+                display_name,
+                note,
+            });
+        }
+        Ok(listings)
+    }
+}
 
 #[cfg(test)]
 mod tests {
     use domain::identity::AccountId;
 
-    use super::*;
     use crate::{
         in_memory::{InMemoryCoachStudentLookup, InMemoryCoachStudentNoteRepository},
-        matching::{
-            ListMyStudentNotes, NoteFilter,
-            note_test_support::*,
-        },
+        matching::{ListMyStudentNotes, NoteFilter, note_test_support::*},
     };
 
     /// 生徒の直近の接点: B と C が 300（同じ）・D が 200・A が 100。接点の無い生徒 E はいない。
@@ -32,7 +95,14 @@ mod tests {
     /// A と C にメモがある。B にはほかのコーチのメモだけ（出ない）。
     fn notes() -> InMemoryCoachStudentNoteRepository {
         InMemoryCoachStudentNoteRepository::with_notes([
-            note(COACH, STUDENT_A, "サーブのトスが安定しない\n二行目", 2, 10, 20),
+            note(
+                COACH,
+                STUDENT_A,
+                "サーブのトスが安定しない\n二行目",
+                2,
+                10,
+                20,
+            ),
             note(COACH, STUDENT_C, "\n  バックハンド  \n", 1, 30, 30),
             note(OTHER_COACH, STUDENT_B, "ほかのコーチのメモ", 1, 40, 40),
         ])
@@ -64,7 +134,11 @@ mod tests {
                 (STUDENT_B, Some("たろう".into()), None),
                 (STUDENT_C, None, Some("バックハンド".into())),
                 (STUDENT_D, Some("はなこ".into()), None),
-                (STUDENT_A, Some("さくら".into()), Some("サーブのトスが安定しない".into())),
+                (
+                    STUDENT_A,
+                    Some("さくら".into()),
+                    Some("サーブのトスが安定しない".into())
+                ),
             ]
         );
     }
@@ -75,8 +149,14 @@ mod tests {
         let ids = |rows: Vec<(AccountId, Option<String>, Option<String>)>| -> Vec<AccountId> {
             rows.into_iter().map(|r| r.0).collect()
         };
-        assert_eq!(ids(run(Some(NoteFilter::With)).await), [STUDENT_C, STUDENT_A]);
-        assert_eq!(ids(run(Some(NoteFilter::Without)).await), [STUDENT_B, STUDENT_D]);
+        assert_eq!(
+            ids(run(Some(NoteFilter::With)).await),
+            [STUDENT_C, STUDENT_A]
+        );
+        assert_eq!(
+            ids(run(Some(NoteFilter::Without)).await),
+            [STUDENT_B, STUDENT_D]
+        );
     }
 
     // ほかのコーチのメモは自分の一覧に載らない（B は自分では「メモなし」）

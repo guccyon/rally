@@ -18,7 +18,9 @@ use domain::{
     scheduling::BookingId,
 };
 
-use crate::{identity::AccountRepository, in_memory::InMemoryAccountRepository, matching::NoteLesson};
+use crate::{
+    identity::AccountRepository, in_memory::InMemoryAccountRepository, matching::NoteLesson,
+};
 
 pub(super) const COACH: AccountId = AccountId::from_u128(1);
 pub(super) const OTHER_COACH: AccountId = AccountId::from_u128(2);

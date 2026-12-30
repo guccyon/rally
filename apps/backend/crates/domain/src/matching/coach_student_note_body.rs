@@ -1,7 +1,45 @@
-// 受け入れの試験（作り手より先に書いた）。型の本体は作り手がこのファイルの上に足す。
-// 形は design/architecture.md §3.2: `CoachStudentNoteBody(String)`・`MAX_CHARS = 2000`・
-// `parse(&str) -> Result<Option<Self>, MatchingError>`・`excerpt(&self) -> String`。
-// 試験が使う形: `as_str(&self) -> &str`（書いたとおりの本文）。派生は `Debug, Clone, PartialEq, Eq`。
+use super::MatchingError;
+
+/// コーチの生徒のメモの本文。空白だけでなく、2000 コードポイント以下。書いたとおりに保つ（前後の空白も切らない）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoachStudentNoteBody(String);
+
+impl CoachStudentNoteBody {
+    /// 本文の長さの上限（Unicode のコードポイント）。
+    pub const MAX_CHARS: usize = 2000;
+    /// 一覧の冒頭の長さの上限（コードポイント）。
+    const EXCERPT_CHARS: usize = 100;
+
+    /// 書かれた本文から作る。空白（改行・全角空白を含む）だけなら「メモなし」の意味で `Ok(None)`。長さは書いた
+    /// とおり（前後の空白を含めて）コードポイントで数え、[`Self::MAX_CHARS`] を超えれば
+    /// [`MatchingError::NoteTooLong`]。
+    pub fn parse(raw: &str) -> Result<Option<Self>, MatchingError> {
+        if raw.trim().is_empty() {
+            return Ok(None);
+        }
+        if raw.chars().count() > Self::MAX_CHARS {
+            return Err(MatchingError::NoteTooLong);
+        }
+        Ok(Some(Self(raw.to_owned())))
+    }
+
+    /// 書いたとおりの本文。
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// 一覧の冒頭: 最初の「空白だけでない行」の、前後の空白を除いた先頭 100 コードポイント。切り方はここ 1 か所。
+    pub fn excerpt(&self) -> String {
+        self.0
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .unwrap_or_default()
+            .chars()
+            .take(Self::EXCERPT_CHARS)
+            .collect()
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -20,7 +58,11 @@ mod tests {
     // 終わりの条件: 2000 コードポイントは通り、2001 は NoteTooLong
     #[test]
     fn accepts_2000_and_rejects_2001_code_points() {
-        assert!(CoachStudentNoteBody::parse(&"a".repeat(2000)).unwrap().is_some());
+        assert!(
+            CoachStudentNoteBody::parse(&"a".repeat(2000))
+                .unwrap()
+                .is_some()
+        );
         assert_eq!(
             CoachStudentNoteBody::parse(&"a".repeat(2001)),
             Err(MatchingError::NoteTooLong)
@@ -32,7 +74,9 @@ mod tests {
     fn counts_code_points_not_bytes() {
         for unit in ["あ", "😀"] {
             assert!(
-                CoachStudentNoteBody::parse(&unit.repeat(2000)).unwrap().is_some(),
+                CoachStudentNoteBody::parse(&unit.repeat(2000))
+                    .unwrap()
+                    .is_some(),
                 "{unit} × 2000 は通る（{} バイト）",
                 unit.repeat(2000).len()
             );
@@ -87,7 +131,11 @@ mod tests {
     fn excerpt_is_cut_at_100_code_points() {
         assert_eq!(body(&"あ".repeat(150)).excerpt(), "あ".repeat(100));
         assert_eq!(body(&"😀".repeat(101)).excerpt(), "😀".repeat(100));
-        assert_eq!(body(&"a".repeat(100)).excerpt(), "a".repeat(100), "ちょうど 100 は切らない");
+        assert_eq!(
+            body(&"a".repeat(100)).excerpt(),
+            "a".repeat(100),
+            "ちょうど 100 は切らない"
+        );
         assert_eq!(body(&"a".repeat(99)).excerpt(), "a".repeat(99));
         assert_eq!(
             body(&format!("  {}  \n次の行", "い".repeat(120))).excerpt(),

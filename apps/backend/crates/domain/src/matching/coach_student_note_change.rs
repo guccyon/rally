@@ -1,4 +1,14 @@
-// 受け入れの試験は `coach_student_note.rs` の判定の試験が使う。型の本体は作り手がここに足す。
-// 形は design/architecture.md §3.2:
-// `pub enum CoachStudentNoteChange { Create(CoachStudentNote), Update(CoachStudentNote), Delete, Unchanged }`
-// 派生は `Debug, Clone, PartialEq, Eq`（試験が `assert_eq!` で比べる）。
+use super::CoachStudentNote;
+
+/// 保存・削除の判定の結果（保存先に何をするか）。DB に触れない判定の出力で、保存先が前の版を条件に実行する。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoachStudentNoteChange {
+    /// 新しく作る（版 1）
+    Create(CoachStudentNote),
+    /// 直す（版 n+1）
+    Update(CoachStudentNote),
+    /// 消す
+    Delete,
+    /// 何もしない
+    Unchanged,
+}

@@ -1,6 +1,6 @@
 use std::fmt;
 
-/// matching（マッチング）の不変条件の違反。お気に入りに入れるときに返す。
+/// matching（マッチング）の不変条件の違反。お気に入りに入れるとき・生徒のメモを保存するときに返す。
 ///
 /// 利用者に見せる文言と HTTP の状態は境界（interface）が変種から決める。[`fmt::Display`] はデバッグ用。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -9,8 +9,10 @@ pub enum MatchingError {
     NotAStudent,
     /// お気に入りに入れようとした相手がコーチでない
     NotACoach,
-    // 作り手が足す: `NoteTooLong`（生徒のメモの本文が 2000 コードポイントを超えた）・
-    // `NoteRevisionConflict`（メモの版がほかの画面で変わっている）。試験は coach_student_note*.rs にある
+    /// コーチの生徒のメモの本文が 2000 コードポイントを超えた
+    NoteTooLong,
+    /// コーチの生徒のメモの版が、ほかの画面で変わっている（古い版での保存・削除）
+    NoteRevisionConflict,
 }
 
 impl fmt::Display for MatchingError {
