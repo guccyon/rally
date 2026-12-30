@@ -12,7 +12,7 @@ use application::{
     },
     lesson::LessonCompletionRepository,
     live_lesson::{LiveLessonSessionRepository, VideoCallProvider},
-    matching::FavoriteCoachRepository,
+    matching::{CoachStudentLookup, CoachStudentNoteRepository, FavoriteCoachRepository},
     messaging::MessageThreadRepository,
     notification::{
         AnnouncementDraftRepository, AnnouncementRepository, NotificationRepository,
@@ -29,8 +29,34 @@ use crate::{Repositories, ports::Ports};
 
 /// 保存先（[`Repositories`]）と、保存先のほかのポートの実装。
 #[allow(clippy::type_complexity)]
-pub(crate) struct Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, C, A, V, P, D, T, O> {
-    pub(crate) repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F>,
+pub(crate) struct Assembly<
+    R,
+    S,
+    B,
+    E,
+    L,
+    W,
+    M,
+    X,
+    N,
+    Z,
+    K,
+    J,
+    Q,
+    G,
+    H,
+    F,
+    Y,
+    U,
+    C,
+    A,
+    V,
+    P,
+    D,
+    T,
+    O,
+> {
+    pub(crate) repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U>,
     pub(crate) clock: C,
     pub(crate) analytics: A,
     pub(crate) video_call: V,
@@ -40,8 +66,8 @@ pub(crate) struct Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, C, A,
     pub(crate) login_code_mailer: O,
 }
 
-impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, C, A, V, P, D, T, O> Ports
-    for Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, C, A, V, P, D, T, O>
+impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, C, A, V, P, D, T, O> Ports
+    for Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, C, A, V, P, D, T, O>
 where
     R: AccountRepository + CoachProfileRepository + LoginCodeRepository + Clone + 'static,
     S: SlotRepository + Clone + 'static,
@@ -59,6 +85,8 @@ where
     G: FavoriteCoachRepository + Clone + 'static,
     H: AnnouncementRepository + Clone + 'static,
     F: AnnouncementDraftRepository + Clone + 'static,
+    Y: CoachStudentNoteRepository + Clone + 'static,
+    U: CoachStudentLookup + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     V: VideoCallProvider + Clone + 'static,
@@ -81,6 +109,8 @@ where
     type LessonMenus = J;
     type CoachAcceptances = Q;
     type FavoriteCoaches = G;
+    type CoachStudentNotes = Y;
+    type CoachStudents = U;
     type Announcements = H;
     type AnnouncementDrafts = F;
     type Clock = C;
@@ -145,6 +175,14 @@ where
 
     fn favorite_coaches(&self) -> G {
         self.repositories.favorite_coaches.clone()
+    }
+
+    fn coach_student_notes(&self) -> Y {
+        self.repositories.coach_student_notes.clone()
+    }
+
+    fn coach_students(&self) -> U {
+        self.repositories.coach_students.clone()
     }
 
     fn announcements(&self) -> H {

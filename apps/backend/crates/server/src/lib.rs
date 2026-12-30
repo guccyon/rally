@@ -28,7 +28,8 @@ use application::{
     in_memory::{
         InMemoryAccountRepository, InMemoryAnnouncementDraftRepository,
         InMemoryAnnouncementRepository, InMemoryBookingRepository,
-        InMemoryCoachAcceptanceRepository, InMemoryEntitlementRepository,
+        InMemoryCoachAcceptanceRepository, InMemoryCoachStudentLookup,
+        InMemoryCoachStudentNoteRepository, InMemoryEntitlementRepository,
         InMemoryFavoriteCoachRepository, InMemoryLessonCompletionRepository,
         InMemoryLessonMenuRepository, InMemoryLessonReviewRepository,
         InMemoryLiveLessonSessionRepository, InMemoryMessageThreadRepository,
@@ -37,7 +38,7 @@ use application::{
     },
     lesson::LessonCompletionRepository,
     live_lesson::{LiveLessonSessionRepository, VideoCallProvider},
-    matching::FavoriteCoachRepository,
+    matching::{CoachStudentLookup, CoachStudentNoteRepository, FavoriteCoachRepository},
     messaging::{MessageThreadRepository, MessageThreadSubscriber},
     notification::{
         AnnouncementDraftRepository, AnnouncementRepository, NotificationRepository,
@@ -55,10 +56,11 @@ use axum::Router;
 use infra::{
     InMemoryDomainEventBus, MockLoginCodeMailer, MockPushSender, PgAccountRepository,
     PgAnnouncementDraftRepository, PgAnnouncementRepository, PgBookingRepository,
-    PgCoachAcceptanceRepository, PgEntitlementRepository, PgFavoriteCoachRepository,
-    PgLessonCompletionRepository, PgLessonMenuRepository, PgLessonReviewRepository,
-    PgLiveLessonSessionRepository, PgMessageThreadRepository, PgNotificationRepository,
-    PgNotificationSettingsRepository, PgSlotRepository, PgVideoRepository,
+    PgCoachAcceptanceRepository, PgCoachStudentLookup, PgCoachStudentNoteRepository,
+    PgEntitlementRepository, PgFavoriteCoachRepository, PgLessonCompletionRepository,
+    PgLessonMenuRepository, PgLessonReviewRepository, PgLiveLessonSessionRepository,
+    PgMessageThreadRepository, PgNotificationRepository, PgNotificationSettingsRepository,
+    PgSlotRepository, PgVideoRepository,
 };
 use sqlx::PgPool;
 
@@ -285,6 +287,8 @@ fn in_memory_repositories() -> Repositories<
     InMemoryFavoriteCoachRepository,
     InMemoryAnnouncementRepository,
     InMemoryAnnouncementDraftRepository,
+    InMemoryCoachStudentNoteRepository,
+    InMemoryCoachStudentLookup,
 > {
     let slots = InMemorySlotRepository::default();
     Repositories {
@@ -304,6 +308,8 @@ fn in_memory_repositories() -> Repositories<
         favorite_coaches: InMemoryFavoriteCoachRepository::default(),
         announcements: InMemoryAnnouncementRepository::default(),
         announcement_drafts: InMemoryAnnouncementDraftRepository::default(),
+        coach_student_notes: InMemoryCoachStudentNoteRepository::default(),
+        coach_students: InMemoryCoachStudentLookup::default(),
     }
 }
 
@@ -389,7 +395,9 @@ where
             lesson_menus: PgLessonMenuRepository::new(pool.clone()),
             favorite_coaches: PgFavoriteCoachRepository::new(pool.clone()),
             announcements: PgAnnouncementRepository::new(pool.clone()),
-            announcement_drafts: PgAnnouncementDraftRepository::new(pool),
+            announcement_drafts: PgAnnouncementDraftRepository::new(pool.clone()),
+            coach_student_notes: PgCoachStudentNoteRepository::new(pool.clone()),
+            coach_students: PgCoachStudentLookup::new(pool),
         },
         clock,
         analytics,
@@ -420,7 +428,7 @@ where
 
 /// 集約ごとの保存先。予約の保存先はスロットの保存先と同じ中身を読み書きする。コーチの受付の保存先も、スロットの検索と
 /// 予約の作成が読むのと同じ中身を読み書きする。
-struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F> {
+struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U> {
     accounts: R,
     slots: S,
     bookings: B,
@@ -437,14 +445,16 @@ struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F> {
     favorite_coaches: G,
     announcements: H,
     announcement_drafts: F,
+    coach_student_notes: Y,
+    coach_students: U,
 }
 
 /// 保存先のほかの組み立て（インメモリと Postgres で共通）。境界間イベントのバスを作り、機能ごとの組み立て（[`features`]）に
 /// ポートの実装をまとめて渡す。アクセストークンは本部・コーチ・生徒のどの機能にも同じ `tokens` を渡す。レッスンのリマインドの
 /// 定期の処理も同じ保存先・時計・送り先で組み立てる。
 #[allow(clippy::type_complexity)]
-fn compose<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, C, A, P, V, T, O>(
-    repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F>,
+fn compose<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, C, A, P, V, T, O>(
+    repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U>,
     clock: C,
     analytics: A,
     push: P,
@@ -469,6 +479,8 @@ where
     G: FavoriteCoachRepository + Clone + 'static,
     H: AnnouncementRepository + Clone + 'static,
     F: AnnouncementDraftRepository + Clone + 'static,
+    Y: CoachStudentNoteRepository + Clone + 'static,
+    U: CoachStudentLookup + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     P: PushSender + Clone + 'static,
