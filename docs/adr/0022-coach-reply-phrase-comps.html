@@ -1,0 +1,816 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>デザインカンプ（t-658・2 回目）</title>
+<style>html, body { margin: 0; } body { font-family: "IPAGothic", "IPAexGothic", "Noto Sans CJK JP", sans-serif; } .factory-comp-note { margin: 0; padding: 8px 16px; font-size: 13px; background: #fff8d6; color: #333; } .factory-comp-head { margin: 24px 16px 8px; font-size: 15px; color: #333; } .factory-comp-purpose { margin: 0 16px 8px; font-size: 13px; color: #555; } .factory-comp-omitted { margin: 24px 16px; font-size: 13px; color: #555; } .factory-comp-frame { contain: paint; min-height: 800px; } .factory-comp-frame.is-phone { width: 390px; min-height: 844px; }</style>
+<style>*, *::before, *::after { box-sizing: border-box; }
+:root {
+  --color-roles-primary: #0E1013;
+  --color-roles-on_primary: #FFFFFF;
+  --color-roles-primary_pressed: #33372F;
+  --color-roles-primary_container: #E4E6E0;
+  --color-roles-primary_container_pressed: #D6D9D0;
+  --color-roles-on_primary_container: #0E1013;
+  --color-roles-secondary: #D4F53C;
+  --color-roles-on_secondary: #0E1013;
+  --color-roles-text: #0E1013;
+  --color-roles-text_muted: #5B6058;
+  --color-roles-background: #FFFFFF;
+  --color-roles-surface: #F2F3EE;
+  --color-roles-inverse_surface: #0E1013;
+  --color-roles-on_inverse_surface: #FFFFFF;
+  --color-roles-on_inverse_surface_muted: #B9BDB3;
+  --color-roles-border: #E4E6E0;
+  --color-roles-border_strong: #7A7F74;
+  --color-roles-focus_ring: #667F00;
+  --color-roles-scrim: #0E10138F;
+  --color-status-info-fg: #0E1013;
+  --color-status-success-fg: #0E7A3E;
+  --color-status-warning-fg: #9A5B00;
+  --color-status-danger-fg: #C0182F;
+  --color-status-danger-container: #FDE8EB;
+  --color-status-danger-on_container: #7A0F1E;
+  --typography-families-sans: 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif;
+  --typography-families-numeric: 'Barlow Condensed', 'Noto Sans CJK JP', sans-serif;
+  --typography-weights-regular: 400;
+  --typography-weights-bold: 700;
+  --typography-weights-extrabold: 800;
+  --typography-weights-black: 900;
+  --typography-scale-display-size: 64px;
+  --typography-scale-display-weight: 800;
+  --typography-scale-display-line_height: 1.0;
+  --typography-scale-display-letter_spacing: 0;
+  --typography-scale-headline-size: 32px;
+  --typography-scale-headline-weight: 900;
+  --typography-scale-headline-line_height: 1.2;
+  --typography-scale-headline-letter_spacing: -0.03;
+  --typography-scale-headline_admin_web-size: 28px;
+  --typography-scale-headline_admin_web-weight: 900;
+  --typography-scale-headline_admin_web-line_height: 1.2;
+  --typography-scale-headline_admin_web-letter_spacing: -0.02;
+  --typography-scale-title-size: 17px;
+  --typography-scale-title-weight: 900;
+  --typography-scale-title-line_height: 1.4;
+  --typography-scale-title-letter_spacing: 0;
+  --typography-scale-figure-size: 32px;
+  --typography-scale-figure-weight: 700;
+  --typography-scale-figure-line_height: 1.0;
+  --typography-scale-figure-letter_spacing: 0;
+  --typography-scale-figure_sm-size: 22px;
+  --typography-scale-figure_sm-weight: 700;
+  --typography-scale-figure_sm-line_height: 1.1;
+  --typography-scale-figure_sm-letter_spacing: 0.01;
+  --typography-scale-body-size: 16px;
+  --typography-scale-body-weight: 400;
+  --typography-scale-body-line_height: 1.65;
+  --typography-scale-body-letter_spacing: 0.01;
+  --typography-scale-small-size: 14px;
+  --typography-scale-small-weight: 400;
+  --typography-scale-small-line_height: 1.6;
+  --typography-scale-small-letter_spacing: 0.01;
+  --typography-scale-caption-size: 12px;
+  --typography-scale-caption-weight: 700;
+  --typography-scale-caption-line_height: 1.5;
+  --typography-scale-caption-letter_spacing: 0.02;
+  --spacing-base_unit: 4px;
+  --spacing-scale_px-xs: 4px;
+  --spacing-scale_px-sm: 8px;
+  --spacing-scale_px-md: 16px;
+  --spacing-scale_px-lg: 24px;
+  --spacing-scale_px-xl: 40px;
+  --spacing-content_width_px-reading: 768px;
+  --spacing-content_width_px-wide: 1280px;
+  --spacing-breakpoints_px-phone: 0px;
+  --spacing-breakpoints_px-tablet: 600px;
+  --spacing-breakpoints_px-pc: 1024px;
+  --shape-radius_px-sm: 6px;
+  --shape-radius_px-md: 12px;
+  --shape-radius_px-pill: 999px;
+  --iconography-stroke_px: 2.25px;
+  --iconography-size_px-default: 24px;
+  --iconography-size_px-small: 20px;
+  --iconography-touch_target_px: 48px;
+  --motion-durations_ms-instant: 0ms;
+  --motion-durations_ms-fast: 120ms;
+  --motion-durations_ms-base: 200ms;
+  --motion-durations_ms-slow: 320ms;
+  --motion-easing-standard-x1: 0.2;
+  --motion-easing-standard-y1: 0;
+  --motion-easing-standard-x2: 0;
+  --motion-easing-standard-y2: 1;
+  --motion-easing-enter-x1: 0;
+  --motion-easing-enter-y1: 0;
+  --motion-easing-enter-x2: 0;
+  --motion-easing-enter-y2: 1;
+  --motion-easing-exit-x1: 0.3;
+  --motion-easing-exit-y1: 0;
+  --motion-easing-exit-x2: 1;
+  --motion-easing-exit-y2: 1;
+}
+.c-admin_badge{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-family:var(--typography-families-sans);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+.c-admin_badge--dot{min-width:8px;width:8px;height:8px;padding:0;border-radius:var(--shape-radius_px-pill)}
+.c-admin_button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);font-size:16px;font-weight:var(--typography-weights-bold);line-height:1.25;white-space:nowrap;transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-admin_button--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+.c-admin_button--pressed{background:var(--color-roles-primary_pressed)}
+.c-admin_button--secondary{background:var(--color-roles-primary_container);color:var(--color-roles-text)}
+.c-admin_button--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-admin_button--text{color:var(--color-roles-primary);padding:0 var(--spacing-scale_px-sm);text-decoration:underline 2px;text-underline-offset:4px}
+.c-admin_button--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-admin_button--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+.c-admin_camera_preview{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);width:100%;max-width:512px;aspect-ratio:16/9;padding:0 var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);color:var(--color-roles-text);font-family:var(--typography-families-sans);text-align:center}
+.c-admin_camera_preview__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_camera_preview__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_card{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_card__title{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_card__figure{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);font-weight:var(--typography-scale-figure-weight);line-height:1}
+.c-admin_card__meta{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_confirm_dialog{box-sizing:border-box;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-scrim);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_confirm_dialog__box{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);max-width:400px;margin:0 auto;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background)}
+.c-admin_confirm_dialog__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_confirm_dialog__body{margin:0;font-size:var(--typography-scale-body-size)}
+.c-admin_confirm_dialog__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-admin_confirm_dialog__btn{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-bold)}
+.c-admin_confirm_dialog__btn--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-admin_description_list{margin:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_description_list__item{display:grid;grid-template-columns:10em 1fr;column-gap:var(--spacing-scale_px-md);align-items:baseline;padding:var(--spacing-scale_px-sm) 0;border-top:1px solid var(--color-roles-border)}
+.c-admin_description_list__item:first-child{border-top:0}
+.c-admin_description_list--stacked .c-admin_description_list__item{grid-template-columns:1fr;row-gap:var(--spacing-scale_px-xs)}
+.c-admin_description_list__term{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted)}
+.c-admin_description_list__value{margin:0;font-size:var(--typography-scale-body-size);font-variant-numeric:tabular-nums}
+.c-admin_empty_state{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-scale_px-md);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_empty_state__message{margin:0;font-size:var(--typography-scale-body-size)}
+.c-admin_join_bar{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);max-width:768px;padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_join_bar__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-admin_join_bar__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size)}
+.c-admin_join_bar__reason{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_join_bar__actions{display:flex;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-admin_join_bar__btn{display:inline-flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-bold)}
+.c-admin_join_bar__btn--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+.c-admin_level_meter{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);max-width:512px;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_level_meter__label{margin:0;font-size:var(--typography-scale-small-size)}
+.c-admin_level_meter__segments{display:flex;align-items:center;gap:var(--spacing-scale_px-xs);height:24px}
+.c-admin_level_meter__seg{flex:1;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-surface)}
+.c-admin_list_row{box-sizing:border-box;display:flex;align-items:center;min-height:56px;padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_list_row--selected{background:var(--color-roles-primary_container);border-left:4px solid var(--color-roles-primary)}
+.c-admin_list_row__title{font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold)}
+.c-admin_list_row__sub{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_loading{font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_loading__title{margin:0 0 var(--spacing-scale_px-sm);font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-admin_loading__text{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_media_toggle{display:flex;gap:var(--spacing-scale_px-sm);max-width:512px;font-family:var(--typography-families-sans)}
+.c-admin_media_toggle__btn{flex:1;display:inline-flex;align-items:center;justify-content:center;min-height:48px;border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);color:var(--color-roles-text);font-size:16px;font-weight:var(--typography-weights-bold)}
+.c-admin_media_toggle__btn--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-admin_notice{box-sizing:border-box;display:flex;gap:var(--spacing-scale_px-sm);align-items:flex-start;padding:var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-left:4px solid var(--color-status-danger-fg);font-family:var(--typography-families-sans);font-size:var(--typography-scale-body-size);color:var(--color-roles-text)}
+.c-admin_notice__text{margin:0}
+.c-admin_notice__icon{flex:none;color:var(--color-status-danger-fg);font-weight:var(--typography-weights-black)}
+.c-admin_notice--success{background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);border:0;font-weight:var(--typography-weights-bold)}
+.c-admin_status_tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text);white-space:nowrap}
+.c-admin_status_tag--neutral{color:var(--color-roles-text_muted)}
+.c-admin_status_tag--urgent{color:var(--color-status-danger-fg)}
+.c-admin_status_tag__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-admin_status_tag__dot--warning{background:var(--color-status-warning-fg)}
+.c-admin_status_tag__dot--danger{background:var(--color-status-danger-fg)}
+.c-admin_status_tag__dot--info{background:var(--color-status-info-fg)}
+.c-admin_text_field{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);max-width:480px;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_text_field__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-admin_text_field__field{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+.c-admin_text_field--error .c-admin_text_field__field{border:2px solid var(--color-status-danger-fg)}
+.c-admin_text_field__helper{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_text_field__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-admin_timeline{list-style:none;margin:0;padding:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-admin_timeline__event{display:flex;gap:var(--spacing-scale_px-sm);padding:0 0 var(--spacing-scale_px-md) var(--spacing-scale_px-sm);margin-left:3px;border-left:2px solid var(--color-roles-border)}
+.c-admin_timeline__event:last-child{border-left-color:transparent}
+.c-admin_timeline__dot{flex:none;width:8px;height:8px;margin:var(--spacing-scale_px-sm) 0 0 -13px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-admin_timeline__dot--success{background:var(--color-status-success-fg)}
+.c-admin_timeline__time{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-admin_timeline__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-app_bar{box-sizing:border-box;display:flex;align-items:center;width:100%;height:56px;padding:0 var(--spacing-scale_px-xs);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);color:var(--color-roles-text);font-family:var(--typography-families-sans)}
+.c-app_bar--busy{border-bottom-color:transparent}
+.c-app_bar__title{flex:1;min-width:0;padding-left:var(--spacing-scale_px-md);font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-app_bar__icon{flex:none;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:var(--shape-radius_px-pill);transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-app_bar__icon--pressed{background:var(--color-roles-primary_container)}
+.c-app_bar--busy .c-app_bar__icon{color:var(--color-roles-text_muted)}
+.c-app_bar__progress{display:block;height:4px;background:var(--color-roles-primary_container)}
+.c-app_bar__fill{display:block;width:40%;height:100%;background:var(--color-roles-primary)}
+.c-app_bar__status{margin:var(--spacing-scale_px-sm) var(--spacing-scale_px-md) 0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-badge{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-family:var(--typography-families-sans);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+.c-badge--dot{min-width:8px;width:8px;height:8px;padding:0;border-radius:var(--shape-radius_px-pill)}
+.c-badge__entry{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-button{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);font-size:16px;font-weight:var(--typography-weights-black);line-height:1.25;white-space:nowrap;transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-button--primary{background:var(--color-roles-primary);color:var(--color-roles-on_primary)}
+.c-button--primary.c-button--pressed{background:var(--color-roles-primary_pressed)}
+.c-button--secondary{background:var(--color-roles-primary_container);color:var(--color-roles-text)}
+.c-button--secondary.c-button--pressed{background:var(--color-roles-primary_container_pressed)}
+.c-button--on_dark{background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+.c-button--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-button--text{color:var(--color-roles-primary);padding:0 var(--spacing-scale_px-sm);text-decoration:underline 2px;text-underline-offset:4px}
+.c-button--disabled{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-button--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+.c-button__spinner{width:16px;height:16px;border-radius:var(--shape-radius_px-pill);border:2px solid currentColor;border-right-color:transparent}
+.c-button__hint{margin:var(--spacing-scale_px-xs) 0 0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-camera_preview{box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);width:100%;aspect-ratio:4/3;padding:0 var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);font-family:var(--typography-families-sans);text-align:center}
+.c-camera_preview__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-camera_preview__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-on_inverse_surface_muted)}
+.c-camera_preview--off{background:var(--color-roles-surface);color:var(--color-roles-text)}
+.c-camera_preview--off .c-camera_preview__sub{color:var(--color-roles-text_muted)}
+.c-card{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-card--booking{flex-direction:row;gap:var(--spacing-scale_px-md)}
+.c-card__date{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;width:64px;padding:var(--spacing-scale_px-sm) 0;border-radius:var(--shape-radius_px-sm);background:var(--color-roles-surface);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-scale-caption-weight)}
+.c-card__date--next{background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+.c-card__day{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);line-height:1}
+.c-card__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size);font-weight:var(--typography-scale-figure_sm-weight)}
+.c-card__title{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-card__meta{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-card__tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-card__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-status-success-fg)}
+.c-chip{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-chip__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-chip__group{display:flex;flex-wrap:wrap;gap:var(--spacing-scale_px-sm)}
+.c-chip__item{box-sizing:border-box;display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-pill);background:var(--color-roles-background);font-size:var(--typography-scale-small-size);white-space:nowrap}
+.c-chip__item--on{background:var(--color-roles-primary_container);color:var(--color-roles-on_primary_container);font-weight:var(--typography-weights-bold)}
+.c-chip__item--pressed{background:var(--color-roles-surface)}
+.c-chip__item--focus{outline:2px solid var(--color-roles-focus_ring);outline-offset:2px}
+.c-chip__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-confirm_dialog{box-sizing:border-box;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-scrim);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-confirm_dialog__box{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);max-width:400px;margin:0 auto;padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background)}
+.c-confirm_dialog__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-confirm_dialog__body{margin:0;font-size:var(--typography-scale-body-size)}
+.c-confirm_dialog__actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-confirm_dialog__btn{display:inline-flex;align-items:center;min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-confirm_dialog__btn--danger{background:var(--color-status-danger-fg);color:var(--color-roles-on_primary)}
+.c-data_table{max-width:100%;overflow-x:auto;background:var(--color-roles-background);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-data_table__table{width:100%;min-width:max-content;border-collapse:collapse;text-align:left;font-size:var(--typography-scale-small-size)}
+.c-data_table__th{padding:var(--spacing-scale_px-sm);white-space:nowrap;font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted);border-bottom:2px solid var(--color-roles-primary)}
+.c-data_table__td{height:48px;padding:var(--spacing-scale_px-sm);white-space:nowrap;border-top:1px solid var(--color-roles-border)}
+.c-data_table__num{text-align:right;font-variant-numeric:tabular-nums}
+.c-data_table__row--urgent .c-data_table__td{background:var(--color-status-danger-container)}
+.c-data_table__row--selected .c-data_table__td{background:var(--color-roles-primary_container)}
+.c-data_table__row--selected .c-data_table__td:first-child{box-shadow:inset 4px 0 0 var(--color-roles-primary)}
+.c-data_table__link{color:var(--color-roles-primary);text-decoration:underline}
+.c-data_table__tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-weight:var(--typography-weights-bold)}
+.c-data_table__tag--urgent{color:var(--color-status-danger-fg)}
+.c-data_table__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-status-warning-fg)}
+.c-data_table__dot--danger{background:var(--color-status-danger-fg)}
+.c-date_field{border:0;margin:0;padding:0;min-width:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-date_field__legend{padding:0;margin-bottom:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-date_field__row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--spacing-scale_px-sm)}
+.c-date_field__col{flex:1;min-width:10em;display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-date_field__input{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-regular);font-variant-numeric:tabular-nums}
+.c-date_field__input--error{border:2px solid var(--color-status-danger-fg)}
+.c-date_field__sep{display:flex;align-items:center;min-height:48px;color:var(--color-roles-text_muted)}
+.c-date_field__error{margin-top:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-description_list{margin:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-description_list__item{display:grid;grid-template-columns:1fr;row-gap:var(--spacing-scale_px-xs);padding:var(--spacing-scale_px-sm) 0;border-top:1px solid var(--color-roles-border)}
+.c-description_list__item:first-child{border-top:0}
+.c-description_list__term{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted)}
+.c-description_list__value{margin:0;font-size:var(--typography-scale-body-size);font-variant-numeric:tabular-nums}
+.c-empty_state{box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-scale_px-md);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-empty_state--section{background:var(--color-roles-background);border:1px solid var(--color-roles-border)}
+.c-empty_state__message{margin:0;font-size:var(--typography-scale-body-size)}
+.c-empty_state__action{display:inline-flex;align-items:center;min-height:56px;padding:0 var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary);color:var(--color-roles-on_primary);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-join_bar{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-join_bar__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-join_bar__time{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure_sm-size)}
+.c-join_bar__count{margin-left:auto}
+.c-join_bar__reason{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-join_bar__btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:var(--shape-radius_px-md);background:var(--color-roles-surface);color:var(--color-roles-text_muted);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-kpi_figure{box-sizing:border-box;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-kpi_figure__label{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-kpi_figure__row{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--spacing-scale_px-md)}
+.c-kpi_figure__value{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-figure-size);font-weight:var(--typography-scale-figure-weight);font-variant-numeric:tabular-nums}
+.c-kpi_figure__sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-kpi_figure__reason{margin:0;font-size:var(--typography-scale-small-size)}
+.c-level_meter{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-level_meter__label{margin:0;font-size:var(--typography-scale-small-size)}
+.c-level_meter__segments{display:flex;align-items:center;gap:var(--spacing-scale_px-xs);height:24px}
+.c-level_meter__seg{flex:1;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-primary_container)}
+.c-level_meter__seg--on{background:var(--color-roles-primary)}
+.c-list_row{box-sizing:border-box;display:flex;align-items:center;gap:var(--spacing-scale_px-md);min-height:56px;padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);background:var(--color-roles-background);border-bottom:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-list_row--unread{border-left:4px solid var(--color-roles-primary)}
+.c-list_row--pressed{background:var(--color-roles-primary_container)}
+.c-list_row__main{flex:1;min-width:0}
+.c-list_row__title{font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold)}
+.c-list_row__sub{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-list_row__mark{display:inline-block;padding:0 var(--spacing-scale_px-xs);margin-right:var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-size:var(--typography-scale-caption-size)}
+.c-loading{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-loading__bar{display:block;height:4px;background:var(--color-roles-primary_container)}
+.c-loading__fill{display:block;width:40%;height:100%;background:var(--color-roles-primary)}
+.c-loading__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-loading__text{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-media_toggle{display:flex;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans)}
+.c-media_toggle__btn{box-sizing:border-box;flex:1;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:var(--spacing-scale_px-sm);min-height:56px;padding:0 var(--spacing-scale_px-sm);border-radius:var(--shape-radius_px-md);background:var(--color-roles-primary_container);color:var(--color-roles-text);font-size:16px;font-weight:var(--typography-weights-black)}
+.c-media_toggle__btn--pressed{background:var(--color-roles-primary_container_pressed)}
+.c-navigation_bar{box-sizing:border-box;display:flex;width:100%;height:72px;background:var(--color-roles-background);border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans)}
+.c-navigation_bar__item{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:var(--spacing-scale_px-xs);padding-top:var(--spacing-scale_px-sm);color:var(--color-roles-text_muted);font-size:var(--typography-scale-caption-size);font-weight:var(--typography-weights-bold);white-space:nowrap}
+.c-navigation_bar__ind{position:relative;display:flex;align-items:center;justify-content:center;width:56px;height:32px;border-radius:var(--shape-radius_px-md);transition:background-color var(--motion-durations_ms-fast) cubic-bezier(var(--motion-easing-standard-x1),var(--motion-easing-standard-y1),var(--motion-easing-standard-x2),var(--motion-easing-standard-y2))}
+.c-navigation_bar__item--on{color:var(--color-roles-text);font-weight:var(--typography-weights-black)}
+.c-navigation_bar__item--on .c-navigation_bar__ind{background:var(--color-roles-primary_container)}
+.c-navigation_bar__badge{position:absolute;top:-2px;left:30px;min-width:20px;height:20px;padding:0 var(--spacing-scale_px-xs);border-radius:var(--shape-radius_px-sm);border:2px solid var(--color-roles-background);background:var(--color-status-danger-fg);color:var(--color-roles-on_primary);font-size:var(--typography-scale-caption-size);text-align:center;box-sizing:border-box}
+.c-notice{box-sizing:border-box;display:flex;gap:var(--spacing-scale_px-sm);align-items:flex-start;padding:var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border);border-left:4px solid var(--color-status-danger-fg);font-family:var(--typography-families-sans);font-size:var(--typography-scale-body-size);color:var(--color-roles-text)}
+.c-notice__text{margin:0}
+.c-notice__icon{flex:none;color:var(--color-status-danger-fg);font-weight:var(--typography-weights-black)}
+.c-notice--success{background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);border:0;font-weight:var(--typography-weights-bold)}
+.c-notice__mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-secondary);color:var(--color-roles-on_secondary)}
+.c-result_message{margin:0;font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text)}
+.c-result_message--error{color:var(--color-status-danger-fg)}
+.c-score_panel{box-sizing:border-box;position:relative;overflow:hidden;display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-lg);border-radius:var(--shape-radius_px-md);background:var(--color-roles-inverse_surface);color:var(--color-roles-on_inverse_surface);font-family:var(--typography-families-sans)}
+.c-score_panel__deco{position:absolute;right:-24px;top:16px;width:120px;height:16px;background:var(--color-roles-secondary);transform:rotate(-12deg)}
+.c-score_panel__eyebrow,.c-score_panel__note{position:relative;font-size:var(--typography-scale-small-size);color:var(--color-roles-on_inverse_surface_muted)}
+.c-score_panel__row{display:flex;align-items:baseline;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size)}
+.c-score_panel__num{font-family:var(--typography-families-numeric);font-size:var(--typography-scale-display-size);font-weight:var(--typography-scale-display-weight);line-height:var(--typography-scale-display-line_height);border-bottom:4px solid var(--color-roles-secondary);padding-bottom:var(--spacing-scale_px-xs)}
+.c-score_panel__unit{font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-section{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-section__title{margin:0;font-size:var(--typography-scale-title-size);font-weight:var(--typography-scale-title-weight)}
+.c-section__lead{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-select{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);min-width:10em;max-width:20em;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-select__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-select__field{box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:var(--spacing-scale_px-sm);min-height:48px;padding:0 var(--spacing-scale_px-md);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+.c-select--disabled .c-select__field{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-select__error{font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-status_tag{display:inline-flex;align-items:center;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold);color:var(--color-roles-text);white-space:nowrap}
+.c-status_tag--neutral{color:var(--color-roles-text_muted)}
+.c-status_tag__dot{width:8px;height:8px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-status_tag__dot--success{background:var(--color-status-success-fg)}
+.c-status_tag__dot--warning{background:var(--color-status-warning-fg)}
+.c-status_tag__dot--info{background:var(--color-status-info-fg)}
+.c-table_sort{font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-table_sort__order{margin:0 0 var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-table_sort__table{border-collapse:collapse;font-size:var(--typography-scale-small-size)}
+.c-table_sort__th{padding:0 var(--spacing-scale_px-sm);min-height:48px;height:48px;text-align:left;font-weight:var(--typography-weights-bold);color:var(--color-roles-text_muted);border-bottom:2px solid var(--color-roles-primary)}
+.c-table_sort__th--current{color:var(--color-roles-text)}
+.c-table_sort__td{height:48px;padding:var(--spacing-scale_px-sm);border-top:1px solid var(--color-roles-border)}
+.c-text_field{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-text_field__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-text_field__field{box-sizing:border-box;display:flex;align-items:center;min-height:48px;padding:0 var(--spacing-scale_px-md);background:var(--color-roles-background);border:1px solid var(--color-roles-border_strong);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size)}
+.c-text_field--error .c-text_field__field{border:2px solid var(--color-status-danger-fg)}
+.c-text_field--disabled .c-text_field__field{background:var(--color-roles-surface);color:var(--color-roles-text_muted)}
+.c-text_field__helper{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-text_field__error{display:flex;gap:var(--spacing-scale_px-xs);font-size:var(--typography-scale-small-size);color:var(--color-status-danger-fg)}
+.c-timeline{list-style:none;margin:0;padding:0;font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+.c-timeline__event{display:flex;gap:var(--spacing-scale_px-sm);padding-bottom:var(--spacing-scale_px-md);border-left:2px solid var(--color-roles-border);margin-left:3px;padding-left:var(--spacing-scale_px-sm)}
+.c-timeline__event:last-child{border-left-color:transparent}
+.c-timeline__dot{flex:none;width:8px;height:8px;margin:var(--spacing-scale_px-sm) 0 0 -13px;border-radius:var(--shape-radius_px-pill);background:var(--color-roles-border_strong)}
+.c-timeline__dot--warning{background:var(--color-status-warning-fg)}
+.c-timeline__dot--success{background:var(--color-status-success-fg)}
+.c-timeline__time{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.c-timeline__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.c-value_note{font-family:var(--typography-families-sans);font-size:var(--typography-scale-small-size);color:var(--color-roles-text)}
+.c-value_note__value{font-variant-numeric:tabular-nums}
+.c-value_note__label{margin-right:var(--spacing-scale_px-xs);color:var(--color-roles-text_muted)}
+.c-value_note__note{margin:var(--spacing-scale_px-sm) 0 0;color:var(--color-roles-text_muted)}</style>
+<style>/* t-660 定型文のカンプ。画面の並べ方（余白・並び・幅ごとの違い・固定）だけ。部品の見た目は部品の CSS（c-admin_*）。色・文字・余白は tokens.css の変数のみ。
+   スマホ幅 390 を土台に、600px 以上で PC の並びに切り替える。 */
+.pc-screen{box-sizing:border-box;position:relative;display:flex;flex-direction:column;gap:var(--spacing-scale_px-md);max-width:var(--spacing-content_width_px-reading);margin:0 auto;padding:var(--spacing-scale_px-md);font-family:var(--typography-families-sans);color:var(--color-roles-text);background:var(--color-roles-background)}
+.pc-head{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm)}
+.pc-title{margin:0;font-size:var(--typography-scale-headline_admin_web-size);font-weight:var(--typography-scale-headline_admin_web-weight);line-height:var(--typography-scale-headline_admin_web-line_height)}
+.pc-lead{margin:0;font-size:var(--typography-scale-body-size);line-height:var(--typography-scale-body-line_height)}
+.pc-sub{margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.pc-bar{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm)}
+.pc-bar .c-admin_button{width:100%}
+.pc-list{display:flex;flex-direction:column;border-top:1px solid var(--color-roles-border)}
+.pc-row{gap:var(--spacing-scale_px-sm)}
+.pc-row__body{min-width:0;flex:1}
+.pc-clamp{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.pc-form{display:flex;flex-direction:column;gap:var(--spacing-scale_px-md)}
+.pc-form .c-admin_text_field{max-width:none}
+.pc-area{align-items:flex-start;min-height:112px;padding-top:var(--spacing-scale_px-sm);padding-bottom:var(--spacing-scale_px-sm);line-height:var(--typography-scale-body-line_height)}
+.pc-field-reply{min-height:96px}
+.pc-actions{display:flex;flex-direction:column-reverse;gap:var(--spacing-scale_px-sm)}
+.pc-actions .c-admin_button{width:100%}
+.pc-actions__danger{margin-top:var(--spacing-scale_px-sm)}
+.pc-spin{width:20px;height:20px;flex:none}
+.pc-stage{position:relative}
+.pc-stage__dim{opacity:.35}
+.pc-stage__over{position:absolute;inset:0;display:flex;align-items:center}
+.pc-stage__over .c-admin_confirm_dialog{width:100%}
+.pc-reply{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm)}
+.pc-reply__label{font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.pc-reply__tool{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm)}
+.pc-reply__tool .c-admin_button{width:100%}
+.pc-panel{display:flex;flex-direction:column;border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md);overflow:hidden;background:var(--color-roles-background)}
+.pc-panel__scroll{max-height:240px;overflow-y:auto}
+.pc-panel__msg{margin:0;padding:var(--spacing-scale_px-md);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.pc-panel__foot{display:flex;padding:var(--spacing-scale_px-xs) var(--spacing-scale_px-sm);border-top:1px solid var(--color-roles-border);background:var(--color-roles-surface)}
+.pc-panel__foot .c-admin_button{min-height:48px}
+.pc-panel .c-admin_notice{border-radius:0;border-width:0 0 1px 0;border-left:4px solid var(--color-status-danger-fg)}
+.pc-meta{display:flex;justify-content:space-between;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.pc-meta--over{color:var(--color-status-danger-fg);font-weight:var(--typography-weights-bold)}
+.pc-over-field{border:2px solid var(--color-status-danger-fg)}
+.pc-send{display:flex;justify-content:flex-end}
+.pc-send .c-admin_button{width:100%}
+@media (min-width:600px){
+  .pc-screen{padding:var(--spacing-scale_px-xl) var(--spacing-scale_px-lg);gap:var(--spacing-scale_px-lg)}
+  .pc-bar{flex-direction:row;align-items:center;justify-content:space-between}
+  .pc-bar .c-admin_button{width:auto}
+  .pc-actions{flex-direction:row-reverse;justify-content:flex-start}
+  .pc-actions .c-admin_button{width:auto}
+  .pc-actions__danger{margin:0 auto 0 0}
+  .pc-reply__tool{flex-direction:row;align-items:center;justify-content:space-between}
+  .pc-reply__tool .c-admin_button{width:auto}
+  .pc-send .c-admin_button{width:auto}
+}
+/* 第2回: S3・S4 を今のコード（MessageThreadView / LessonReviewReplyForm）に合わせて足した並べ方 */
+.pc-headrow{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm)}
+.pc-thread{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm)}
+.pc-msg{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);max-width:85%;padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-body-size);line-height:var(--typography-scale-body-line_height);overflow-wrap:anywhere}
+.pc-msg--them{align-self:flex-start;background:var(--color-roles-surface)}
+.pc-msg--me{align-self:flex-end;border:1px solid var(--color-roles-border)}
+.pc-msg small{font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.pc-btnrow{display:flex;flex-wrap:wrap;gap:var(--spacing-scale_px-sm)}
+.pc-btnrow .c-admin_button{flex:1 1 auto}
+.pc-fieldset{margin:0;min-width:0}
+.pc-fieldset legend{padding:0 var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);font-weight:var(--typography-weights-bold)}
+.pc-skel{color:var(--color-roles-text_muted)}
+.pc-review{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding:var(--spacing-scale_px-md);border:1px solid var(--color-roles-border);border-radius:var(--shape-radius_px-md)}
+.pc-review__head{display:flex;justify-content:space-between;gap:var(--spacing-scale_px-sm);font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+.pc-review__body{margin:0;font-size:var(--typography-scale-body-size);line-height:var(--typography-scale-body-line_height);overflow-wrap:anywhere}
+.pc-review__saved{display:flex;flex-direction:column;gap:var(--spacing-scale_px-xs);padding:var(--spacing-scale_px-sm) var(--spacing-scale_px-md);background:var(--color-roles-surface);border-radius:var(--shape-radius_px-md);font-size:var(--typography-scale-small-size)}
+.pc-review__form{display:flex;flex-direction:column;gap:var(--spacing-scale_px-sm);padding-top:var(--spacing-scale_px-md);border-top:1px solid var(--color-roles-border)}
+.pc-review .c-admin_button.pc-review__open{align-self:flex-start}
+@media (min-width:600px){
+  .pc-headrow{flex-direction:row;align-items:center;justify-content:space-between}
+  .pc-btnrow .c-admin_button{flex:0 0 auto}
+}
+</style>
+</head>
+<body>
+<p class="factory-comp-note">デザインカンプ（t-658・2 回目）。この写しは実装の時点のもの。正は開発部の記録にある</p>
+<h2 class="factory-comp-head">01-01　coach-phrases / 通常</h2>
+<p class="factory-comp-purpose">コーチの定型文の一覧（追加への入口・行を押すと直す）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head">
+    <h1 class="pc-title">定型文</h1>
+    <p class="pc-lead">返信でよく使う文を、自分用に残せます。生徒には見えません。</p>
+  </div>
+  <div class="c-admin_notice c-admin_notice--success" role="status"><p class="c-admin_notice__text">定型文を保存しました。</p></div>
+  <div class="pc-bar">
+    <p class="pc-sub">3 件</p>
+    <span class="c-admin_button c-admin_button--secondary" role="button">追加する</span>
+  </div>
+  <div class="pc-list" role="list">
+    <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">持ち物</div><div class="c-admin_list_row__sub pc-clamp">次のレッスンの持ち物は、ラケットとタオル、飲み物です。動きやすい服装でお越しください。</div></div></div>
+    <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">次のレッスンの案内</div><div class="c-admin_list_row__sub pc-clamp">次回は来週の同じ曜日、同じ時刻です。開始の 10 分前から入室できます。</div></div></div>
+    <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">お礼</div><div class="c-admin_list_row__sub pc-clamp">ご受講ありがとうございました。今日の動きはとても良かったです。次回も一緒に続けましょう。</div></div></div>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">01-02　coach-phrases / 読み込み中</h2>
+<p class="factory-comp-purpose">コーチの定型文の一覧（追加への入口・行を押すと直す）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head">
+    <h1 class="pc-title">定型文</h1>
+    <p class="pc-lead">返信でよく使う文を、自分用に残せます。生徒には見えません。</p>
+  </div>
+  <div class="pc-bar">
+    <span></span>
+    <span class="c-admin_button c-admin_button--secondary" role="button">追加する</span>
+  </div>
+  <div class="c-admin_loading"><p class="c-admin_loading__text" role="status">定型文を読み込んでいます…</p></div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">01-03　coach-phrases / 空</h2>
+<p class="factory-comp-purpose">コーチの定型文の一覧（追加への入口・行を押すと直す）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head">
+    <h1 class="pc-title">定型文</h1>
+    <p class="pc-lead">返信でよく使う文を、自分用に残せます。生徒には見えません。</p>
+  </div>
+  <div class="pc-bar">
+    <span></span>
+    <span class="c-admin_button c-admin_button--secondary" role="button">追加する</span>
+  </div>
+  <div class="c-admin_empty_state"><p class="c-admin_empty_state__message">まだ定型文はありません。お礼や持ち物の案内など、よく送る文を残しておくと、返信のときに呼び出せます。</p></div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">01-04　coach-phrases / 失敗</h2>
+<p class="factory-comp-purpose">コーチの定型文の一覧（追加への入口・行を押すと直す）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head">
+    <h1 class="pc-title">定型文</h1>
+    <p class="pc-lead">返信でよく使う文を、自分用に残せます。生徒には見えません。</p>
+  </div>
+  <div class="pc-bar">
+    <span></span>
+    <span class="c-admin_button c-admin_button--secondary" role="button">追加する</span>
+  </div>
+  <div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">定型文を読み込めませんでした。タブを開き直すと、もう一度読み込めます。</p></div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">02-01　coach-phrase-edit / 通常</h2>
+<p class="factory-comp-purpose">定型文の追加・直す・消す</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head"><h1 class="pc-title">定型文を直す</h1></div>
+  <div class="pc-form">
+    <div class="c-admin_text_field">
+      <label class="c-admin_text_field__label">題</label>
+      <div class="c-admin_text_field__field">持ち物</div>
+      <p class="c-admin_text_field__helper">一覧で探すときの名前です（例: 持ち物）</p>
+    </div>
+    <div class="c-admin_text_field">
+      <label class="c-admin_text_field__label">本文</label>
+      <div class="c-admin_text_field__field pc-area">次のレッスンの持ち物は、ラケットとタオル、飲み物です。動きやすい服装でお越しください。</div>
+      <p class="c-admin_text_field__helper">あと 138 文字</p>
+    </div>
+    <div class="pc-actions">
+      <span class="c-admin_button c-admin_button--primary" role="button">保存する</span>
+      <span class="c-admin_button c-admin_button--secondary" role="button">やめる</span>
+      <span class="c-admin_button c-admin_button--danger pc-actions__danger" role="button">消す</span>
+    </div>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">02-02　coach-phrase-edit / 誤り</h2>
+<p class="factory-comp-purpose">定型文の追加・直す・消す</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head"><h1 class="pc-title">定型文を追加する</h1></div>
+  <div class="pc-form">
+    <div class="c-admin_text_field c-admin_text_field--error">
+      <label class="c-admin_text_field__label">題</label>
+      <div class="c-admin_text_field__field"></div>
+      <div class="c-admin_text_field__error" role="alert">題を入力してください。</div>
+    </div>
+    <div class="c-admin_text_field c-admin_text_field--error">
+      <label class="c-admin_text_field__label">本文</label>
+      <div class="c-admin_text_field__field pc-area">ご受講ありがとうございました。今日の動きはとても良かったです。次回までの宿題は、素振りを毎日 50 回です。無理のない範囲で続けてください。足りない部分は次回、一緒に確かめましょう。分からないことがあれば、いつでもこのチャットで聞いてください。お待ちしています。</div>
+      <div class="c-admin_text_field__error" role="alert">本文は 200 文字までです。12 文字減らしてください。</div>
+    </div>
+    <div class="pc-actions">
+      <span class="c-admin_button c-admin_button--primary" role="button">保存する</span>
+      <span class="c-admin_button c-admin_button--secondary" role="button">やめる</span>
+    </div>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">02-03　coach-phrase-edit / 確認（消す）</h2>
+<p class="factory-comp-purpose">定型文の追加・直す・消す</p>
+<section class="factory-comp-frame">
+<div class="pc-stage">
+  <div class="pc-stage__dim" aria-hidden="true">
+    <div class="pc-screen">
+      <div class="pc-head"><h1 class="pc-title">定型文を直す</h1></div>
+      <div class="pc-form">
+        <div class="c-admin_text_field">
+          <label class="c-admin_text_field__label">題</label>
+          <div class="c-admin_text_field__field">持ち物</div>
+        </div>
+        <div class="c-admin_text_field">
+          <label class="c-admin_text_field__label">本文</label>
+          <div class="c-admin_text_field__field pc-area">次のレッスンの持ち物は、ラケットとタオル、飲み物です。動きやすい服装でお越しください。</div>
+        </div>
+        <div class="pc-actions">
+          <span class="c-admin_button c-admin_button--primary" role="button">保存する</span>
+          <span class="c-admin_button c-admin_button--secondary" role="button">やめる</span>
+          <span class="c-admin_button c-admin_button--danger pc-actions__danger" role="button">消す</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="pc-stage__over">
+    <div class="c-admin_confirm_dialog">
+      <div class="c-admin_confirm_dialog__box" role="dialog" aria-modal="true">
+        <h2 class="c-admin_confirm_dialog__title">定型文を消す</h2>
+        <p class="c-admin_confirm_dialog__body">「持ち物」を消します。消すと元に戻せません。返信にすでに入れた文は変わりません。</p>
+        <div class="c-admin_confirm_dialog__actions">
+          <span class="c-admin_confirm_dialog__btn" role="button">やめる</span>
+          <span class="c-admin_confirm_dialog__btn c-admin_confirm_dialog__btn--danger" role="button">消す</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">02-04　coach-phrase-edit / 失敗</h2>
+<p class="factory-comp-purpose">定型文の追加・直す・消す</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head"><h1 class="pc-title">定型文を直す</h1></div>
+  <div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">保存できませんでした。もう一度「保存する」を押してください。</p></div>
+  <div class="pc-form">
+    <div class="c-admin_text_field">
+      <label class="c-admin_text_field__label">題</label>
+      <div class="c-admin_text_field__field">持ち物</div>
+      <p class="c-admin_text_field__helper">一覧で探すときの名前です（例: 持ち物）</p>
+    </div>
+    <div class="c-admin_text_field">
+      <label class="c-admin_text_field__label">本文</label>
+      <div class="c-admin_text_field__field pc-area">次のレッスンの持ち物は、ラケットとタオル、飲み物、着替えです。動きやすい服装でお越しください。</div>
+      <p class="c-admin_text_field__helper">あと 128 文字</p>
+    </div>
+    <div class="pc-actions">
+      <span class="c-admin_button c-admin_button--primary" role="button">保存する</span>
+      <span class="c-admin_button c-admin_button--secondary" role="button">やめる</span>
+      <span class="c-admin_button c-admin_button--danger pc-actions__danger" role="button">消す</span>
+    </div>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">03-01　coach-chat-phrase-picker / 閉じている</h2>
+<p class="factory-comp-purpose">チャットの返信欄に「定型文」ボタンと一覧、文字数を足す（スタンプの欄と同時には開かない）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-headrow"><h1 class="pc-title">佐藤 健さんとのチャット</h1><span class="c-admin_button c-admin_button--text" role="button">新しいメッセージを確かめる</span></div>
+  <div class="pc-thread">
+    <div class="pc-msg pc-msg--them">次のレッスンで持っていくものはありますか？<small>生徒 10/27（火）18:04</small></div>
+    <div class="pc-msg pc-msg--me">お疲れさまです。確認して返信しますね。<small>あなた 10/27（火）18:10</small></div>
+  </div>
+  <div class="pc-reply">
+    <label class="pc-reply__label">送るメッセージ</label>
+    <div class="c-admin_text_field"><div class="c-admin_text_field__field pc-area pc-field-reply"></div></div>
+    <div class="pc-meta"><span>あと 2,000 文字</span></div>
+    <div class="pc-btnrow"><span class="c-admin_button c-admin_button--primary" role="button">送る</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="false">スタンプ</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="false">定型文</span></div>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">03-02　coach-chat-phrase-picker / 開いた</h2>
+<p class="factory-comp-purpose">チャットの返信欄に「定型文」ボタンと一覧、文字数を足す（スタンプの欄と同時には開かない）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-headrow"><h1 class="pc-title">佐藤 健さんとのチャット</h1><span class="c-admin_button c-admin_button--text" role="button">新しいメッセージを確かめる</span></div>
+  <div class="pc-thread">
+    <div class="pc-msg pc-msg--them">次のレッスンで持っていくものはありますか？<small>生徒 10/27（火）18:04</small></div>
+    <div class="pc-msg pc-msg--me">お疲れさまです。確認して返信しますね。<small>あなた 10/27（火）18:10</small></div>
+  </div>
+  <div class="pc-reply">
+    <label class="pc-reply__label">送るメッセージ</label>
+    <div class="c-admin_text_field"><div class="c-admin_text_field__field pc-area pc-field-reply">次のレッスンは、ラケットとタオルをお持ちください。</div></div>
+    <div class="pc-meta"><span>あと 1,950 文字</span></div>
+    <div class="pc-btnrow"><span class="c-admin_button c-admin_button--primary" role="button">送る</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="false">スタンプ</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="true">定型文</span></div>
+    <fieldset class="pc-panel pc-fieldset"><legend>入れる定型文を選んでください</legend>
+      <div class="pc-panel__scroll" role="list">
+        <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">持ち物</div><div class="c-admin_list_row__sub pc-clamp">次のレッスンの持ち物は、ラケットとタオル、飲み物です。動きやすい服装でお越しください。</div></div></div>
+        <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">次のレッスンの案内</div><div class="c-admin_list_row__sub pc-clamp">次回は来週の同じ曜日、同じ時刻です。開始の 10 分前から入室できます。</div></div></div>
+        <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">お礼</div><div class="c-admin_list_row__sub pc-clamp">ご受講ありがとうございました。今日の動きはとても良かったです。次回も一緒に続けましょう。</div></div></div>
+      </div>
+      <div class="pc-panel__foot"><span class="c-admin_button c-admin_button--text" role="button">定型文を管理する</span></div>
+    </fieldset>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">03-03　coach-chat-phrase-picker / 空</h2>
+<p class="factory-comp-purpose">チャットの返信欄に「定型文」ボタンと一覧、文字数を足す（スタンプの欄と同時には開かない）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-headrow"><h1 class="pc-title">佐藤 健さんとのチャット</h1><span class="c-admin_button c-admin_button--text" role="button">新しいメッセージを確かめる</span></div>
+  <div class="pc-thread">
+    <div class="pc-msg pc-msg--them">次のレッスンで持っていくものはありますか？<small>生徒 10/27（火）18:04</small></div>
+    <div class="pc-msg pc-msg--me">お疲れさまです。確認して返信しますね。<small>あなた 10/27（火）18:10</small></div>
+  </div>
+  <div class="pc-reply">
+    <label class="pc-reply__label">送るメッセージ</label>
+    <div class="c-admin_text_field"><div class="c-admin_text_field__field pc-area pc-field-reply"></div></div>
+    <div class="pc-meta"><span>あと 2,000 文字</span></div>
+    <div class="pc-btnrow"><span class="c-admin_button c-admin_button--primary" role="button">送る</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="false">スタンプ</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="true">定型文</span></div>
+    <fieldset class="pc-panel pc-fieldset"><legend>入れる定型文を選んでください</legend>
+      <p class="pc-panel__msg">まだ定型文はありません。</p>
+      <div class="pc-panel__foot"><span class="c-admin_button c-admin_button--text" role="button">定型文を管理する</span></div>
+    </fieldset>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">03-04　coach-chat-phrase-picker / 失敗</h2>
+<p class="factory-comp-purpose">チャットの返信欄に「定型文」ボタンと一覧、文字数を足す（スタンプの欄と同時には開かない）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-headrow"><h1 class="pc-title">佐藤 健さんとのチャット</h1><span class="c-admin_button c-admin_button--text" role="button">新しいメッセージを確かめる</span></div>
+  <div class="pc-thread">
+    <div class="pc-msg pc-msg--them">次のレッスンで持っていくものはありますか？<small>生徒 10/27（火）18:04</small></div>
+    <div class="pc-msg pc-msg--me">お疲れさまです。確認して返信しますね。<small>あなた 10/27（火）18:10</small></div>
+  </div>
+  <div class="pc-reply">
+    <label class="pc-reply__label">送るメッセージ</label>
+    <div class="c-admin_text_field"><div class="c-admin_text_field__field pc-area pc-field-reply">次のレッスンは、ラケットとタオルをお持ちください。</div></div>
+    <div class="pc-meta"><span>あと 1,950 文字</span></div>
+    <div class="pc-btnrow"><span class="c-admin_button c-admin_button--primary" role="button">送る</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="false">スタンプ</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="true">定型文</span></div>
+    <fieldset class="pc-panel pc-fieldset"><legend>入れる定型文を選んでください</legend>
+      <div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">定型文を読み込めませんでした。もう一度「定型文」を押してください。</p></div>
+    </fieldset>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">03-05　coach-chat-phrase-picker / 2000 文字を超えるので入れられなかった</h2>
+<p class="factory-comp-purpose">チャットの返信欄に「定型文」ボタンと一覧、文字数を足す（スタンプの欄と同時には開かない）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-headrow"><h1 class="pc-title">佐藤 健さんとのチャット</h1><span class="c-admin_button c-admin_button--text" role="button">新しいメッセージを確かめる</span></div>
+  <div class="pc-thread">
+    <div class="pc-msg pc-msg--them">次のレッスンで持っていくものはありますか？<small>生徒 10/27（火）18:04</small></div>
+    <div class="pc-msg pc-msg--me">お疲れさまです。確認して返信しますね。<small>あなた 10/27（火）18:10</small></div>
+  </div>
+  <div class="pc-reply">
+    <label class="pc-reply__label">送るメッセージ</label>
+    <div class="c-admin_text_field"><div class="c-admin_text_field__field pc-area pc-field-reply"><span class="pc-skel">（1,960 文字の下書き。省略）</span><br>次回の予定は…</div></div>
+    <div class="pc-meta"><span>あと 40 文字</span></div>
+    <div class="pc-btnrow"><span class="c-admin_button c-admin_button--primary" role="button">送る</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="false">スタンプ</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="true">定型文</span></div>
+    <fieldset class="pc-panel pc-fieldset"><legend>入れる定型文を選んでください</legend>
+      <div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">入れると 2000 文字を超えるため、入れませんでした。送る文を短くしてから、もう一度選んでください。</p></div>
+      <div class="pc-panel__scroll" role="list">
+        <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">持ち物</div><div class="c-admin_list_row__sub pc-clamp">次のレッスンの持ち物は、ラケットとタオル、飲み物です。動きやすい服装でお越しください。</div></div></div>
+        <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">次のレッスンの案内</div><div class="c-admin_list_row__sub pc-clamp">次回は来週の同じ曜日、同じ時刻です。開始の 10 分前から入室できます。</div></div></div>
+      </div>
+      <div class="pc-panel__foot"><span class="c-admin_button c-admin_button--text" role="button">定型文を管理する</span></div>
+    </fieldset>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">04-01　coach-review-reply-phrase-picker / 閉じている</h2>
+<p class="factory-comp-purpose">「自分の評価」の行の下の返信欄に「定型文」を足す（やめる・文字数の行は残す）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head"><h1 class="pc-title">自分の評価</h1></div>
+  <div class="pc-review">
+    <div class="pc-review__head"><span>佐藤 健さん</span><span>10/27（火）18:04</span></div>
+    <p class="pc-review__body">フォアハンドの安定感が上がりました。次はバックハンドの踏み込みを見ていきましょう。</p>
+    <span class="c-admin_button c-admin_button--secondary pc-review__open" role="button">返信する</span>
+  </div>
+  <div class="pc-review">
+    <div class="pc-review__head"><span>山田 花子さん</span><span>10/26（月）9:30</span></div>
+    <p class="pc-review__body">サーブのトスが安定してきました。</p>
+    <div class="pc-review__saved"><strong>あなたの返信</strong><span>引き続き、素振りを続けてください。</span></div>
+    <span class="c-admin_button c-admin_button--secondary pc-review__open" role="button">返信を書き直す</span>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">04-02　coach-review-reply-phrase-picker / 開いた</h2>
+<p class="factory-comp-purpose">「自分の評価」の行の下の返信欄に「定型文」を足す（やめる・文字数の行は残す）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head"><h1 class="pc-title">自分の評価</h1></div>
+  <div class="pc-review">
+    <div class="pc-review__head"><span>佐藤 健さん</span><span>10/27（火）18:04</span></div>
+    <p class="pc-review__body">フォアハンドの安定感が上がりました。次はバックハンドの踏み込みを見ていきましょう。</p>
+    <div class="pc-review__form" aria-label="評価に返信する">
+      <label class="pc-reply__label">返信</label>
+      <div class="c-admin_text_field"><div class="c-admin_text_field__field pc-area pc-field-reply"></div></div>
+      <div class="pc-meta"><span>あと 200 文字</span></div>
+      <div class="pc-btnrow"><span class="c-admin_button c-admin_button--primary" role="button">保存する</span><span class="c-admin_button c-admin_button--secondary" role="button">やめる</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="true">定型文</span></div>
+      <fieldset class="pc-panel pc-fieldset"><legend>入れる定型文を選んでください</legend>
+        <div class="pc-panel__scroll" role="list">
+          <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">持ち物</div><div class="c-admin_list_row__sub pc-clamp">次のレッスンの持ち物は、ラケットとタオル、飲み物です。動きやすい服装でお越しください。</div></div></div>
+          <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">次のレッスンの案内</div><div class="c-admin_list_row__sub pc-clamp">次回は来週の同じ曜日、同じ時刻です。開始の 10 分前から入室できます。</div></div></div>
+          <div class="c-admin_list_row pc-row" role="listitem"><div class="pc-row__body"><div class="c-admin_list_row__title">お礼</div><div class="c-admin_list_row__sub pc-clamp">ご受講ありがとうございました。今日の動きはとても良かったです。次回も一緒に続けましょう。</div></div></div>
+        </div>
+        <div class="pc-panel__foot"><span class="c-admin_button c-admin_button--text" role="button">定型文を管理する</span></div>
+      </fieldset>
+    </div>
+  </div>
+  <div class="pc-review">
+    <div class="pc-review__head"><span>山田 花子さん</span><span>10/26（月）9:30</span></div>
+    <p class="pc-review__body">サーブのトスが安定してきました。</p>
+    <div class="pc-review__saved"><strong>あなたの返信</strong><span>引き続き、素振りを続けてください。</span></div>
+    <span class="c-admin_button c-admin_button--secondary pc-review__open" role="button">返信を書き直す</span>
+  </div>
+</div>
+
+</section>
+<h2 class="factory-comp-head">04-03　coach-review-reply-phrase-picker / 200 文字を超えた</h2>
+<p class="factory-comp-purpose">「自分の評価」の行の下の返信欄に「定型文」を足す（やめる・文字数の行は残す）</p>
+<section class="factory-comp-frame">
+<div class="pc-screen">
+  <div class="pc-head"><h1 class="pc-title">自分の評価</h1></div>
+  <div class="pc-review">
+    <div class="pc-review__head"><span>佐藤 健さん</span><span>10/27（火）18:04</span></div>
+    <p class="pc-review__body">フォアハンドの安定感が上がりました。次はバックハンドの踏み込みを見ていきましょう。</p>
+    <div class="pc-review__form" aria-label="評価に返信する">
+      <label class="pc-reply__label">返信</label>
+      <div class="c-admin_text_field c-admin_text_field--error"><div class="c-admin_text_field__field pc-area pc-field-reply">今日の動きはとても良かったです。次回までの宿題は、素振りを毎日 50 回です。無理のない範囲で続けてください。<br>次のレッスンの持ち物は、ラケットとタオル、飲み物です。動きやすい服装でお越しください。足りないものがあれば、いつでも聞いてください。</div></div>
+      <div class="pc-meta pc-meta--over"><span>200 文字を 23 文字超えています</span></div>
+      <div class="pc-btnrow"><span class="c-admin_button c-admin_button--primary" role="button">保存する</span><span class="c-admin_button c-admin_button--secondary" role="button">やめる</span><span class="c-admin_button c-admin_button--secondary" role="button" aria-expanded="false">定型文</span></div>
+      <p class="pc-sub" role="status">「持ち物」を入れました。</p>
+      <div class="c-admin_notice" role="alert"><span class="c-admin_notice__icon">!</span><p class="c-admin_notice__text">返信は 200 文字までです。23 文字減らしてください。</p></div>
+    </div>
+  </div>
+  <div class="pc-review">
+    <div class="pc-review__head"><span>山田 花子さん</span><span>10/26（月）9:30</span></div>
+    <p class="pc-review__body">サーブのトスが安定してきました。</p>
+    <div class="pc-review__saved"><strong>あなたの返信</strong><span>引き続き、素振りを続けてください。</span></div>
+    <span class="c-admin_button c-admin_button--secondary pc-review__open" role="button">返信を書き直す</span>
+  </div>
+</div>
+
+</section>
+<div class="factory-comp-omitted"><p>作らなかったもの</p><ul><li>coach-phrase-edit / 送信中: カンプの数の上限（16）のため。見た目は通常と同じで、ボタン無効と回る印だけが違う（前の版 sending.html が残っている）。</li><li>coach-chat-phrase-picker / 読み込み中: 上限（16）のため。欄の中に一文「定型文を読み込んでいます…」が出るだけで、空の状態と同じ枠。</li><li>coach-chat-phrase-picker / 送信中: 上限（16）のため。既存の送信中の見た目に、「定型文」ボタンも無効にするだけ。</li><li>coach-review-reply-phrase-picker / 読み込み中: 上限（16）のため。チャットの返信欄と同じ欄の作り。</li><li>coach-review-reply-phrase-picker / 空: 上限（16）のため。チャットの返信欄の「空」と同じ欄。</li><li>coach-review-reply-phrase-picker / 失敗: 上限（16）のため。チャットの返信欄の「失敗」と同じ欄。</li><li>coach-review-reply-phrase-picker / 送信中: 上限（16）のため。既存の送信中の見た目に、「定型文」ボタンも無効にするだけ。</li></ul></div>
+</body>
+</html>
