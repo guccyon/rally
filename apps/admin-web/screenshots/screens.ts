@@ -906,6 +906,18 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    id: "hq-cancelled-bookings-by-reason",
+    title: "本部: キャンセルされた予約（理由で絞る）",
+    role: "headquarters",
+    path: "/headquarters/cancelled-bookings",
+    open: async (page) => {
+      await page.getByText(/・\d+ 件$/).waitFor();
+      await page.getByRole("combobox", { name: "理由" }).selectOption({ label: "アプリが使いにくい・うまく動かない" });
+      await page.getByRole("button", { name: "この条件で見る" }).click();
+      await page.getByText(/・1 件$/).waitFor();
+    },
+  },
+  {
     id: "hq-cancelled-bookings-by-canceller-empty",
     title: "本部: キャンセルされた予約（キャンセルした人で絞って 0 件）",
     role: "headquarters",
