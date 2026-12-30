@@ -18,7 +18,10 @@ use domain::{
     lesson::{LessonCompletion, LessonCompletionId},
     live_lesson::{ConnectionQuality, LiveLessonSession, SessionId},
     matching::{CoachStudentNote, CoachStudentNoteChange, CoachStudentNoteRevision, FavoriteCoach},
-    messaging::{MessageId, MessageThread, MessageThreadId, MessagingError},
+    messaging::{
+        CoachReplyPhrase, CoachReplyPhraseChange, CoachReplyPhraseId, CoachReplyPhraseRevision,
+        MessageId, MessageThread, MessageThreadId, MessagingError,
+    },
     notification::{
         Announcement, AnnouncementDraft, AnnouncementDraftId, AnnouncementId, Notification,
         NotificationId, NotificationKind, NotificationSettings, PushNotification,
@@ -60,7 +63,9 @@ use crate::{
         FavoriteCoachRepository, NoteLesson, NoteSaveError,
     },
     messaging::{
-        MessageThreadRepository, UpdateMessageThreadError, message_id_uuid, message_thread_id_uuid,
+        CoachReplyPhraseRepository, MessageThreadRepository, NewCoachReplyPhrase,
+        ReplyPhraseCreateError, ReplyPhraseSaveError, UpdateMessageThreadError, message_id_uuid,
+        message_thread_id_uuid,
     },
     notification::{
         AnnouncementDraftRepository, AnnouncementRepository, CoachLeaveNotice,
@@ -2319,6 +2324,55 @@ impl InMemoryCoachStudentNoteRepository {
     }
 }
 
+/// [`CoachReplyPhraseRepository`] のインメモリ実装。複製は同じ中身を共有する。`create` は Postgres と同じく、そのコーチの
+/// 件数を数えて [`CoachReplyPhrase::decide_create`] で判定してから足す（`MAX_PER_COACH` 件で `ReplyPhraseLimitReached`）。
+/// `apply` は前の版が違えば（行が無い場合も）`Conflict` で、何も変えない。`list_by_coach` は `created_at` の新しい順、
+/// 同じなら `phrase_id` の順。
+#[derive(Debug, Clone, Default)]
+pub struct InMemoryCoachReplyPhraseRepository {
+    phrases: Arc<Mutex<Vec<CoachReplyPhrase>>>,
+}
+
+impl InMemoryCoachReplyPhraseRepository {
+    /// 既存の定型文を入れて作る（件数や ID の重なりは確かめない。テストの準備用）。
+    pub fn with_phrases(phrases: impl IntoIterator<Item = CoachReplyPhrase>) -> Self {
+        Self {
+            phrases: Arc::new(Mutex::new(phrases.into_iter().collect())),
+        }
+    }
+}
+
+impl CoachReplyPhraseRepository for InMemoryCoachReplyPhraseRepository {
+    async fn list_by_coach(&self, _coach: AccountId) -> Result<Vec<CoachReplyPhrase>, Unavailable> {
+        let _ = &self.phrases;
+        todo!("実装の担い手が書く")
+    }
+
+    async fn find(
+        &self,
+        _coach: AccountId,
+        _id: CoachReplyPhraseId,
+    ) -> Result<Option<CoachReplyPhrase>, Unavailable> {
+        todo!("実装の担い手が書く")
+    }
+
+    async fn create(
+        &self,
+        _draft: NewCoachReplyPhrase,
+    ) -> Result<CoachReplyPhrase, ReplyPhraseCreateError> {
+        todo!("実装の担い手が書く")
+    }
+
+    async fn apply(
+        &self,
+        _coach: AccountId,
+        _change: &CoachReplyPhraseChange,
+        _previous: CoachReplyPhraseRevision,
+    ) -> Result<(), ReplyPhraseSaveError> {
+        todo!("実装の担い手が書く")
+    }
+}
+
 /// [`CoachStudentLookup`] のインメモリ実装。複製は同じ中身を共有する。「自分の生徒」とレッスンは入れたものだけ
 /// （`with_student`・`with_lesson`）。レッスンがキャンセル済みかは、入れる側が決める（入れたものは有効な予約）。
 #[derive(Debug, Clone, Default)]
@@ -2615,5 +2669,236 @@ mod coach_student_note_tests {
                 .unwrap(),
             (None, None)
         );
+    }
+}
+
+#[cfg(test)]
+mod coach_reply_phrase_tests {
+    use std::time::{Duration, SystemTime};
+
+    use domain::{
+        identity::AccountId,
+        messaging::{
+            CoachReplyPhrase, CoachReplyPhraseBody, CoachReplyPhraseChange, CoachReplyPhraseId,
+            CoachReplyPhraseRevision, CoachReplyPhraseTitle, MessagingError,
+        },
+    };
+
+    use super::*;
+    use crate::messaging::{
+        CoachReplyPhraseRepository, NewCoachReplyPhrase, ReplyPhraseCreateError,
+        ReplyPhraseSaveError,
+    };
+
+    const COACH: AccountId = AccountId::from_u128(1);
+    const OTHER: AccountId = AccountId::from_u128(2);
+
+    fn at(secs: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(secs)
+    }
+
+    fn rev(n: u32) -> CoachReplyPhraseRevision {
+        CoachReplyPhraseRevision::new(n).unwrap()
+    }
+
+    fn phrase(id: u128, coach: AccountId, n: u32, created: u64) -> CoachReplyPhrase {
+        CoachReplyPhrase::restore(
+            CoachReplyPhraseId::from_u128(id),
+            coach,
+            CoachReplyPhraseTitle::parse("題").unwrap(),
+            CoachReplyPhraseBody::parse("本文").unwrap(),
+            rev(n),
+            at(created),
+            at(created),
+        )
+    }
+
+    fn draft(id: u128, coach: AccountId) -> NewCoachReplyPhrase {
+        NewCoachReplyPhrase {
+            id: CoachReplyPhraseId::from_u128(id),
+            coach,
+            title: CoachReplyPhraseTitle::parse(" 新しい題\n").unwrap(),
+            body: CoachReplyPhraseBody::parse("新しい本文\n").unwrap(),
+            now: at(500),
+        }
+    }
+
+    fn many(coach: AccountId, n: u128) -> Vec<CoachReplyPhrase> {
+        (0..n)
+            .map(|i| phrase(1000 + i, coach, 1, 10 + i as u64))
+            .collect()
+    }
+
+    async fn ids(repo: &InMemoryCoachReplyPhraseRepository, coach: AccountId) -> Vec<u128> {
+        repo.list_by_coach(coach)
+            .await
+            .unwrap()
+            .iter()
+            .map(|p| p.id().as_u128())
+            .collect()
+    }
+
+    // create: 29 件なら足せる（版 1・created_at = updated_at = now）。30 件になる
+    #[tokio::test]
+    async fn create_adds_revision_1_below_the_limit() {
+        let repo = InMemoryCoachReplyPhraseRepository::with_phrases(many(COACH, 29));
+        let created = repo.create(draft(7, COACH)).await.unwrap();
+        assert_eq!(created.id().as_u128(), 7);
+        assert_eq!(created.coach_id(), COACH);
+        assert_eq!(created.revision(), rev(1));
+        assert_eq!(created.created_at(), at(500));
+        assert_eq!(created.updated_at(), at(500));
+        assert_eq!(created.title().as_str(), " 新しい題\n");
+        assert_eq!(repo.find(COACH, created.id()).await.unwrap(), Some(created));
+        assert_eq!(repo.list_by_coach(COACH).await.unwrap().len(), 30);
+    }
+
+    // create: 30 件で LimitReached { max: 30 } になり、何も足さない（31 件目）
+    #[tokio::test]
+    async fn create_at_30_is_rejected_with_the_limit() {
+        let repo = InMemoryCoachReplyPhraseRepository::with_phrases(many(COACH, 30));
+        let result = repo.create(draft(7, COACH)).await;
+        assert!(
+            matches!(
+                result,
+                Err(ReplyPhraseCreateError::Rejected(
+                    MessagingError::ReplyPhraseLimitReached { max: 30 }
+                ))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(repo.list_by_coach(COACH).await.unwrap().len(), 30);
+    }
+
+    // 件数はコーチごとに分かれる: ほかのコーチが 30 件でも自分は作れ、find もコーチごと
+    #[tokio::test]
+    async fn phrases_are_separated_per_coach() {
+        let repo = InMemoryCoachReplyPhraseRepository::with_phrases(many(OTHER, 30));
+        let created = repo.create(draft(7, COACH)).await.unwrap();
+        assert_eq!(ids(&repo, COACH).await, [7]);
+        assert_eq!(repo.list_by_coach(OTHER).await.unwrap().len(), 30);
+        // ほかのコーチの定型文は find で見えない（自分の ID で引く）
+        assert_eq!(
+            repo.find(COACH, CoachReplyPhraseId::from_u128(1000))
+                .await
+                .unwrap(),
+            None
+        );
+        assert!(
+            repo.find(OTHER, CoachReplyPhraseId::from_u128(1000))
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(repo.find(OTHER, created.id()).await.unwrap(), None);
+    }
+
+    // list_by_coach: created_at の新しい順、同じなら phrase_id の順（入れる順はわざと違える）
+    #[tokio::test]
+    async fn list_is_newest_created_first_then_by_id() {
+        let repo = InMemoryCoachReplyPhraseRepository::with_phrases([
+            phrase(5, COACH, 1, 100),
+            phrase(9, COACH, 1, 300),
+            phrase(3, COACH, 1, 400),
+            phrase(7, COACH, 1, 300),
+            phrase(8, OTHER, 1, 999),
+        ]);
+        assert_eq!(ids(&repo, COACH).await, [3, 7, 9, 5]);
+    }
+
+    // apply Update: 前の版が合えば差し替わる（ほかの行は変わらない）
+    #[tokio::test]
+    async fn apply_update_with_the_matching_revision_replaces_the_row() {
+        let repo = InMemoryCoachReplyPhraseRepository::with_phrases([
+            phrase(1, COACH, 2, 10),
+            phrase(2, COACH, 1, 20),
+        ]);
+        let updated = phrase(1, COACH, 3, 10);
+        repo.apply(
+            COACH,
+            &CoachReplyPhraseChange::Update(updated.clone()),
+            rev(2),
+        )
+        .await
+        .unwrap();
+        assert_eq!(repo.find(COACH, updated.id()).await.unwrap(), Some(updated));
+        assert_eq!(ids(&repo, COACH).await, [2, 1]);
+    }
+
+    // apply: 版が違えば RevisionConflict（Conflict）で、何も変えない（Update も Delete も）
+    #[tokio::test]
+    async fn apply_with_a_stale_revision_conflicts_and_changes_nothing() {
+        let before = phrase(1, COACH, 3, 10);
+        let id = before.id();
+        for previous in [1, 2, 4] {
+            let repo = InMemoryCoachReplyPhraseRepository::with_phrases([before.clone()]);
+            let update = CoachReplyPhraseChange::Update(phrase(1, COACH, 4, 10));
+            let result = repo.apply(COACH, &update, rev(previous)).await;
+            assert!(
+                matches!(result, Err(ReplyPhraseSaveError::Conflict)),
+                "{previous}: {result:?}"
+            );
+            let result = repo
+                .apply(COACH, &CoachReplyPhraseChange::Delete { id }, rev(previous))
+                .await;
+            assert!(
+                matches!(result, Err(ReplyPhraseSaveError::Conflict)),
+                "{previous}: {result:?}"
+            );
+            assert_eq!(repo.find(COACH, id).await.unwrap(), Some(before.clone()));
+        }
+    }
+
+    // apply: 行が無い（ほかの画面で消された）・ほかのコーチの行は Conflict
+    #[tokio::test]
+    async fn apply_to_a_missing_or_foreign_row_conflicts() {
+        let theirs = phrase(1, OTHER, 1, 10);
+        let repo = InMemoryCoachReplyPhraseRepository::with_phrases([theirs.clone()]);
+        let id = theirs.id();
+        let result = repo
+            .apply(COACH, &CoachReplyPhraseChange::Delete { id }, rev(1))
+            .await;
+        assert!(
+            matches!(result, Err(ReplyPhraseSaveError::Conflict)),
+            "{result:?}"
+        );
+        let result = repo
+            .apply(
+                COACH,
+                &CoachReplyPhraseChange::Update(phrase(1, COACH, 2, 10)),
+                rev(1),
+            )
+            .await;
+        assert!(
+            matches!(result, Err(ReplyPhraseSaveError::Conflict)),
+            "{result:?}"
+        );
+        assert_eq!(repo.find(OTHER, id).await.unwrap(), Some(theirs));
+        let none = InMemoryCoachReplyPhraseRepository::default();
+        let result = none
+            .apply(COACH, &CoachReplyPhraseChange::Delete { id }, rev(1))
+            .await;
+        assert!(
+            matches!(result, Err(ReplyPhraseSaveError::Conflict)),
+            "{result:?}"
+        );
+    }
+
+    // apply Delete: 版が合えば消える。Unchanged は何もしない
+    #[tokio::test]
+    async fn apply_delete_removes_the_row_and_unchanged_does_nothing() {
+        let repo = InMemoryCoachReplyPhraseRepository::with_phrases([
+            phrase(1, COACH, 2, 10),
+            phrase(2, COACH, 1, 20),
+        ]);
+        let id = CoachReplyPhraseId::from_u128(1);
+        repo.apply(COACH, &CoachReplyPhraseChange::Unchanged, rev(1))
+            .await
+            .unwrap();
+        assert_eq!(ids(&repo, COACH).await, [2, 1]);
+        repo.apply(COACH, &CoachReplyPhraseChange::Delete { id }, rev(2))
+            .await
+            .unwrap();
+        assert_eq!(ids(&repo, COACH).await, [2]);
     }
 }

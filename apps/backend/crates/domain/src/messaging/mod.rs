@@ -15,6 +15,12 @@
 //! （[`UnansweredCoachFilter`]）はそのコーチの数で決める。
 //! 通知（notification）と添付ファイルは扱わない。
 
+mod coach_reply_phrase;
+mod coach_reply_phrase_body;
+mod coach_reply_phrase_change;
+mod coach_reply_phrase_id;
+mod coach_reply_phrase_revision;
+mod coach_reply_phrase_title;
 mod coach_unanswered_message_thread_count;
 mod message;
 mod message_author;
@@ -32,6 +38,12 @@ mod unanswered_coach_filter;
 mod unanswered_student_filter;
 mod unanswered_thread_criteria;
 
+pub use coach_reply_phrase::CoachReplyPhrase;
+pub use coach_reply_phrase_body::CoachReplyPhraseBody;
+pub use coach_reply_phrase_change::CoachReplyPhraseChange;
+pub use coach_reply_phrase_id::CoachReplyPhraseId;
+pub use coach_reply_phrase_revision::CoachReplyPhraseRevision;
+pub use coach_reply_phrase_title::CoachReplyPhraseTitle;
 pub use coach_unanswered_message_thread_count::CoachUnansweredMessageThreadCount;
 pub use message::Message;
 pub use message_author::MessageAuthor;
