@@ -100,6 +100,13 @@
 - 効く画面: 正本の上では #1465 の本部の通話品質の画面（id は #1465 で足す）と、status_tag と data_table のある admin-web の画面と `design-catalog`。この版で画面が変わるのは admin-web の `design-catalog` だけ。student-app は変わらない（data_table は `not_for` に student-app、通話品質は本部だけが見る）
 - 承認: 工場（対応・部品の状態・should・lint の追加。must はない）
 
+## 0.14.0（2026-12-30）
+
+- 変えたもの: `patterns.yaml` の `list` の should「並べ方は API が返した順のままにし、画面の中で並べ替えない」に例外を書き足した。生徒アプリの「これからの予約」（ホームの欄と、自分の予約の画面 `MyBookingsScreen` の上の欄）は、キャンセル済みでなく始まっていない予約だけを開始の近い順に並べる。分け方と並べ方は `StudentFlowNotifier.myBookingSections` の 1 か所で決め、「これまでの予約」は API の順のまま。level は should のまま。部品・トークンは変えていない
+- 理由: 自分の予約で、API の並び（開始の新しい順）のままだと次のレッスンが「これから」の群の末尾に埋もれる（t-489）。ホームはすでに近い順に並べていて、この規則に書かれていない例外だった。API の契約（並び）は他のクライアントと文書が前提にしているので変えず、アプリの 1 か所に寄せて明示した
+- 効く画面: student-app の `home`（見た目は変わらない）と `my-bookings`（「これからの予約」「これまでの予約」の 2 つの欄に分かれる）
+- 承認: 工場（should の書き足し。must・値の変更はない）
+
 ## 未公開（2026-12-29）
 
 - 変えたもの: 独自の形の `tokens.yaml` を `tokens.source.yaml` に改名した（中身は同じ）。開発部の共通の形の `README.md`・`tokens.yaml`・`system.yaml`・`components/<部品の id>.yaml`（44 個）を追加した。アプリの試験・`tools/design-catalog`・文書とコメントの参照は `tokens.source.yaml` を指す

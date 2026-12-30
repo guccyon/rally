@@ -168,6 +168,7 @@ class StudentFlowState {
     this.lesson,
     this.completing,
     this.homeFailures = const {},
+    this.myBookingsLoadFailed = false,
     this.settingsReturnStep,
     this.subscriptionFromChat = false,
     this.subscriptionFromSlotSearch = false,
@@ -267,6 +268,10 @@ class StudentFlowState {
   /// ホームで読めなかった欄（その欄にだけ旨を出す）。ホームを読むたびに読み直す
   final Set<HomeSection> homeFailures;
 
+  /// 自分の予約の画面で、一覧（listMyBookings）を読めなかったか。読めたら下ろす。
+  /// 前に読んだ一覧（myBookings）は消さない（読み直しの失敗でも予約を見失わないため）
+  final bool myBookingsLoadFailed;
+
   /// 通知の受け取り設定を閉じたときに戻る段（設定を開いた段）
   final FlowStep? settingsReturnStep;
 
@@ -347,6 +352,7 @@ class StudentFlowState {
     bool clearLesson = false,
     RecordLessonCompletionRequest? completing,
     Set<HomeSection>? homeFailures,
+    bool? myBookingsLoadFailed,
     FlowStep? settingsReturnStep,
     bool? subscriptionFromChat,
     bool? subscriptionFromSlotSearch,
@@ -388,6 +394,7 @@ class StudentFlowState {
     lesson: clearLesson ? null : lesson ?? this.lesson,
     completing: completing ?? this.completing,
     homeFailures: homeFailures ?? this.homeFailures,
+    myBookingsLoadFailed: myBookingsLoadFailed ?? this.myBookingsLoadFailed,
     settingsReturnStep: settingsReturnStep ?? this.settingsReturnStep,
     subscriptionFromChat: subscriptionFromChat ?? this.subscriptionFromChat,
     subscriptionFromSlotSearch:
@@ -668,14 +675,33 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     state = state.copyWith(homeFailures: Set.unmodifiable(failures));
   }
 
-  /// これからの予約（キャンセル済みでなく、まだ始まっていないもの）を開始の近い順に [limit] 件まで
-  List<MyBooking> upcomingBookings({int limit = 3}) {
-    final upcoming = [
-      for (final item in state.myBookings ?? const <MyBooking>[])
-        if (canCancel(item.booking)) item,
-    ]..sort((a, b) => a.booking.startsAt.compareTo(b.booking.startsAt));
-    return upcoming.take(limit).toList();
+  /// 自分の予約を「これから」と「これまで」に分ける（ホームと自分の予約の画面が使う、分け方と並べ方の 1 か所）。
+  /// upcoming: [canCancel] が真（キャンセル済みでなく、まだ始まっていない）の予約を開始の近い順に。
+  ///           同じ開始は API の並びの逆（= 予約の作成の古い順）。先頭が次のレッスン。
+  /// past: それ以外（キャンセル済み・開始を過ぎたもの。確定待ちのまま始まったものも含む）を API が返した順のまま（開始の新しい順）。
+  /// まだ読んでいない（null）なら両方とも空
+  ({List<MyBooking> upcoming, List<MyBooking> past}) myBookingSections() {
+    final all = state.myBookings ?? const <MyBooking>[];
+    // List.sort は安定を約束しないので、API の並びの添字を添えて比べる
+    final upcoming = <(int, MyBooking)>[];
+    final past = <MyBooking>[];
+    for (final (index, item) in all.indexed) {
+      if (canCancel(item.booking)) {
+        upcoming.add((index, item));
+      } else {
+        past.add(item);
+      }
+    }
+    upcoming.sort((a, b) {
+      final byStart = a.$2.booking.startsAt.compareTo(b.$2.booking.startsAt);
+      return byStart != 0 ? byStart : b.$1.compareTo(a.$1);
+    });
+    return (upcoming: [for (final (_, item) in upcoming) item], past: past);
   }
+
+  /// これからの予約（キャンセル済みでなく、まだ始まっていないもの）を開始の近い順に [limit] 件まで
+  List<MyBooking> upcomingBookings({int limit = 3}) =>
+      myBookingSections().upcoming.take(limit).toList();
 
   /// ホームに出す返ってきた添削: 返却済みの動画を、返却の新しい順に [limit] 件まで
   List<MyVideo> returnedVideos({int limit = 3}) {
@@ -1312,13 +1338,26 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
       state = state.copyWith(
         bookingsReturnStep: state.step,
         step: FlowStep.myBookings,
+        myBookingsLoadFailed: false,
       );
     }
-    return run(_loadMyBookings);
+    return run(_loadMyBookingsForScreen);
   }
 
-  /// 自分の予約の一覧を読み直す
-  Future<void> refreshMyBookings() => run(_loadMyBookings);
+  /// 自分の予約の一覧を読み直す。失敗の印は結果が出るまで今のまま
+  Future<void> refreshMyBookings() => run(_loadMyBookingsForScreen);
+
+  /// 自分の予約の画面から読むときの包み。読めなかったら（401 以外）[StudentFlowState.myBookingsLoadFailed] を立てて例外を飲む
+  /// （共通の帯 `errorMessage` には出さず、画面が notice を出す）。401 は印を立てずに投げ直し、帯のログイン期限切れの案内に任せる。
+  /// 前の一覧 `myBookings` はどの場合も消さない
+  Future<void> _loadMyBookingsForScreen() async {
+    try {
+      await _loadMyBookings();
+    } on StudentApiException catch (e) {
+      if (e.statusCode == 401 || !ref.mounted) rethrow;
+      state = state.copyWith(myBookingsLoadFailed: true);
+    }
+  }
 
   /// 自分の予約の一覧を閉じて、開いた段に戻る。動画の送付から開いてその予約をキャンセルしていたら、
   /// 予約の確定待ちの画面に戻す（読み直してキャンセル済みを出す。キャンセルした予約のレッスンには進めない）
@@ -1368,6 +1407,7 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     state = state.copyWith(
       myBookings: list.bookings,
       canBookTrial: list.trialAvailable ?? false,
+      myBookingsLoadFailed: false,
     );
   }
 

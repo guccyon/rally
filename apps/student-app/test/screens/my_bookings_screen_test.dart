@@ -1019,7 +1019,9 @@ void main() {
         expect(buttonOf(tester, cancel).onPressed, isNull, reason: id);
       }
       expect(
-        tester.widget<IconButton>(find.byTooltip('自分の予約を閉じる')).onPressed,
+        tester
+            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.close))
+            .onPressed,
         isNull,
       );
       expect(find.byType(RallyBookingCard), findsNWidgets(4));

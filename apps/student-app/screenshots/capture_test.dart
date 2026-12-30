@@ -450,7 +450,8 @@ final screens = <Screen>[
   Screen('my-bookings', '自分の予約', (t) async {
     await _register(t);
     await _tapTooltip(t, '自分の予約');
-  }),
+    // 「これからの予約」と「これまでの予約」の両方の欄が出る見本（3 日後・12 時間後がこれから、キャンセル済み・2 日前がこれまで）
+  }, api: () => _api(myBookings: Fixtures.myBookings)),
   Screen('my-videos', '自分の動画', (t) async {
     await _register(t);
     await _tapTooltip(t, '自分の動画');

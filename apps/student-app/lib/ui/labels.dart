@@ -75,6 +75,10 @@ String formatDateTime(DateTime value) {
 String formatTimeRange(DateTime start, DateTime end) =>
     '${_dayLabel(start.toLocal())}${formatClockRange(start, end)}';
 
+/// 自分の予約の説明の 1 文（次のレッスンの日時）。例: `次のレッスンは 10/28（水）12:00〜12:30`
+String nextLessonLabel(DateTime start, DateTime end) =>
+    '次のレッスンは ${formatTimeRange(start, end)}';
+
 /// 端末のタイムゾーンで、開始から終了までの時刻（予約のカードの題。日付はカードの日付のコマに出す）。例: `3:00〜4:00`。
 /// 終了が別の日なら終了には日付を付ける。例: `23:30〜10/29（木）0:30`
 String formatClockRange(DateTime start, DateTime end) {
