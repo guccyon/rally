@@ -1,0 +1,22 @@
+id: admin_schedule_preview_row
+name: 日ごとの確認の行（admin-web）
+use: admin-web で、毎週のまとめ公開の日ごとの確かめと結果を 1 行 1 回で見せる。確かめる段は「外す」「戻す」を持つ。phone 幅は 2 段、600px 以上は 1 行 3 列
+platform: web
+implementation: SchedulePreviewRow・SchedulePreviewRows（apps/admin-web/src/components/ui/SchedulePreviewRow.tsx）
+css: |-
+  .c-admin_schedule_preview_row{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:var(--spacing-scale_px-md);row-gap:var(--spacing-scale_px-xs);padding:var(--spacing-scale_px-sm) 0;border-top:1px solid var(--color-roles-border);font-family:var(--typography-families-sans);color:var(--color-roles-text)}
+  .c-admin_schedule_preview_row__when{grid-column:1/-1;font-size:var(--typography-scale-body-size);font-weight:var(--typography-weights-bold);font-variant-numeric:tabular-nums}
+  .c-admin_schedule_preview_row__none{justify-self:end;color:var(--color-roles-text_muted)}
+  .c-admin_schedule_preview_row__action{justify-self:end}
+  .c-admin_schedule_preview_row__reason{grid-column:1/-1;margin:0;font-size:var(--typography-scale-small-size);color:var(--color-roles-text_muted)}
+  @media (min-width:600px){.c-admin_schedule_preview_row{grid-template-columns:minmax(0,1fr) minmax(0,2fr) 6rem}.c-admin_schedule_preview_row__when{grid-column:auto}}
+previews:
+- state: 公開できます・公開しない・重なり（確かめる段）
+  html: <div><div class="c-admin_schedule_preview_row"><span class="c-admin_schedule_preview_row__when">10/28（水）10:00〜11:00</span><span
+    class="c-admin_status_tag"><i class="c-admin_status_tag__dot c-admin_status_tag__dot--info"></i>公開できます</span><span
+    class="c-admin_button c-admin_button--text c-admin_schedule_preview_row__action">外す</span></div><div class="c-admin_schedule_preview_row"><span
+    class="c-admin_schedule_preview_row__when">11/4（水）10:00〜11:00</span><span class="c-admin_status_tag c-admin_status_tag--neutral"><i
+    class="c-admin_status_tag__dot"></i>公開しない</span><span class="c-admin_button c-admin_button--text c-admin_schedule_preview_row__action">戻す</span></div><div
+    class="c-admin_schedule_preview_row"><span class="c-admin_schedule_preview_row__when">11/11（水）10:00〜11:00</span><span
+    class="c-admin_status_tag"><i class="c-admin_status_tag__dot c-admin_status_tag__dot--danger"></i>すでに枠があります（重なるため公開されません）</span><span
+    class="c-admin_schedule_preview_row__none">—</span></div></div>

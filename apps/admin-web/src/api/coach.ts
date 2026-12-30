@@ -9,6 +9,10 @@ export function coachApi(client: ApiClient) {
       call(() => client.PUT("/me/profile", { body })),
     publishSlot: (body: Schemas["PublishSlotRequest"]) =>
       call(() => client.POST("/slots", { body })),
+    previewWeeklySlots: (body: Schemas["WeeklySlotSeriesConditions"]) =>
+      call(() => client.POST("/slots/weekly-preview", { body })),
+    publishWeeklySlots: (body: Schemas["WeeklySlotPublicationRequest"]) =>
+      call(() => client.POST("/slots/weekly", { body })),
     returnVideoReview: (videoId: string, body: Schemas["ReturnVideoReviewRequest"]) =>
       call(() =>
         client.POST("/videos/{video_id}/review", {

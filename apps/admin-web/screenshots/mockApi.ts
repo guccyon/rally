@@ -20,7 +20,8 @@ export async function mockApi(page: Page): Promise<string[]> {
       (f) =>
         f.method === request.method() &&
         matches(f.path, path) &&
-        Object.entries(f.query ?? {}).every(([key, value]) => url.searchParams.get(key) === value),
+        Object.entries(f.query ?? {}).every(([key, value]) => url.searchParams.get(key) === value) &&
+        (f.bodyIncludes === undefined || (request.postData() ?? "").includes(f.bodyIncludes)),
     );
     if (!fixture) {
       unmatched.push(`${request.method()} ${path}`);
