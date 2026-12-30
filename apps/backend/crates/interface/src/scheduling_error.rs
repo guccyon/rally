@@ -19,6 +19,9 @@
 //!   （`BookingAlreadyCancelled`）は 409 `invalid_booking_state`、それ以外は 500
 //! - 枠の公開（`publishSlot`）: 同じコーチの枠と重なる（`SlotOverlaps`）は 409 `slot_overlaps`、結びつけるメニューが
 //!   ないのと、それ以外の違反は 422 `validation_failed`
+//! - 毎週のまとめ公開の確かめ・公開（`previewWeeklySlots`・`publishWeeklySlots`。`PublishWeeklySlotsError`）: 条件の誤り
+//!   （`Invalid`。外す週が並びに無い・全部の週を外すを含む）と結びつけるメニューがない（`LessonMenuNotFound`）は 422
+//!   `validation_failed`、保存先の障害（`Unavailable`）は 500
 //! - 枠の取り下げ（`withdrawMySlot`）: ない枠と別のコーチの枠（`SlotOfAnotherCoach`。あることも知らせない）は 404
 //!   `not_found`、有効な予約が入っている（`SlotHasActiveBookings`）は 409 `slot_has_active_booking`、始まった
 //!   （`SlotAlreadyStarted`）は 409 `slot_already_started`、すでに閉じた（`SlotNotOpen` の `closed`）は 409
@@ -46,8 +49,8 @@
 
 use application::scheduling::{
     CancelBookingError, ChangeCoachAcceptanceError, CoachLeaveError, ConfirmBookingError,
-    CreateBookingError, GetBookingError, ListBookingsError, PublishSlotError, WithdrawSlotError,
-    slot_id_uuid,
+    CreateBookingError, GetBookingError, ListBookingsError, PublishSlotError,
+    PublishWeeklySlotsError, WithdrawSlotError, slot_id_uuid,
 };
 use domain::scheduling::{SchedulingError, SlotStatus, StudentCancelAnswerError};
 
@@ -274,6 +277,18 @@ impl From<CancelBookingError> for ApiError {
             | SchedulingError::SeriesSlotTooLong
             | SchedulingError::ExcludedOccurrenceNotInSeries
             | SchedulingError::NothingToPublish => Self::internal(error),
+        }
+    }
+}
+
+impl From<PublishWeeklySlotsError> for ApiError {
+    fn from(error: PublishWeeklySlotsError) -> Self {
+        match error {
+            PublishWeeklySlotsError::Invalid(error) => Self::from(error),
+            PublishWeeklySlotsError::LessonMenuNotFound => {
+                Self::validation_failed(message::LESSON_MENU_NOT_FOUND)
+            }
+            PublishWeeklySlotsError::Unavailable(error) => Self::internal(error),
         }
     }
 }
