@@ -13,7 +13,7 @@ use application::{
     lesson::LessonCompletionRepository,
     live_lesson::{LiveLessonSessionRepository, VideoCallProvider},
     matching::{CoachStudentLookup, CoachStudentNoteRepository, FavoriteCoachRepository},
-    messaging::MessageThreadRepository,
+    messaging::{CoachReplyPhraseRepository, MessageThreadRepository},
     notification::{
         AnnouncementDraftRepository, AnnouncementRepository, NotificationRepository,
         NotificationSettingsRepository, PushSender,
@@ -48,6 +48,7 @@ pub(crate) struct Assembly<
     F,
     Y,
     U,
+    I,
     C,
     A,
     V,
@@ -56,7 +57,7 @@ pub(crate) struct Assembly<
     T,
     O,
 > {
-    pub(crate) repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U>,
+    pub(crate) repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I>,
     pub(crate) clock: C,
     pub(crate) analytics: A,
     pub(crate) video_call: V,
@@ -66,8 +67,8 @@ pub(crate) struct Assembly<
     pub(crate) login_code_mailer: O,
 }
 
-impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, C, A, V, P, D, T, O> Ports
-    for Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, C, A, V, P, D, T, O>
+impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, C, A, V, P, D, T, O> Ports
+    for Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, C, A, V, P, D, T, O>
 where
     R: AccountRepository + CoachProfileRepository + LoginCodeRepository + Clone + 'static,
     S: SlotRepository + Clone + 'static,
@@ -87,6 +88,7 @@ where
     F: AnnouncementDraftRepository + Clone + 'static,
     Y: CoachStudentNoteRepository + Clone + 'static,
     U: CoachStudentLookup + Clone + 'static,
+    I: CoachReplyPhraseRepository + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     V: VideoCallProvider + Clone + 'static,
@@ -111,6 +113,7 @@ where
     type FavoriteCoaches = G;
     type CoachStudentNotes = Y;
     type CoachStudents = U;
+    type CoachReplyPhrases = I;
     type Announcements = H;
     type AnnouncementDrafts = F;
     type Clock = C;
@@ -179,6 +182,10 @@ where
 
     fn coach_student_notes(&self) -> Y {
         self.repositories.coach_student_notes.clone()
+    }
+
+    fn coach_reply_phrases(&self) -> I {
+        self.repositories.coach_reply_phrases.clone()
     }
 
     fn coach_students(&self) -> U {
