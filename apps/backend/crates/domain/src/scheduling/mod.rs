@@ -5,7 +5,8 @@
 //! 体験予約も予約の 1 つ（`is_trial`）。予約の状態が変わった記録（確定・キャンセル）は [`BookingStatusChange`]。予約は予約した時点の枠のレッスンメニューの写し（[`BookingLessonMenu`]）を持つ。キャンセルで回数を消費するかの判定（キャンセル規定）と、
 //! キャンセルする前の見込み（[`CancellationPreview`]）は [`CancellationPolicy`] の 1 か所だけに置く（docs/adr/0002 Q2）。スポーツごとの予約枠の需給
 //! （枠が足りているか）の数え方と判定は [`SlotSupply`] の 1 か所だけに置く。本部が見る予約の一覧（開始の日付で・キャンセルした日付で）の期間の規則は [`BookingPeriod`]。キャンセルした人は
-//! [`BookingCanceller`]（[`Booking::cancelled_by`]）、キャンセルした理由は [`BookingCancelReason`]（[`Booking::cancel_reason`]）。本部が見るレッスンメニューごとの直近の予約の数の数え方は
+//! [`BookingCanceller`]（[`Booking::cancelled_by`]）、キャンセルした理由は [`BookingCancelReason`]（[`Booking::cancel_reason`]。生徒の任意の答えは
+//! [`StudentCancelAnswer`]、「そのほか」の一言は [`BookingCancelReasonNote`]、本部の一覧の理由の絞り込みは [`CancelReasonFilter`]）。本部が見るレッスンメニューごとの直近の予約の数の数え方は
 //! [`RecentLessonMenuBookings`] の 1 か所（生徒ごとの数 [`RecentStudentBookings`] も同じ期間を使う）。直近に予約のないメニューに絞る条件は
 //! [`UnbookedLessonMenuFilter`]。本部が見る生徒の一覧で、生徒がそのコーチを予約したことがあるかの数え方は
 //! [`CoachBookedStudents`] の 1 か所。本部が見るコーチ 1 人の直近にキャンセルされた予約の数の数え方は
@@ -20,12 +21,14 @@
 
 mod booking;
 mod booking_cancel_reason;
+mod booking_cancel_reason_note;
 mod booking_canceller;
 mod booking_id;
 mod booking_lesson_menu;
 mod booking_period;
 mod booking_status;
 mod booking_status_change;
+mod cancel_reason_filter;
 mod cancellation_decision;
 mod cancellation_policy;
 mod cancellation_preview;
@@ -53,16 +56,20 @@ mod slot_seats;
 mod slot_status;
 mod slot_supply;
 mod slot_supply_status;
+mod student_cancel_answer;
+mod student_cancel_answer_error;
 mod unbooked_lesson_menu_filter;
 
 pub use booking::Booking;
 pub use booking_cancel_reason::BookingCancelReason;
+pub use booking_cancel_reason_note::BookingCancelReasonNote;
 pub use booking_canceller::BookingCanceller;
 pub use booking_id::BookingId;
 pub use booking_lesson_menu::BookingLessonMenu;
 pub use booking_period::BookingPeriod;
 pub use booking_status::BookingStatus;
 pub use booking_status_change::BookingStatusChange;
+pub use cancel_reason_filter::CancelReasonFilter;
 pub use cancellation_decision::CancellationDecision;
 pub use cancellation_policy::CancellationPolicy;
 pub use cancellation_preview::CancellationPreview;
@@ -90,4 +97,6 @@ pub use slot_seats::SlotSeats;
 pub use slot_status::SlotStatus;
 pub use slot_supply::SlotSupply;
 pub use slot_supply_status::SlotSupplyStatus;
+pub use student_cancel_answer::StudentCancelAnswer;
+pub use student_cancel_answer_error::StudentCancelAnswerError;
 pub use unbooked_lesson_menu_filter::UnbookedLessonMenuFilter;

@@ -59,16 +59,31 @@ pub fn booking_canceller_from_value(value: &str) -> Option<BookingCanceller> {
     .find(|canceller| booking_canceller_value(*canceller) == value)
 }
 
+/// 対応表に載せる理由の全部（読むときに引く表。値を足したら [`booking_cancel_reason_value`] と一緒にここへ足す）。
+const BOOKING_CANCEL_REASONS: [BookingCancelReason; 6] = [
+    BookingCancelReason::CoachLeave,
+    BookingCancelReason::ScheduleConflict,
+    BookingCancelReason::IllnessOrInjury,
+    BookingCancelReason::CoachMismatch,
+    BookingCancelReason::AppTrouble,
+    BookingCancelReason::Other,
+];
+
 /// `scheduling.bookings.cancel_reason` の値。この列は初版の自由記述の列で値の CHECK を持たない（絞るのは contract）ので、
 /// 書くのも読むのもこの表の値だけにする。
 pub const fn booking_cancel_reason_value(reason: BookingCancelReason) -> &'static str {
     match reason {
         BookingCancelReason::CoachLeave => "coach_leave",
+        BookingCancelReason::ScheduleConflict => "schedule_conflict",
+        BookingCancelReason::IllnessOrInjury => "illness_or_injury",
+        BookingCancelReason::CoachMismatch => "coach_mismatch",
+        BookingCancelReason::AppTrouble => "app_trouble",
+        BookingCancelReason::Other => "other",
     }
 }
 
 pub fn booking_cancel_reason_from_value(value: &str) -> Option<BookingCancelReason> {
-    [BookingCancelReason::CoachLeave]
+    BOOKING_CANCEL_REASONS
         .into_iter()
         .find(|reason| booking_cancel_reason_value(*reason) == value)
 }
@@ -108,11 +123,23 @@ mod tests {
 
     #[test]
     fn booking_cancel_reason_values_round_trip() {
+        for reason in BOOKING_CANCEL_REASONS {
+            assert_eq!(
+                booking_cancel_reason_from_value(booking_cancel_reason_value(reason)),
+                Some(reason)
+            );
+        }
+        // DB の値は契約（admin-web の BookingCancelReason）と同じ綴り
         assert_eq!(
-            booking_cancel_reason_from_value(booking_cancel_reason_value(
-                BookingCancelReason::CoachLeave
-            )),
-            Some(BookingCancelReason::CoachLeave)
+            BOOKING_CANCEL_REASONS.map(booking_cancel_reason_value),
+            [
+                "coach_leave",
+                "schedule_conflict",
+                "illness_or_injury",
+                "coach_mismatch",
+                "app_trouble",
+                "other",
+            ]
         );
         assert_eq!(booking_cancel_reason_from_value("payment_failed"), None);
     }

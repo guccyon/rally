@@ -4,13 +4,13 @@ use domain::{
     catalog::{LessonMenuId, Sport},
     identity::AccountId,
     profile::CoachSportFilter,
-    scheduling::BookingCanceller,
+    scheduling::{BookingCanceller, BookingId, CancelReasonFilter},
 };
 use time::Date;
 
 use super::{
-    BookingCoachDisplayNameLookup, BookingRepository, CancelledBookingList, ListBookingsError,
-    SlotCoachAccountLookup, StudentDisplayNameLookup, calendar_day,
+    BookingCoachDisplayNameLookup, BookingRepository, CancelledBookingList, CoachLeaveRepository,
+    ListBookingsError, SlotCoachAccountLookup, StudentDisplayNameLookup, calendar_day,
 };
 use crate::clock::Clock;
 
@@ -33,8 +33,14 @@ use crate::clock::Clock;
 /// [`CoachSportFilter`] の 1 か所）。キャンセルした人は domain の
 /// [`Booking::cancelled_by`](domain::scheduling::Booking::cancelled_by)。`cancelled_by` があればその人がキャンセルした
 /// 予約だけに絞る（キャンセルした人の記録のない予約は出ない。規則は domain の
-/// [`Booking::matches_canceller`](domain::scheduling::Booking::matches_canceller)）。一覧に出るコーチと生徒の表示名は profile に
-/// 問い合わせて添える。読むだけで何も変えない。
+/// [`Booking::matches_canceller`](domain::scheduling::Booking::matches_canceller)）。本部がキャンセルして理由の記録がない
+/// 予約は、それをキャンセルしたコーチのお休みの記録（[`CoachLeaveRepository::coach_leaves_of_bookings`]）をまとめて読んで理由を
+/// 戻す（[`Booking::with_restored_coach_leave`](domain::scheduling::Booking::with_restored_coach_leave)。[`super::GetBooking`] と
+/// 同じ規則で、理由を残し始める前にお休みでキャンセルした予約も `coach_leave` になる）。`cancel_reason` があれば、戻した後の
+/// 理由で絞る（規則は domain の
+/// [`Booking::matches_cancel_reason`](domain::scheduling::Booking::matches_cancel_reason)。古いお休みのキャンセルは
+/// [`CancelReasonFilter::None`] に入らない）。一覧に出るコーチと生徒の表示名は profile に問い合わせて添える。読むだけで
+/// 何も変えない。
 pub struct ListCancelledBookings<B, A, K, D, C> {
     bookings: B,
     coach_accounts: A,
@@ -60,11 +66,13 @@ pub struct ListCancelledBookingsQuery {
     pub sport: Option<Sport>,
     /// あればこの人がキャンセルした予約だけ
     pub cancelled_by: Option<BookingCanceller>,
+    /// あればこの理由（か、理由の記録がない）予約だけ。お休みの記録から戻した後の理由で比べる
+    pub cancel_reason: Option<CancelReasonFilter>,
 }
 
 impl<B, A, K, D, C> ListCancelledBookings<B, A, K, D, C>
 where
-    B: BookingRepository,
+    B: BookingRepository + CoachLeaveRepository,
     A: SlotCoachAccountLookup,
     K: BookingCoachDisplayNameLookup,
     D: StudentDisplayNameLookup,
@@ -99,6 +107,26 @@ where
                 && booking.matches_lesson_menu(query.lesson_menu_id)
                 && booking.matches_canceller(query.cancelled_by)
         });
+        let unexplained: BTreeSet<BookingId> = bookings
+            .iter()
+            .filter(|b| {
+                b.cancelled_by() == Some(BookingCanceller::Headquarters)
+                    && b.cancel_reason().is_none()
+            })
+            .map(|b| b.id())
+            .collect();
+        if !unexplained.is_empty() {
+            let leaves = self.bookings.coach_leaves_of_bookings(&unexplained).await?;
+            bookings = bookings
+                .into_iter()
+                .map(|booking| {
+                    leaves.iter().fold(booking, |booking, leave| {
+                        booking.with_restored_coach_leave(leave)
+                    })
+                })
+                .collect();
+        }
+        bookings.retain(|booking| booking.matches_cancel_reason(query.cancel_reason));
         let sport = CoachSportFilter::new(query.sport);
         if sport.sport().is_some() && !bookings.is_empty() {
             let coach_ids: BTreeSet<AccountId> = bookings.iter().map(|b| b.coach_id()).collect();
@@ -1116,14 +1144,14 @@ mod tests {
         };
         assert_eq!(
             ids(None).await,
-            [
-                (2, None),
-                (1, Some(BookingCancelReason::CoachLeave)),
-            ],
+            [(2, None), (1, Some(BookingCancelReason::CoachLeave)),],
             "絞らなければ両方（お休みのキャンセルには理由 coach_leave が付く）"
         );
         assert_eq!(
-            ids(Some(CancelReasonFilter::Reason(BookingCancelReason::CoachLeave))).await,
+            ids(Some(CancelReasonFilter::Reason(
+                BookingCancelReason::CoachLeave
+            )))
+            .await,
             [(1, Some(BookingCancelReason::CoachLeave))]
         );
         assert_eq!(
@@ -1139,7 +1167,9 @@ mod tests {
             BookingCancelReason::Other,
         ] {
             assert!(
-                ids(Some(CancelReasonFilter::Reason(reason))).await.is_empty(),
+                ids(Some(CancelReasonFilter::Reason(reason)))
+                    .await
+                    .is_empty(),
                 "{reason:?}"
             );
         }

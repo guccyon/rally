@@ -34,8 +34,7 @@ use domain::{
     identity::{AccountId, Coach},
     scheduling::{
         Booking, BookingCancelReason, BookingCanceller, BookingLessonMenu, BookingStatus,
-        CancellationDecision,
-        SchedulingError, Slot, SlotCapacity, SlotStatus,
+        CancellationDecision, SchedulingError, Slot, SlotCapacity, SlotStatus,
     },
 };
 use infra::{
@@ -1205,7 +1204,9 @@ async fn cancelled_with_columns(
     let booking = reserve(bookings, student, &slot, false).await.unwrap();
     bookings
         .update(booking.id(), |booking, slot| {
-            booking.cancel(student, slot, at(hour - 1), true).map(|_| ())
+            booking
+                .cancel(student, slot, at(hour - 1), true)
+                .map(|_| ())
         })
         .await
         .unwrap();
@@ -1213,7 +1214,9 @@ async fn cancelled_with_columns(
         "UPDATE scheduling.bookings SET cancel_reason = $2, cancel_reason_note = $3
          WHERE booking_id = $1",
     )
-    .bind(application::scheduling::booking_id_uuid::to_uuid(booking.id()))
+    .bind(application::scheduling::booking_id_uuid::to_uuid(
+        booking.id(),
+    ))
     .bind(reason)
     .bind(note)
     .execute(pool)
@@ -1229,8 +1232,16 @@ async fn five_reasons_and_the_note_written_straight_into_the_columns_are_read(po
     let note = "引っ越しで通えなくなりました";
     let mut written = Vec::new();
     for (i, (value, reason, note)) in [
-        ("schedule_conflict", BookingCancelReason::ScheduleConflict, None),
-        ("illness_or_injury", BookingCancelReason::IllnessOrInjury, None),
+        (
+            "schedule_conflict",
+            BookingCancelReason::ScheduleConflict,
+            None,
+        ),
+        (
+            "illness_or_injury",
+            BookingCancelReason::IllnessOrInjury,
+            None,
+        ),
         ("coach_mismatch", BookingCancelReason::CoachMismatch, None),
         ("app_trouble", BookingCancelReason::AppTrouble, None),
         ("other", BookingCancelReason::Other, None),
@@ -1256,7 +1267,10 @@ async fn five_reasons_and_the_note_written_straight_into_the_columns_are_read(po
         );
     }
     let read = bookings.find(none.id()).await.unwrap().unwrap();
-    assert_eq!((read.cancel_reason(), read.cancel_reason_note()), (None, None));
+    assert_eq!(
+        (read.cancel_reason(), read.cancel_reason_note()),
+        (None, None)
+    );
 
     // 期間にキャンセルした予約の読み取り（本部の一覧が読む）にも、理由と一言が載る
     let all = bookings

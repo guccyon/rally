@@ -815,13 +815,13 @@ async fn cancel_reason_query_accepts_only_the_contract_values() {
         admin.assert_response("get", PATH, status, &body);
     }
     for value in ["bogus", "Other", "NONE", "student", "", "schedule-conflict"] {
-        let (status, body) = get(
-            &app,
-            &format!("{PATH}?cancel_reason={value}"),
-            HEADQUARTERS,
-        )
-        .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value:?}: {body}");
+        let (status, body) =
+            get(&app, &format!("{PATH}?cancel_reason={value}"), HEADQUARTERS).await;
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{value:?}: {body}"
+        );
         admin.assert_response("get", PATH, status, &body);
         assert_eq!(body["code"], "validation_failed", "{value:?}");
     }
@@ -849,12 +849,8 @@ async fn cancel_reason_none_keeps_the_bookings_without_a_recorded_reason_only() 
         "app_trouble",
         "other",
     ] {
-        let (status, body) = get(
-            &app,
-            &format!("{PATH}?cancel_reason={value}"),
-            HEADQUARTERS,
-        )
-        .await;
+        let (status, body) =
+            get(&app, &format!("{PATH}?cancel_reason={value}"), HEADQUARTERS).await;
         assert_eq!(status, StatusCode::OK, "{value}: {body}");
         assert_eq!(body["bookings"], json!([]), "{value}: {body}");
     }

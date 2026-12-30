@@ -288,7 +288,10 @@ async fn headquarters_reads_the_five_reasons_the_note_and_the_old_coach_leave_fr
         if i == 4 {
             assert_eq!(r["cancel_reason_note"], NOTE, "{r}");
         } else {
-            assert!(r.get("cancel_reason_note").is_none(), "{i}: 一言がなければ欄を省く: {r}");
+            assert!(
+                r.get("cancel_reason_note").is_none(),
+                "{i}: 一言がなければ欄を省く: {r}"
+            );
         }
     }
     let none = row(&body, &ids[6]);
@@ -348,7 +351,10 @@ async fn headquarters_reads_the_five_reasons_the_note_and_the_old_coach_leave_fr
         "お休みのキャンセルは none に入らない"
     );
     assert_eq!(
-        filtered(format!("cancel_reason=other&student_id={taro}&cancelled_by=student")).await,
+        filtered(format!(
+            "cancel_reason=other&student_id={taro}&cancelled_by=student"
+        ))
+        .await,
         vec![ids[5].clone(), ids[4].clone()]
     );
     assert_eq!(
@@ -365,10 +371,17 @@ async fn headquarters_reads_the_five_reasons_the_note_and_the_old_coach_leave_fr
     for value in ["bogus", "Other", "NONE", "", "student"] {
         let (status, body) = send(
             &router,
-            get(&format!("/bookings/cancelled?cancel_reason={value}"), &hq_token),
+            get(
+                &format!("/bookings/cancelled?cancel_reason={value}"),
+                &hq_token,
+            ),
         )
         .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{value:?}: {body}");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{value:?}: {body}"
+        );
         assert_eq!(body["code"], "validation_failed", "{value:?}: {body}");
     }
 
@@ -411,7 +424,10 @@ async fn headquarters_reads_the_five_reasons_the_note_and_the_old_coach_leave_fr
     // 古いお休みのキャンセルは今までどおり（getBooking のお休みの記録）
     let change = detail(ids[7].clone()).await;
     assert_eq!(change["cancel_reason"], "coach_leave", "{change}");
-    assert_eq!(change["coach_leave"]["note"], "ご迷惑をおかけします。", "{change}");
+    assert_eq!(
+        change["coach_leave"]["note"], "ご迷惑をおかけします。",
+        "{change}"
+    );
     assert!(change.get("cancel_reason_note").is_none(), "{change}");
 
     // --- 本部以外は 403（絞り込み付きでも） ---

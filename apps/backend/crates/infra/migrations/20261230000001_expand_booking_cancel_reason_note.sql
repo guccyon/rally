@@ -6,7 +6,8 @@
 -- 減らす変更は ADR 0004 の contract。値の集まりは domain の BookingCancelReason と infra の scheduling_values が持つ）。
 --
 -- NULL はこの版より前のキャンセルと、一言を書かないキャンセル。列を足すだけで、既存の列・行と古い版のアプリの読み書きは
--- そのまま通る。変更の規約は docs/adr/0004-schema-expand-contract.md（このファイルは適用後に書き換えない）。
+-- そのまま通る。cancel_reason が NULL のとき `cancel_reason = 'other'` は NULL になり CHECK を通ってしまうので、
+-- IS NOT NULL を明示する。変更の規約は docs/adr/0004-schema-expand-contract.md（このファイルは適用後に書き換えない）。
 
 ALTER TABLE scheduling.bookings
     ADD COLUMN cancel_reason_note text;
@@ -17,6 +18,7 @@ ALTER TABLE scheduling.bookings
             cancel_reason_note IS NULL
             OR (
                 status = 'cancelled'
+                AND cancel_reason IS NOT NULL
                 AND cancel_reason = 'other'
                 AND char_length(cancel_reason_note) <= 500
             )

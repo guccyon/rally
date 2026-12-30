@@ -61,13 +61,16 @@ pub struct BookingStatusChangeBody {
     cancellation: Option<CancellationBody>,
 }
 
-/// admin-web の `BookingStatusChange` のキャンセルの経緯の欄。記録のない欄は省かず null。
+/// admin-web の `BookingStatusChange` のキャンセルの経緯の欄。記録のない欄は省かず null（「そのほか」の一言 `cancel_reason_note` だけは、ないとき省く）。
 #[derive(Serialize)]
 pub struct CancellationBody {
     cancelled_by: Option<&'static str>,
     consumes_quota: Option<bool>,
     hours_before_start: i64,
     cancel_reason: Option<&'static str>,
+    /// 理由「そのほか」の一言。一言があるときだけ載せる（契約で省く欄）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cancel_reason_note: Option<String>,
     coach_leave: Option<CoachLeaveBody>,
 }
 
@@ -129,11 +132,14 @@ fn status_change_body(
             cancel_reason: change
                 .cancel_reason()
                 .map(booking_cancel_reason_to_contract),
+            cancel_reason_note: change
+                .cancel_reason_note()
+                .map(|note| note.as_str().to_string()),
             coach_leave: match change.cancel_reason() {
                 Some(BookingCancelReason::CoachLeave) => {
                     coach_leave.map(coach_leave_body).transpose()?
                 }
-                None => None,
+                Some(_) | None => None,
             },
         }),
         BookingStatus::Pending | BookingStatus::Confirmed => None,

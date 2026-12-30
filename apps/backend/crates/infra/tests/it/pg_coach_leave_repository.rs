@@ -291,7 +291,7 @@ async fn a_leave_cancel_without_the_reason_column_is_read_as_the_leave(pool: PgP
         Some(leave),
         "お休みの記録との結びつきから読む"
     );
-    let cancelled = *detail.booking.status_changes().last().unwrap();
+    let cancelled = detail.booking.status_changes().last().unwrap().clone();
     assert_eq!(
         cancelled.cancelled_by(),
         Some(BookingCanceller::Headquarters)
