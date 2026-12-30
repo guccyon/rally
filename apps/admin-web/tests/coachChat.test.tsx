@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
@@ -6,6 +6,8 @@ import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
 import { CoachChat } from "@/components/coach/CoachChat";
 import { formatDateTime } from "@/components/labels";
+
+import { COACH_REPLY_PHRASES } from "../screenshots/fixtures";
 
 const COACH_ID = "22222222-2222-4222-8222-222222222222";
 const STUDENT_ID = "33333333-3333-4333-8333-333333333333";
@@ -174,6 +176,10 @@ function setup(overrides: Partial<ChatApi> = {}) {
       },
     })),
     sendMessage: vi.fn<CoachApi["sendMessage"]>(),
+    listMyReplyPhrases: vi.fn<CoachApi["listMyReplyPhrases"]>(async () => ({
+      ok: true,
+      data: COACH_REPLY_PHRASES,
+    })),
     listMyCoachVideos: vi.fn<CoachApi["listMyCoachVideos"]>(async () => ({
       ok: true,
       data: { videos: [WAITING_VIDEO, RETURNED_VIDEO] },
@@ -748,6 +754,198 @@ describe("コーチのチャット", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("入力の内容が正しくありません。");
     expect(screen.getByRole("group", { name: "送るスタンプを選んでください" })).toBeInTheDocument();
     expect(within(messages).getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  describe("定型文の呼び出し（coach-replies-with-saved-phrase）", () => {
+    const BODY_LABEL = "送るメッセージ";
+    const SIMPLE_SEND = vi.fn<CoachApi["sendMessage"]>(async (threadId, request) => ({
+      ok: true,
+      data: message({
+        kind: "text",
+        sender_role: "coach",
+        body: request.body ?? "",
+        thread_id: threadId,
+        sent_at: "2026-11-01T02:00:00Z",
+      }),
+    }));
+
+    async function openPhrases(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByRole("button", { name: "定型文" }));
+      return screen.findByRole("group", { name: "入れる定型文を選んでください" });
+    }
+
+    test("ボタンの並びは 送る・スタンプ・定型文。選ぶと入力欄に入るだけで sendMessage は呼ばれない", async () => {
+      const sendMessage = vi.fn<CoachApi["sendMessage"]>();
+      const { user } = setup({ sendMessage });
+      await openThread(user, /佐藤さん/);
+      const form = screen.getByRole("form", { name: "メッセージを送る" });
+      expect(within(form).getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "送る",
+        "スタンプ",
+        "定型文",
+      ]);
+
+      await openPhrases(user);
+      await user.click(screen.getByRole("button", { name: "定型文「持ち物」を入れる" }));
+
+      expect(screen.getByLabelText(BODY_LABEL)).toHaveValue(
+        "次回はラケットとタオル、飲み物をお持ちください。",
+      );
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    test("入れた文を直して「送る」を押すと、直した本文が送られる", async () => {
+      const sendMessage = SIMPLE_SEND;
+      sendMessage.mockClear();
+      const { user } = setup({ sendMessage });
+      await openThread(user, /佐藤さん/);
+      await openPhrases(user);
+      await user.click(screen.getByRole("button", { name: "定型文「お礼」を入れる" }));
+      expect(sendMessage).not.toHaveBeenCalled();
+
+      await user.type(screen.getByLabelText(BODY_LABEL), "【直した】");
+      await user.click(screen.getByRole("button", { name: "送る" }));
+
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      expect(sendMessage).toHaveBeenCalledWith(THREAD_ID, {
+        body: "本日はありがとうございました。次回もよろしくお願いします。【直した】",
+      });
+    });
+
+    test("入力欄に文があるときは改行 1 つを挟んで足し、末尾が改行ならそのまま足す", async () => {
+      const { user } = setup();
+      await openThread(user, /佐藤さん/);
+      await user.type(screen.getByLabelText(BODY_LABEL), "こんにちは");
+      await openPhrases(user);
+      await user.click(screen.getByRole("button", { name: "定型文「お礼」を入れる" }));
+      expect(screen.getByLabelText(BODY_LABEL)).toHaveValue(
+        "こんにちは\n本日はありがとうございました。次回もよろしくお願いします。",
+      );
+
+      await user.clear(screen.getByLabelText(BODY_LABEL));
+      await user.type(screen.getByLabelText(BODY_LABEL), "こんにちは{Enter}");
+      await openPhrases(user);
+      await user.click(screen.getByRole("button", { name: "定型文「持ち物」を入れる" }));
+      expect(screen.getByLabelText(BODY_LABEL)).toHaveValue(
+        "こんにちは\n次回はラケットとタオル、飲み物をお持ちください。",
+      );
+    });
+
+    test("「スタンプ」と「定型文」の欄は、片方を開くともう片方が閉じる", async () => {
+      const { user } = setup();
+      await openThread(user, /佐藤さん/);
+      const stamp = screen.getByRole("button", { name: "スタンプ" });
+      const phrase = screen.getByRole("button", { name: "定型文" });
+
+      await user.click(stamp);
+      expect(screen.getByRole("group", { name: "送るスタンプを選んでください" })).toBeInTheDocument();
+      await user.click(phrase);
+      await screen.findByRole("group", { name: "入れる定型文を選んでください" });
+      expect(screen.queryByRole("group", { name: "送るスタンプを選んでください" })).not.toBeInTheDocument();
+      expect(stamp).toHaveAttribute("aria-expanded", "false");
+      expect(phrase).toHaveAttribute("aria-expanded", "true");
+
+      await user.click(stamp);
+      expect(screen.getByRole("group", { name: "送るスタンプを選んでください" })).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "入れる定型文を選んでください" })).not.toBeInTheDocument();
+      expect(stamp).toHaveAttribute("aria-expanded", "true");
+      expect(phrase).toHaveAttribute("aria-expanded", "false");
+    });
+
+    test("送信中は「定型文」が無効（送れたら戻る）", async () => {
+      let finish: (value: Awaited<ReturnType<CoachApi["sendMessage"]>>) => void = () => {};
+      const sendMessage = vi.fn<CoachApi["sendMessage"]>(
+        () => new Promise((resolve) => (finish = resolve)),
+      );
+      const { user } = setup({ sendMessage });
+      await openThread(user, /佐藤さん/);
+      await user.type(screen.getByLabelText(BODY_LABEL), "送ります");
+      expect(screen.getByRole("button", { name: "定型文" })).toBeEnabled();
+
+      await user.click(screen.getByRole("button", { name: "送る" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "定型文" })).toBeDisabled());
+
+      finish({
+        ok: true,
+        data: message({
+          kind: "text",
+          sender_role: "coach",
+          body: "送ります",
+          thread_id: THREAD_ID,
+          sent_at: "2026-11-01T02:00:00Z",
+        }),
+      });
+      await waitFor(() => expect(screen.getByRole("button", { name: "定型文" })).toBeEnabled());
+    });
+
+    test("入力欄の下に「あと ○ 文字」を出す（空で 2000、50 文字で 1950。桁区切りのカンマは付けない）", async () => {
+      const { user } = setup();
+      await openThread(user, /佐藤さん/);
+      const form = screen.getByRole("form", { name: "メッセージを送る" });
+      expect(form).toHaveTextContent("あと 2000 文字");
+
+      fireEvent.change(screen.getByLabelText(BODY_LABEL), { target: { value: "あ".repeat(50) } });
+
+      expect(form).toHaveTextContent("あと 1950 文字");
+      expect(form).not.toHaveTextContent("1,950");
+      expect(form).not.toHaveTextContent("超えています");
+      fireEvent.change(screen.getByLabelText(BODY_LABEL), { target: { value: "あ".repeat(2000) } });
+      expect(form).toHaveTextContent("あと 0 文字");
+    });
+
+    test("文字数は .length（UTF-16）で数える（絵文字 1 つで 2 減る）", async () => {
+      const { user } = setup();
+      await openThread(user, /佐藤さん/);
+      fireEvent.change(screen.getByLabelText(BODY_LABEL), { target: { value: "🎾".repeat(10) } });
+      expect(screen.getByRole("form", { name: "メッセージを送る" })).toHaveTextContent("あと 1980 文字");
+    });
+
+    test("入れると 2000 を超えるときは入れず、欄を開いたまま欄の中に理由を出す（切り捨てない・送らない）", async () => {
+      const long = { ...COACH_REPLY_PHRASES.phrases[0]!, body: "い".repeat(200) };
+      const sendMessage = vi.fn<CoachApi["sendMessage"]>();
+      const { user } = setup({
+        sendMessage,
+        listMyReplyPhrases: vi.fn<CoachApi["listMyReplyPhrases"]>(async () => ({
+          ok: true,
+          data: { phrases: [long], max_phrases: 30 },
+        })),
+      });
+      await openThread(user, /佐藤さん/);
+      const current = "あ".repeat(1850);
+      fireEvent.change(screen.getByLabelText(BODY_LABEL), { target: { value: current } });
+      const group = await openPhrases(user);
+
+      await user.click(within(group).getByRole("button", { name: "定型文「お礼」を入れる" }));
+
+      expect(screen.getByLabelText(BODY_LABEL)).toHaveValue(current);
+      const still = screen.getByRole("group", { name: "入れる定型文を選んでください" });
+      expect(
+        within(still).getByText(
+          "入れると 2000 文字を超えるため、入れませんでした。送る文を短くしてから、もう一度選んでください。",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "定型文" })).toHaveAttribute("aria-expanded", "true");
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(screen.queryByText("「お礼」を入れました。")).not.toBeInTheDocument();
+    });
+
+    test("ちょうど 2000 になるときは入る", async () => {
+      const exact = { ...COACH_REPLY_PHRASES.phrases[0]!, body: "い".repeat(149) };
+      const { user } = setup({
+        listMyReplyPhrases: vi.fn<CoachApi["listMyReplyPhrases"]>(async () => ({
+          ok: true,
+          data: { phrases: [exact], max_phrases: 30 },
+        })),
+      });
+      await openThread(user, /佐藤さん/);
+      const current = "あ".repeat(1850); // 1850 + 改行 1 + 149 = 2000
+      fireEvent.change(screen.getByLabelText(BODY_LABEL), { target: { value: current } });
+      await openPhrases(user);
+      await user.click(screen.getByRole("button", { name: "定型文「お礼」を入れる" }));
+
+      expect((screen.getByLabelText(BODY_LABEL) as HTMLTextAreaElement).value).toHaveLength(2000);
+      expect(screen.getByRole("form", { name: "メッセージを送る" })).toHaveTextContent("あと 0 文字");
+    });
   });
 
   test("メッセージがないスレッドはその旨を出す", async () => {
