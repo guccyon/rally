@@ -252,6 +252,7 @@ enum ErrorCode {
   tooManyRequests('too_many_requests'),
   liveLessonNotEntitled('live_lesson_not_entitled'),
   videoReviewNotEntitled('video_review_not_entitled'),
+  bookingAlreadyStarted('booking_already_started'),
 
   /// 契約にない（このアプリの版が知らない）値。契約の enum には含まれない。
   unknown('');
