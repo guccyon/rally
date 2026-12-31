@@ -534,3 +534,243 @@ describe("保存せずに移る確認", () => {
     expect(screen.queryByText("保存せずに移りますか")).not.toBeInTheDocument();
   });
 });
+
+// tk-139: 一覧の「名前で探す」欄（ui_design の StudentList）。語は API の結果を手元で絞るだけで、API は呼び直さない。
+describe("画面 1: 名前で探す", () => {
+  const NAME_GUIDE = "名前に合う生徒がいません。名前を直すか、欄を空にしてください。";
+  const ALL_GUIDE = "条件に合う生徒がいません。絞り込みを「すべて」に戻してください。";
+  const nameField = () => screen.getByLabelText("名前で探す");
+  const personCount = (n: number) => screen.getByText(`${n} 人`);
+  const rowNames = () =>
+    screen
+      .queryAllByRole("button", { name: /鈴木|佐藤|山田|田中|Tanaka|SUZUKI|名前を表示できません/ })
+      .map((r) => r.textContent ?? "");
+
+  const WIDE = [
+    summary(STUDENT_A, "山田 太郎", "左足の踏み込み"),
+    summary(STUDENT_B, "佐藤 花子"),
+    summary(STUDENT_C, "山田 花子"),
+  ];
+  const listOf = (students: Schemas["CoachStudentNoteSummary"][]) =>
+    vi.fn<CoachApi["listMyStudentNotes"]>(async (filter) => ({
+      ok: true,
+      data: {
+        students: students.filter((s) => (filter?.note === "with" ? s.note : filter?.note === "without" ? !s.note : true)),
+      },
+    }));
+
+  test("欄がある（ラベル「名前で探す」・プレースホルダー・最大 50 字）。語が空のときは全員を API の順で出す", async () => {
+    await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+    expect(nameField()).toHaveValue("");
+    expect(nameField()).toHaveAttribute("placeholder", "名前の一部を入れてください");
+    expect(nameField()).toHaveAttribute("maxlength", "50");
+    expect(personCount(3)).toBeInTheDocument();
+    expect(rowNames()).toHaveLength(3);
+  });
+
+  test("名前の一部（部分一致）で絞り、件数は絞ったあとの人数。並びは API の順のまま", async () => {
+    const { user } = await openNotesTab({ listMyStudentNotes: listOf(WIDE) });
+    await screen.findByText("山田 太郎");
+
+    await user.type(nameField(), "山田");
+    expect(rowNames().map((t) => t.replace(/\s+/g, ""))).toEqual([
+      expect.stringContaining("山田太郎"),
+      expect.stringContaining("山田花子"),
+    ]);
+    expect(screen.queryByText("佐藤 花子")).not.toBeInTheDocument();
+    expect(personCount(2)).toBeInTheDocument();
+    expect(screen.queryByText("3 人")).not.toBeInTheDocument();
+
+    // 名のほうの語でも当たる
+    await user.clear(nameField());
+    await user.type(nameField(), "花子");
+    expect(personCount(2)).toBeInTheDocument();
+    expect(screen.queryByText("山田 太郎")).not.toBeInTheDocument();
+  });
+
+  test("前後の空白は除いて比べる（前後に空白があっても同じ結果）", async () => {
+    const { user } = await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+    await user.type(nameField(), "  佐藤  ");
+    expect(await screen.findByText("佐藤 花子")).toBeInTheDocument();
+    expect(screen.queryByText("鈴木 一郎")).not.toBeInTheDocument();
+    expect(personCount(1)).toBeInTheDocument();
+  });
+
+  test("英字の大文字と小文字は区別しない", async () => {
+    const { user } = await openNotesTab({
+      listMyStudentNotes: listOf([summary(STUDENT_A, "Tanaka Ken"), summary(STUDENT_B, "SUZUKI Mai"), summary(STUDENT_C, "佐藤 花子")]),
+    });
+    await screen.findByText("Tanaka Ken");
+
+    await user.type(nameField(), "TANAKA");
+    expect(rowNames()).toEqual([expect.stringContaining("Tanaka Ken")]);
+
+    await user.clear(nameField());
+    await user.type(nameField(), "suz");
+    expect(rowNames()).toEqual([expect.stringContaining("SUZUKI Mai")]);
+    expect(personCount(1)).toBeInTheDocument();
+  });
+
+  test("空白だけなら絞らず全員を出す。0 人の案内も出さない", async () => {
+    const { user } = await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+    await user.type(nameField(), "   ");
+    expect(personCount(3)).toBeInTheDocument();
+    expect(rowNames()).toHaveLength(3);
+    expect(screen.queryByText(NAME_GUIDE)).not.toBeInTheDocument();
+  });
+
+  test("名前を引けない生徒（「（名前を表示できません）」）は、語が入っていると出ない。語が名前の案内文の一部でも当たらない", async () => {
+    const { user } = await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+
+    await user.type(nameField(), "一郎");
+    expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
+
+    await user.clear(nameField());
+    await user.type(nameField(), "名前"); // 「（名前を表示できません）」の字面には含まれるが、名前ではない
+    expect(screen.queryByText(NO_NAME)).not.toBeInTheDocument();
+    expect(await screen.findByText(NAME_GUIDE)).toBeInTheDocument();
+
+    await user.clear(nameField());
+    expect(await screen.findByText(NO_NAME)).toBeInTheDocument(); // 語を消せば戻る
+    expect(personCount(3)).toBeInTheDocument();
+  });
+
+  test("入力しても listMyStudentNotes を呼び直さず、読み込み中の一文も出さない", async () => {
+    const { api, user } = await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+    const before = vi.mocked(api.listMyStudentNotes).mock.calls.length;
+
+    await user.type(nameField(), "鈴");
+    expect(screen.queryByText("生徒のメモを読み込んでいます…")).not.toBeInTheDocument();
+    await user.type(nameField(), "木");
+    await user.clear(nameField());
+    await user.type(nameField(), "存在しない名前");
+    expect(await screen.findByText(NAME_GUIDE)).toBeInTheDocument();
+
+    expect(api.listMyStudentNotes).toHaveBeenCalledTimes(before);
+    expect(api.getMyStudentNote).not.toHaveBeenCalled();
+  });
+
+  test("名前の語で 0 人なら、名前が原因と分かる案内を一覧の位置に出す（件数の行・一覧は出さず、「すべて」に戻す案内や「まだ生徒がいません」にしない）", async () => {
+    const { user } = await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+    await user.type(nameField(), "存在しない名前");
+
+    expect(await screen.findByText(NAME_GUIDE)).toBeInTheDocument();
+    expect(screen.queryByText(ALL_GUIDE)).not.toBeInTheDocument();
+    expect(screen.queryByText(/まだ生徒がいません/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^\d+ 人$/)).not.toBeInTheDocument();
+    expect(rowNames()).toHaveLength(0);
+    expect(nameField()).toHaveValue("存在しない名前"); // 欄は出したまま。直して戻れる
+
+    await user.clear(nameField());
+    expect(personCount(3)).toBeInTheDocument();
+    expect(screen.queryByText(NAME_GUIDE)).not.toBeInTheDocument();
+  });
+
+  test("生徒が 0 人（API が空）のときは、語があっても今の案内のまま。名前の案内は出さない", async () => {
+    const empty = vi.fn<CoachApi["listMyStudentNotes"]>(async () => ({ ok: true, data: { students: [] } }));
+    const { user } = await openNotesTab({ listMyStudentNotes: empty });
+    expect(await screen.findByText("まだ生徒がいません。予約が入ると、ここに生徒が並びます。")).toBeInTheDocument();
+
+    await user.type(nameField(), "鈴木");
+    expect(screen.getByText("まだ生徒がいません。予約が入ると、ここに生徒が並びます。")).toBeInTheDocument();
+    expect(screen.queryByText(NAME_GUIDE)).not.toBeInTheDocument();
+
+    // Select が「すべて」以外で API が空なら、今の「すべて」に戻す案内（語があっても同じ）
+    await user.selectOptions(screen.getByRole("combobox"), "メモあり");
+    expect(await screen.findByText(ALL_GUIDE)).toBeInTheDocument();
+    expect(screen.queryByText(NAME_GUIDE)).not.toBeInTheDocument();
+  });
+
+  test("「メモあり／メモなし」とは AND。Select を変えて読み直しても入れた語は残る", async () => {
+    const { api, user } = await openNotesTab({ listMyStudentNotes: listOf(WIDE) });
+    await screen.findByText("山田 太郎");
+    await user.type(nameField(), "山田");
+    expect(personCount(2)).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox"), "メモあり"); // メモがあるのは山田 太郎だけ
+    await waitFor(() => expect(api.listMyStudentNotes).toHaveBeenLastCalledWith({ note: "with" }));
+    expect(nameField()).toHaveValue("山田");
+    expect(await screen.findByText("1 人")).toBeInTheDocument();
+    expect(screen.getByText("山田 太郎")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox"), "メモなし"); // 山田 花子だけ（佐藤 花子は語で落ちる）
+    await waitFor(() => expect(api.listMyStudentNotes).toHaveBeenLastCalledWith({ note: "without" }));
+    expect(nameField()).toHaveValue("山田");
+    expect(await screen.findByText("山田 花子")).toBeInTheDocument();
+    expect(screen.queryByText("佐藤 花子")).not.toBeInTheDocument();
+    expect(screen.queryByText("山田 太郎")).not.toBeInTheDocument();
+    expect(personCount(1)).toBeInTheDocument();
+
+    // 読み直した結果が語で 0 人になれば名前の案内（API は 1 人以上返している）
+    await user.clear(nameField());
+    await user.type(nameField(), "太郎");
+    expect(await screen.findByText(NAME_GUIDE)).toBeInTheDocument();
+  });
+
+  test("読み込み中も欄は使え、読み終えたら語で絞る（語は消えない）", async () => {
+    let resolve!: (r: Awaited<ReturnType<CoachApi["listMyStudentNotes"]>>) => void;
+    const { user } = await openNotesTab({
+      listMyStudentNotes: vi.fn<CoachApi["listMyStudentNotes"]>(() => new Promise((r) => (resolve = r))),
+    });
+    expect(screen.getByText("生徒のメモを読み込んでいます…")).toBeInTheDocument();
+    await user.type(nameField(), "佐藤");
+    resolve({ ok: true, data: { students: STUDENTS } });
+
+    expect(await screen.findByText("佐藤 花子")).toBeInTheDocument();
+    expect(screen.queryByText("鈴木 一郎")).not.toBeInTheDocument();
+    expect(nameField()).toHaveValue("佐藤");
+    expect(personCount(1)).toBeInTheDocument();
+  });
+
+  test("読み込みに失敗したら今の知らせを出し、欄は出したまま。語を入れても一覧は出ない", async () => {
+    const { user } = await openNotesTab({
+      listMyStudentNotes: vi.fn<CoachApi["listMyStudentNotes"]>(async () => ({ ok: false, message: "サーバーに接続できません。" })),
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("生徒のメモを読み込めませんでした。もう一度開いてください。");
+    await user.type(nameField(), "鈴木");
+    expect(screen.getByRole("alert")).toHaveTextContent("生徒のメモを読み込めませんでした。もう一度開いてください。");
+    expect(screen.queryByText(NAME_GUIDE)).not.toBeInTheDocument();
+    expect(rowNames()).toHaveLength(0);
+  });
+
+  test("生徒を開いて「一覧に戻る」で戻ると、入れた語が残り、その語で絞った一覧が出る（欄にフォーカスは置かない）", async () => {
+    const { user } = await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+    await user.type(nameField(), "佐藤");
+    await openStudent(user, "佐藤 花子");
+    expect(screen.queryByLabelText("名前で探す")).not.toBeInTheDocument(); // 開いている間は欄が無い（画面 2）
+
+    await user.click(screen.getByRole("button", { name: "一覧に戻る" }));
+    expect(await screen.findByText("1 人")).toBeInTheDocument();
+    expect(nameField()).toHaveValue("佐藤");
+    expect(screen.getByText("佐藤 花子")).toBeInTheDocument();
+    expect(screen.queryByText("鈴木 一郎")).not.toBeInTheDocument();
+    expect(nameField()).not.toHaveFocus();
+    expect(screen.getByRole("combobox")).toHaveDisplayValue("すべて");
+  });
+
+  test("戻ったときの語は、語を消せば全員に戻り、メモの保存・削除の流れは今のまま", async () => {
+    const { api, user } = await openNotesTab();
+    await screen.findByText("鈴木 一郎");
+    await user.type(nameField(), "鈴木");
+    const field = await openStudent(user, "鈴木 一郎");
+    await user.type(field, "！");
+    await user.click(saveButton());
+    await waitFor(() =>
+      expect(api.saveMyStudentNote).toHaveBeenCalledWith(STUDENT_A, {
+        body: "バックハンドのテイクバックが遅れる！",
+        expected_revision: 3,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "一覧に戻る" }));
+    expect(await screen.findByText("1 人")).toBeInTheDocument();
+    await user.clear(nameField());
+    expect(personCount(3)).toBeInTheDocument();
+  });
+});

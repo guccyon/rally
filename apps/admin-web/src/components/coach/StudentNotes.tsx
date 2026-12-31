@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
 import { formatDateTime } from "@/components/labels";
 import { ResultMessage } from "@/components/ui/ResultMessage";
 import { Select } from "@/components/ui/Select";
+import { TextField } from "@/components/ui/TextField";
 
 import { StudentNote } from "./StudentNote";
 import { UNKNOWN_NAME } from "./studentNames";
@@ -30,9 +31,13 @@ function excerptOf(text: string): string {
 
 function StudentList({
   api,
+  nameQuery,
+  onNameQueryChange,
   onOpen,
 }: {
   api: Pick<CoachApi, "listMyStudentNotes">;
+  nameQuery: string;
+  onNameQueryChange: (value: string) => void;
   onOpen: (studentId: string) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
@@ -55,6 +60,16 @@ function StudentList({
     };
   }, [api, filter]);
 
+  // 名前の絞りは API の結果に手元でかける（入力のたびに API は呼ばない）。名前を引けない生徒は語があると残らない
+  const visible = useMemo(() => {
+    if (state.kind !== "loaded") return [];
+    const word = nameQuery.trim().toLowerCase();
+    if (word === "") return state.students;
+    return state.students.filter((student) =>
+      (student.student_display_name ?? "").toLowerCase().includes(word),
+    );
+  }, [state, nameQuery]);
+
   function changeFilter(next: Filter) {
     setState({ kind: "loading" });
     setFilter(next);
@@ -74,6 +89,16 @@ function StudentList({
         <option value="with">メモあり</option>
         <option value="without">メモなし</option>
       </Select>
+      <TextField
+        label="名前で探す"
+        type="search"
+        maxLength={50}
+        autoComplete="off"
+        placeholder="名前の一部を入れてください"
+        className="max-w-[20em]"
+        value={nameQuery}
+        onChange={(event) => onNameQueryChange(event.target.value)}
+      />
       {state.kind === "loading" && (
         <p className="text-sm text-text-muted">生徒のメモを読み込んでいます…</p>
       )}
@@ -93,11 +118,18 @@ function StudentList({
             : "条件に合う生徒がいません。絞り込みを「すべて」に戻してください。"}
         </p>
       )}
-      {state.kind === "loaded" && state.students.length > 0 && (
+      {state.kind === "loaded" &&
+        state.students.length > 0 &&
+        visible.length === 0 && (
+          <p className="text-sm">
+            名前に合う生徒がいません。名前を直すか、欄を空にしてください。
+          </p>
+        )}
+      {state.kind === "loaded" && visible.length > 0 && (
         <>
-          <p className="text-sm text-text-muted">{state.students.length} 人</p>
+          <p className="text-sm text-text-muted">{visible.length} 人</p>
           <ul className="divide-y rounded-md border">
-            {state.students.map((student) => (
+            {visible.map((student) => (
               <li key={student.student_id}>
                 <button
                   type="button"
@@ -153,12 +185,16 @@ export function StudentNotes({
     initialStudentId,
   );
   // 通話への参加から開いたときだけ、戻る先は通話への参加（一覧から開き直したあとは一覧）
+  // 名前で探す語。生徒を開いて一覧に戻っても残す
+  const [nameQuery, setNameQuery] = useState("");
   const [fromLive, setFromLive] = useState(initialStudentId !== undefined);
 
   if (studentId === undefined) {
     return (
       <StudentList
         api={api}
+        nameQuery={nameQuery}
+        onNameQueryChange={setNameQuery}
         onOpen={(id) => {
           setFromLive(false);
           setStudentId(id);
