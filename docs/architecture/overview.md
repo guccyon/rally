@@ -113,7 +113,7 @@
 - apps/student-app/lib は Flutter（Riverpod）の生徒アプリ本体
   - name: apps/student-app/lib
   - 依存: apps/backend（specs/contracts/api/student-app/openapi.yaml）
-  - 構成: api（StudentApi・HttpStudentApi・models・server_clock・error_message）／state（Notifier。API を呼ぶのはここだけ）／screens（段ごとの画面）／router（段をブラウザーの履歴に写す）／session（端末に残す登録）／device（カメラ・マイク・スピーカー。Web と iOS の実装）／ui（部品とテーマ・labels）
+  - 構成: api（StudentApi・HttpStudentApi・models・server_clock・error_message）／state（Notifier。API を呼ぶのはここだけ）／screens（段ごとの画面）／router（段をブラウザーの履歴に写す）／session（端末に残す登録と送る前の相談）／device（カメラ・マイク・スピーカー。Web と iOS の実装）／ui（部品とテーマ・labels）
   - 出どころ: guccyon/rally@0a83752:apps/student-app/lib/state/student_flow.dart#L403-L456, guccyon/rally@0a83752:apps/student-app/README.md#L3-L21
 - apps/student-app/test/support は全テスト共通の作り物と描画の手伝いを置く所
   - name: apps/student-app/test/support
@@ -186,6 +186,7 @@
   - 実装: Web は localStorage（session_store_web.dart）、iOS/Android はファイル、テストは MemorySessionStore
   - 役割: 開き直したときに同じ生徒で始めるため。段・予約・通話セッションは残さない（ADR 0010）
   - 注意: save は失敗しても例外を投げない。形が合わない保存は null
+  - DraftStore: 送る前の相談を持ち主の生徒 ID つきで残す。Web は localStorage（draft_store_web.dart）、iOS/Android はファイル（file_draft_store.dart）、テストは MemoryDraftStore
   - 出どころ: guccyon/rally@0a83752:apps/student-app/lib/session/session_store.dart#L1-L50
 - tools/design-catalog はデザインシステムの正本から見本のカタログを作るツール
   - name: tools/design-catalog

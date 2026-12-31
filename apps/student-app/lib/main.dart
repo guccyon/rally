@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'session/draft_store.dart';
 import 'session/session_store.dart';
 import 'state/student_flow.dart';
 
@@ -17,8 +18,13 @@ Future<void> main() async {
   });
   // 登録の結果を残す所（Web 版は localStorage、iOS / Android はアプリのファイル）を開いておく
   final sessionStore = await openSessionStore();
+  // 送る前の相談を残す所も、登録の結果を読む前に開いておく
+  final draftStore = await openDraftStore();
   final container = ProviderContainer(
-    overrides: [sessionStoreProvider.overrideWithValue(sessionStore)],
+    overrides: [
+      sessionStoreProvider.overrideWithValue(sessionStore),
+      draftStoreProvider.overrideWithValue(draftStore),
+    ],
   );
   // 端末に残した登録の結果があれば、最初の画面を描く前に同じ生徒のホームにしておく（ホームの欄はこのあとサーバーから読む）
   container.read(studentFlowProvider.notifier).resumeSavedSession();
