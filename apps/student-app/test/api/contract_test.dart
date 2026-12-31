@@ -79,6 +79,10 @@ void main() {
       enumOf('NotificationKind'),
       NotificationKind.values.map((e) => e.wire).toList(),
     ),
+    'NotificationDestinationKind': (
+      enumOf('NotificationDestinationKind'),
+      NotificationDestinationKind.values.map((e) => e.wire).toList(),
+    ),
     'ErrorCode': (
       enumOf('ErrorCode'),
       ErrorCode.values
@@ -187,6 +191,13 @@ void main() {
       'created_at',
       'is_read',
       'booking_id',
+      'destination',
+    ]);
+    // NotificationDestination.tryFromJson が読む項目
+    expect(propertiesOf('NotificationDestination'), [
+      'kind',
+      'sport',
+      'coach_id',
     ]);
     expect(propertiesOf('NotificationList'), ['notifications']);
   });

@@ -883,6 +883,89 @@ void main() {
     );
   });
 
+  test('レッスン後のフォローの受け取り設定は、載っていなければ true・載っていればその値で、null なら送らない', () async {
+    final settings = {
+      'student_id': 's1',
+      'booking_confirmed': true,
+      'booking_cancelled_by_headquarters': true,
+      'video_review_returned': true,
+      'message_received': true,
+      'announcement': true,
+    };
+    // 古いサーバーの応答（項目なし）は true
+    final omitted = NotificationSettings.fromJson(settings);
+    expect(omitted.firstLessonFollowup, isTrue);
+    expect(omitted.receives(NotificationKind.firstLessonFollowup), isTrue);
+    expect(
+      NotificationSettings.fromJson({
+        ...settings,
+        'first_lesson_followup': false,
+      }).firstLessonFollowup,
+      isFalse,
+    );
+    expect(
+      NotificationSettings.fromJson({
+        ...settings,
+        'first_lesson_followup': true,
+      }).firstLessonFollowup,
+      isTrue,
+    );
+    // 書いた種類だけを送る
+    expect(
+      UpdateNotificationSettingsRequest.only(
+        NotificationKind.firstLessonFollowup,
+        false,
+      ).toJson(),
+      {'first_lesson_followup': false},
+    );
+    expect(
+      const UpdateNotificationSettingsRequest(
+        lessonReminder: false,
+      ).toJson().containsKey('first_lesson_followup'),
+      isFalse,
+    );
+    expect(const UpdateNotificationSettingsRequest().toJson(), isEmpty);
+  });
+
+  test('お知らせの開く先は、型どおりに読み、無い・知らない値は null にして例外にしない', () async {
+    Map<String, dynamic> notification(Object? destination, {String? kind}) => {
+      'notification_id': 'n1',
+      'kind': kind ?? 'first_lesson_followup',
+      'body': 'レッスンはいかがでしたか。',
+      'created_at': '2026-10-26T03:00:00Z',
+      'is_read': false,
+      if (destination != null) 'destination': destination,
+    };
+    final list = await apiReplying(200, {
+      'notifications': [
+        notification(null, kind: 'booking_confirmed'),
+        notification({'kind': 'slot_search', 'sport': 'tennis'}),
+        notification({
+          'kind': 'coach_profile',
+          'coach_id': '3f2b8c1e-0000-4000-8000-000000000001',
+        }),
+        notification({'kind': 'something_new'}),
+      ],
+    }).listMyNotifications();
+    final n = list.notifications;
+    expect(n[0].destination, isNull);
+    expect(n[1].kind, NotificationKind.firstLessonFollowup);
+    expect(n[1].destination!.kind, NotificationDestinationKind.slotSearch);
+    expect(n[1].destination!.sport, Sport.tennis);
+    expect(n[1].destination!.coachId, isNull);
+    expect(n[2].destination!.kind, NotificationDestinationKind.coachProfile);
+    expect(n[2].destination!.coachId, '3f2b8c1e-0000-4000-8000-000000000001');
+    // 知らない開く先の種類は「開く先なし」
+    expect(n[3].destination, isNull);
+    expect(NotificationDestinationKind.tryFromWire('something_new'), isNull);
+    expect(
+      NotificationDestinationKind.tryFromWire('slot_search'),
+      NotificationDestinationKind.slotSearch,
+    );
+    expect(NotificationDestination.tryFromJson({'kind': 'x'}), isNull);
+    expect(NotificationDestination.tryFromJson(null), isNull);
+  });
+
   test('お知らせの一覧と既読にする操作のパスと、知らない種類のお知らせ', () async {
     final listed = {
       'notifications': [
