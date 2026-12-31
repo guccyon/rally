@@ -1332,6 +1332,7 @@ paths:
         送らなかった通知は、あとで true に戻しても送り直さない。false が止めるのはプッシュ通知だけで、
         お知らせ（`listMyNotifications`）には false の種類の分も残る。ただしレッスンのリマインド（`lesson_reminder`）は例外で、
         false ならプッシュ通知もお知らせも作らない（あとで true に戻しても、作らなかったリマインドは作り直さない）。
+        レッスン後のフォロー（`first_lesson_followup`）も同じ例外で、false ならお知らせそのものを作らない（作り直さない）。
       tags: [notification]
       x-context: notification
       x-analytics-events: []
@@ -1374,8 +1375,15 @@ paths:
           開始 1 時間前に作る（予約の時刻のイベントでなく、時刻の経過で作る）。作る時点で予約が確定のままのときだけ作り、
           キャンセルした予約・コーチのお休みで消えた予約には作らない。上の「false でもお知らせには残る」の例外で、
           受け取り設定の `lesson_reminder` が false ならお知らせも作らない
+        - レッスン後のフォロー（`first_lesson_followup`）は、初回レッスンの完了の記録（`recordLessonCompletion` の
+          `is_first_lesson: true`）から 72 時間後と 168 時間後に、その時点で次の予約が無いときだけ 1 件ずつ作る（時刻の経過で作る）。
+          72 時間後（3 日後）のお知らせはスロット検索（`destination.kind` が `slot_search`）、168 時間後（7 日後）のお知らせは
+          担当コーチの紹介（`coach_profile`）を開く。文言（`body`）はです・ます調で、急かす語（「今すぐ」「お早めに」など）を
+          使わない（例「初回レッスンおつかれさまでした。次のレッスンの日時を探してみませんか」）。受け取り設定の
+          `first_lesson_followup` が false ならお知らせそのものを作らない（一覧にも載らない。`lesson_reminder` と同じ）
         - 同じ通知（同じ予約の確定・同じ添削の返却・同じメッセージ・同じ本部からのお知らせ）のお知らせは 1 件。
-          リマインドは同じ予約の同じ時点（前日・1 時間前）ごとに 1 件
+          リマインドは同じ予約の同じ時点（前日・1 時間前）ごとに 1 件。レッスン後のフォローは同じ完了の記録の同じ時点
+          （72 時間後・168 時間後）ごとに 1 件
         - リマインドは `booking_id` にその予約を載せる（お知らせから予約を開くため）
         - 本文（`body`）は表示用の文言で、サーバーが種類と中身から決める。本部からのお知らせ（`announcement`）は、
           本部が書いた題と本文を改行（`\n`）でつないだもの
@@ -1421,6 +1429,38 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /notifications/me/{notification_id}/open:
+    post:
+      operationId: openMyNotification
+      summary: 自分のお知らせを開いたことの記録（既読にする）
+      description: |
+        認証した生徒が、自分のお知らせ 1 件を開いたことを記録し、そのお知らせを既読（`is_read: true`）にする。
+        すでに既読なら何も変えない（何度呼んでもよい）。リクエストの本文は要らず、成功したら 204（本文なし）。
+        生徒だけが呼べる（それ以外の役割は 403）。他の生徒のお知らせ・存在しないお知らせ・本部が取り下げたお知らせは 404。
+        開く先（`Notification.destination`）へ進む操作は、クライアントが別の API で行う。
+
+        行動イベント `followup_notification.opened` は、レッスン後のフォロー（`first_lesson_followup`）を初めて開いたときに
+        発火する（他の種類・2 回目以降は発火しない）。
+      tags: [notification]
+      x-context: notification
+      x-analytics-events: [followup_notification.opened]
+      parameters:
+        - name: notification_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: 開いたことを記録した（本文なし）
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /me/next-actions:
     get:
@@ -2979,6 +3019,12 @@ components:
           description: |
             確定した同期レッスンの、開始の前日と開始 1 時間前のリマインドを受け取るか（既定 true）。他の種類と違い、
             false ならお知らせも作らない。あとから足した項目なので必須にしていない（載っていなければ true とみなす）
+        first_lesson_followup:
+          type: boolean
+          default: true
+          description: |
+            初回レッスンのあとのフォローのお知らせ（72 時間後・168 時間後）を受け取るか（既定 true）。他の種類と違い、
+            false ならお知らせそのものを作らない。あとから足した項目なので必須にしていない（載っていなければ true とみなす）
 
     UpdateNotificationSettingsRequest:
       type: object
@@ -3002,6 +3048,9 @@ components:
         lesson_reminder:
           type: boolean
           description: レッスンの前日と開始 1 時間前のリマインドを受け取るか（false ならお知らせも作らない）
+        first_lesson_followup:
+          type: boolean
+          description: 初回レッスンのあとのフォローのお知らせを受け取るか（false ならお知らせそのものを作らない）
 
     NotificationKind:
       type: string
@@ -3011,8 +3060,12 @@ components:
         コーチのお休みで本部が予約をキャンセルしたことの知らせ（本文「コーチのお休みで予約をキャンセルしました」から始まる）。
         `lesson_reminder` は確定した同期レッスンの、開始の前日と開始 1 時間前のリマインド（`Notification.booking_id` に予約を
         載せる。受け取り設定が false ならお知らせも作らない）。
+        `first_lesson_followup` は初回レッスンのあとのフォロー。完了の記録（`is_first_lesson: true`）から 72 時間後と
+        168 時間後に、次の予約が無いときだけ 1 件ずつ作る。3 日後はスロット検索、7 日後は担当コーチの紹介を開く
+        （`Notification.destination`）。文言はです・ます調で急かす語を使わない。受け取り設定が false ならお知らせそのものを
+        作らない（一覧にも載らない。`lesson_reminder` と同じ）。
       enum: [booking_confirmed, booking_cancelled_by_headquarters, video_review_returned, message_received, announcement,
-             lesson_reminder]
+             lesson_reminder, first_lesson_followup]
 
     Notification:
       type: object
@@ -3044,6 +3097,30 @@ components:
           description: |
             お知らせが結び付く予約。レッスンのリマインド（`lesson_reminder`）には必ず載せ、クライアントはこれでお知らせから
             予約を開く。それ以外の種類には今は載せない（あとで載せる種類を増やしうる。載っていなければ予約を開かない）
+        destination:
+          $ref: "#/components/schemas/NotificationDestination"
+
+    NotificationDestinationKind:
+      type: string
+      description: |
+        お知らせから開く先の種類。値は追加しうる（クライアントは未知の値を「開く先なし」として読む）。
+        `slot_search` はスロット検索、`coach_profile` は担当コーチの紹介。
+      enum: [slot_search, coach_profile]
+
+    NotificationDestination:
+      type: object
+      description: お知らせから開く先。載っていなければ開く先なし（レッスン後のフォローだけが今は載せる）
+      required: [kind]
+      properties:
+        kind:
+          $ref: "#/components/schemas/NotificationDestinationKind"
+        sport:
+          description: スロット検索で絞るスポーツ。`kind` が `slot_search` のときだけ載せうる
+          $ref: "#/components/schemas/Sport"
+        coach_id:
+          type: string
+          format: uuid
+          description: 紹介する担当コーチ。`kind` が `coach_profile` のときだけ載せる
 
     NotificationList:
       type: object
