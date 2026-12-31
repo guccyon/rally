@@ -543,6 +543,8 @@ class MyBooking {
     required this.slot,
     this.cancelConsumesQuota,
     this.freeCancelUntil,
+    this.lessonGoal,
+    this.lessonGoalEditableUntil,
   });
 
   final Booking booking;
@@ -556,12 +558,44 @@ class MyBooking {
   /// この時刻より前のキャンセルなら枠を使わない境目（開始の 24 時間前）。境目のない予約は null
   final DateTime? freeCancelUntil;
 
+  /// 生徒が書いた「やりたいこと」（glossary の booking_lesson_goal）。書いていない・キャンセル済み・載っていない応答は null
+  final BookingLessonGoal? lessonGoal;
+
+  /// この時刻より前なら「やりたいこと」を書ける境目（サーバーが決める。アプリは数え直さない）。
+  /// 書けない予約と、載っていない応答（後から足した項目）は null
+  final DateTime? lessonGoalEditableUntil;
+
   factory MyBooking.fromJson(Map<String, dynamic> json) => MyBooking(
     booking: Booking.fromJson(json['booking'] as Map<String, dynamic>),
     slot: Slot.fromJson(json['slot'] as Map<String, dynamic>),
     cancelConsumesQuota: json['cancel_consumes_quota'] as bool?,
     freeCancelUntil: _dateTimeOrNull(json['free_cancel_until']),
+    lessonGoal: json['lesson_goal'] == null
+        ? null
+        : BookingLessonGoal.fromJson(
+            json['lesson_goal'] as Map<String, dynamic>,
+          ),
+    lessonGoalEditableUntil: _dateTimeOrNull(
+      json['lesson_goal_editable_until'],
+    ),
   );
+}
+
+/// `BookingLessonGoal`（予約 1 件に生徒が付けた「やりたいこと」）
+class BookingLessonGoal {
+  const BookingLessonGoal({required this.body, required this.updatedAt});
+
+  /// 本文（1〜300 文字。改行を含みうる）
+  final String body;
+
+  /// 最後に書いた（直した）時刻
+  final DateTime updatedAt;
+
+  factory BookingLessonGoal.fromJson(Map<String, dynamic> json) =>
+      BookingLessonGoal(
+        body: json['body'] as String,
+        updatedAt: _dateTime(json['updated_at']),
+      );
 }
 
 /// `MyBookingList`
