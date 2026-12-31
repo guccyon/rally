@@ -100,6 +100,7 @@ class NotificationsScreen extends ConsumerWidget {
     NotificationKind.messageReceived => Icons.chat_bubble_outline,
     NotificationKind.announcement => Icons.campaign_outlined,
     NotificationKind.lessonReminder => Icons.alarm_outlined,
+    NotificationKind.firstLessonFollowup => Icons.waving_hand_outlined,
     null => Icons.notifications_outlined,
   };
 }

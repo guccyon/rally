@@ -215,7 +215,8 @@ enum NotificationKind {
   videoReviewReturned('video_review_returned'),
   messageReceived('message_received'),
   announcement('announcement'),
-  lessonReminder('lesson_reminder');
+  lessonReminder('lesson_reminder'),
+  firstLessonFollowup('first_lesson_followup');
 
   const NotificationKind(this.wire);
   final String wire;
@@ -1881,6 +1882,7 @@ class NotificationSettings {
     required this.messageReceived,
     required this.announcement,
     this.lessonReminder = true,
+    this.firstLessonFollowup = true,
   });
 
   final String studentId;
@@ -1903,6 +1905,9 @@ class NotificationSettings {
   /// レッスンの前日と開始 1 時間前のリマインドを受け取るか（false ならお知らせも作られない。契約で任意の項目なので、ないときは true）
   final bool lessonReminder;
 
+  /// 初回レッスンのあとのフォロー（72 時間後・168 時間後）を受け取るか（false ならお知らせも作られない。契約で任意の項目なので、ないときは true）
+  final bool firstLessonFollowup;
+
   /// [kind] の通知を受け取るか
   bool receives(NotificationKind kind) => switch (kind) {
     NotificationKind.bookingConfirmed => bookingConfirmed,
@@ -1912,6 +1917,7 @@ class NotificationSettings {
     NotificationKind.messageReceived => messageReceived,
     NotificationKind.announcement => announcement,
     NotificationKind.lessonReminder => lessonReminder,
+    NotificationKind.firstLessonFollowup => firstLessonFollowup,
   };
 
   /// [kind] だけを [receives] に変えた設定
@@ -1937,6 +1943,9 @@ class NotificationSettings {
         lessonReminder: kind == NotificationKind.lessonReminder
             ? receives
             : lessonReminder,
+        firstLessonFollowup: kind == NotificationKind.firstLessonFollowup
+            ? receives
+            : firstLessonFollowup,
       );
 
   factory NotificationSettings.fromJson(Map<String, dynamic> json) =>
@@ -1949,6 +1958,7 @@ class NotificationSettings {
         messageReceived: json['message_received'] as bool,
         announcement: json['announcement'] as bool,
         lessonReminder: json['lesson_reminder'] as bool? ?? true,
+        firstLessonFollowup: json['first_lesson_followup'] as bool? ?? true,
       );
 }
 
@@ -1961,6 +1971,7 @@ class UpdateNotificationSettingsRequest {
     this.messageReceived,
     this.announcement,
     this.lessonReminder,
+    this.firstLessonFollowup,
   });
 
   /// [kind] 1 つだけを [receives] に変える
@@ -1987,6 +1998,9 @@ class UpdateNotificationSettingsRequest {
     NotificationKind.lessonReminder => UpdateNotificationSettingsRequest(
       lessonReminder: receives,
     ),
+    NotificationKind.firstLessonFollowup => UpdateNotificationSettingsRequest(
+      firstLessonFollowup: receives,
+    ),
   };
 
   final bool? bookingConfirmed;
@@ -1995,6 +2009,7 @@ class UpdateNotificationSettingsRequest {
   final bool? messageReceived;
   final bool? announcement;
   final bool? lessonReminder;
+  final bool? firstLessonFollowup;
 
   Map<String, dynamic> toJson() => {
     'booking_confirmed': ?bookingConfirmed,
@@ -2003,6 +2018,7 @@ class UpdateNotificationSettingsRequest {
     'message_received': ?messageReceived,
     'announcement': ?announcement,
     'lesson_reminder': ?lessonReminder,
+    'first_lesson_followup': ?firstLessonFollowup,
   };
 }
 
@@ -2015,6 +2031,7 @@ class ApiNotification {
     required this.createdAt,
     required this.isRead,
     this.bookingId,
+    this.destination,
   });
 
   final String notificationId;
@@ -2034,6 +2051,9 @@ class ApiNotification {
   /// 結び付く予約（レッスンのリマインドに載る）。予約に結び付かないお知らせは null
   final String? bookingId;
 
+  /// 開く先（レッスン後のフォローが載せる）。載っていない・このアプリの版が知らない開く先は null
+  final NotificationDestination? destination;
+
   factory ApiNotification.fromJson(Map<String, dynamic> json) =>
       ApiNotification(
         notificationId: json['notification_id'] as String,
@@ -2042,7 +2062,46 @@ class ApiNotification {
         createdAt: _dateTime(json['created_at']),
         isRead: json['is_read'] as bool,
         bookingId: json['booking_id'] as String?,
+        destination: NotificationDestination.tryFromJson(json['destination']),
       );
+}
+
+/// `NotificationDestinationKind`（お知らせから開く先の種類）。契約で後方互換に増えうるので、知らない値は [tryFromWire] が null にする。
+enum NotificationDestinationKind {
+  slotSearch('slot_search'),
+  coachProfile('coach_profile');
+
+  const NotificationDestinationKind(this.wire);
+  final String wire;
+
+  static NotificationDestinationKind? tryFromWire(String value) =>
+      values.where((e) => e.wire == value).firstOrNull;
+}
+
+/// `NotificationDestination`（お知らせから開く先）。[sport] はスロット検索で絞るスポーツ、[coachId] は紹介する担当コーチ
+class NotificationDestination {
+  const NotificationDestination({required this.kind, this.sport, this.coachId});
+
+  final NotificationDestinationKind kind;
+  final Sport? sport;
+  final String? coachId;
+
+  /// 載っていない・知らない種類・形の違うものは null（開く先なし）
+  static NotificationDestination? tryFromJson(Object? json) {
+    if (json is! Map<String, dynamic>) return null;
+    final kind = json['kind'];
+    if (kind is! String) return null;
+    final parsed = NotificationDestinationKind.tryFromWire(kind);
+    if (parsed == null) return null;
+    final sport = json['sport'];
+    return NotificationDestination(
+      kind: parsed,
+      sport: sport is String
+          ? Sport.values.where((e) => e.wire == sport).firstOrNull
+          : null,
+      coachId: json['coach_id'] as String?,
+    );
+  }
 }
 
 /// `NotificationList`
