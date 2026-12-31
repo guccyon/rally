@@ -2,10 +2,11 @@
 
 同じ主題の文書:
 
-- guccyon/rally の docs/adr/0011-entrance-split-coach-app-admin-web.md
 - guccyon/rally の docs/adr/0012-student-login-one-time-code.md
 - guccyon/rally の docs/adr/0013-signed-access-tokens.md
 - guccyon/rally の docs/adr/0016-require-access-token-signing-key.md
+- guccyon/rally の docs/adr/0011-entrance-split-coach-app-admin-web.md
+- guccyon/rally の apps/admin-web/README.md
 - guccyon/rally の apps/backend/README.md
 
 ここには、上の文書に書かれていない点だけを書く。
@@ -21,16 +22,13 @@
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/identity/request_login_code.rs#L33-L39
 - 生徒はパスワードを持たず、メールに送る 6 桁のコードでログインする（有効 10 分・再送は 60 秒あける・5 回間違えると 429）。登録の有無と役割は明かさない（未登録でも 202）。コーチのログインと同じ形
   - 出どころ: guccyon/rally@e989ed1:docs/adr/0012-student-login-one-time-code.md#L14-L18
+- 生徒のログインはメールの 6 桁の確認コード（ADR 0012）。登録の無いメールアドレス・コーチや本部のメールアドレスにも送らないコードを同じく保存し、送り直しの待ち（60 秒）・期限・間違いの上限を変えないことで、応答から登録の有無と役割が分からないようにしている
+  - 出どころ: guccyon/rally@4eeac95:apps/backend/crates/application/src/identity/request_login_code.rs#L33-L38
 
 ## ログイン
 
 - 生徒とコーチはパスワードを持たず、メールに送る 6 桁のワンタイムコードでログインする。コードの有効期限 10 分、送り直しは 60 秒あける、1 つのコードで 5 回間違えると 429、送り直すと前のコードは無効。登録のないメールでも同じ 202 を返し登録の有無を明かさない。トークンに期限・失効は無く、署名鍵を替えると全トークンが無効になる
   - 出どころ: guccyon/rally@0005c3a:docs/adr/0012-student-login-one-time-code.md#L14-L18, guccyon/rally@0005c3a:docs/adr/0013-signed-access-tokens.md#L14-L20
-
-## コーチの入口
-
-- コーチは coach-app（モバイル、メールアドレスと確認コード）にログインするが、予約枠の登録・添削の返却・通話・チャットなどが coach-app に移るまでは admin-web の /coach/login（PC）を移行中だけ使う（ADR 0011）
-  - 出どころ: guccyon/rally@e989ed1:specs/stories/actors.yaml#L11-L16, guccyon/rally@e989ed1:docs/adr/0011-entrance-split-coach-app-admin-web.md#L1-L1
 
 ## アクセストークン
 
@@ -41,6 +39,11 @@
 
 - アクセストークンは v1.<役割>.<アカウント ID>.<HMAC-SHA256 署名> の形で、期限も失効も持たない。発行したトークンは署名の鍵を替えるまで使え、鍵を替えると全員のトークンが一度に無効になる。役割はトークンに焼き込まれるので、役割の変更やアカウントの停止はトークンに反映されない（期限・失効はログインを backend に入れるときに別に決める）
   - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/src/signed_token_service.rs#L17-L45, guccyon/rally@6c72ea5:docs/adr/0013-signed-access-tokens.md#L14-L26
+
+## コーチの入口
+
+- コーチは coach-app（モバイル、メールアドレスと確認コード）にログインするが、予約枠の登録・添削の返却・通話・チャットなどが coach-app に移るまでは admin-web の /coach/login（PC）を移行中だけ使う（ADR 0011）
+  - 出どころ: guccyon/rally@e989ed1:specs/stories/actors.yaml#L11-L16, guccyon/rally@e989ed1:docs/adr/0011-entrance-split-coach-app-admin-web.md#L1-L1
 
 ## admin-web のログインとロール
 
@@ -56,3 +59,5 @@
 
 - 管理画面（admin-web）はアクセストークンとロール（コーチ／本部）を選んで入り、トークンの持ち主のロールと選んだロールが違うと「このトークンはコーチのものです…」と出して入れない。入れたらロールの画面（/coach・/headquarters）へ移る。トークンの前後の空白は除く
   - 出どころ: guccyon/rally@154445e:apps/admin-web/tests/loginAndRoles.test.tsx#L34-L70
+- Gen1 の管理画面は本物の認証がなく、ロールを選んでモックのアクセストークンを入れる。トークンは不透明として扱い、getMyAccount で役割を確かめて選んだロールと違えば入れない
+  - 出どころ: guccyon/rally@4eeac95:apps/admin-web/README.md#L50-L52, guccyon/rally@4eeac95:apps/backend/crates/application/src/identity/token.rs#L1-L6
