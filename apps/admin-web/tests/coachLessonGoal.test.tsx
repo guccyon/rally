@@ -184,7 +184,8 @@ describe("キャンセル済みの予約には段を出さない", () => {
     expect(done).toHaveTextContent("終わった予約の振り返り用の文");
 
     const cancelled = rowOf("終わった予約", /渡辺 五郎/);
-    expect(goalRowAfter(cancelled)).toBeNull(); // 最後の行。下に何も続かない
+    // 終わった予約は新しい順（キャンセル済みが先頭）。下に続くのは次の予約の行で、段ではない
+    expect(goalRowAfter(cancelled)).toBe(rowOf("終わった予約", /伊藤 四郎/));
     expect(screen.queryByText("終わったキャンセルの文", { ignore: "" })).not.toBeInTheDocument();
   });
 

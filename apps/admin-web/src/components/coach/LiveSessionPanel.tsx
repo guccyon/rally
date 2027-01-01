@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { Schemas } from "@/api/client";
 import type { CoachApi } from "@/api/coach";
@@ -15,6 +15,7 @@ import {
 } from "@/components/labels";
 
 import { bookingLessonMenuLabel } from "./bookingLessonMenu";
+import { LessonGoalRow } from "./LessonGoalRow";
 import { browserLocalMedia, type LocalMedia } from "./localMedia";
 import { PrejoinCheck, type PrejoinMediaState } from "./PrejoinCheck";
 import { canOpenPrejoinCheck, formatPrejoinOpensAt, PREJOIN_CHECK_LEAD_MINUTES, useNow } from "./prejoinWindow";
@@ -82,8 +83,22 @@ function BookingTable({
   /** 右端の列「メモ」の「メモを見る」（その予約の生徒のメモを開く） */
   onOpenNote?: (studentId: string) => void;
 }) {
+  // 表の包みの見えている幅（「やりたいこと」の段がこの幅で折り返す）
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [visibleWidth, setVisibleWidth] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const measure = () => setVisibleWidth(el.clientWidth > 0 ? el.clientWidth : null);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const columns = renderAction ? 6 : 5;
   return (
-    <div className="overflow-x-auto">
+    <div ref={wrapRef} className="overflow-x-auto">
       <table aria-label={label} className="w-full text-left text-sm">
         <thead>
           <tr>
@@ -97,28 +112,37 @@ function BookingTable({
         </thead>
         <tbody>
           {bookings.map((item) => (
-            <tr
-              key={item.booking.booking_id}
-              ref={item.booking.booking_id === highlightId ? scrollIntoViewOnce : undefined}
-              aria-current={item.booking.booking_id === highlightId ? "true" : undefined}
-              className={`border-t ${item.booking.booking_id === highlightId ? "bg-surface font-semibold" : ""}`}
-            >
-              <td className="py-1">
-                {formatDateTime(item.slot.starts_at)}〜{formatDateTime(item.slot.ends_at)}
-              </td>
-              <td className="py-1">{item.student_display_name ?? "（名前を表示できません）"}</td>
-              <td className="py-1">{bookingLessonMenuLabel(item.booking.lesson_menu)}</td>
-              <td className="py-1">
-                {BOOKING_STATUS_LABELS[item.booking.status]}
-                {statusExtra?.(item)}
-              </td>
-              {renderAction && <td className="py-1">{renderAction(item)}</td>}
-              <td className="py-1 whitespace-nowrap">
-                <Button variant="secondary" className="whitespace-nowrap" onClick={() => onOpenNote?.(item.booking.student_id)}>
-                  メモを見る
-                </Button>
-              </td>
-            </tr>
+            <Fragment key={item.booking.booking_id}>
+              <tr
+                ref={item.booking.booking_id === highlightId ? scrollIntoViewOnce : undefined}
+                aria-current={item.booking.booking_id === highlightId ? "true" : undefined}
+                className={`border-t ${item.booking.booking_id === highlightId ? "bg-surface font-semibold" : ""}`}
+              >
+                <td className="py-1">
+                  {formatDateTime(item.slot.starts_at)}〜{formatDateTime(item.slot.ends_at)}
+                </td>
+                <td className="py-1">{item.student_display_name ?? "（名前を表示できません）"}</td>
+                <td className="py-1">{bookingLessonMenuLabel(item.booking.lesson_menu)}</td>
+                <td className="py-1">
+                  {BOOKING_STATUS_LABELS[item.booking.status]}
+                  {statusExtra?.(item)}
+                </td>
+                {renderAction && <td className="py-1">{renderAction(item)}</td>}
+                <td className="py-1 whitespace-nowrap">
+                  <Button variant="secondary" className="whitespace-nowrap" onClick={() => onOpenNote?.(item.booking.student_id)}>
+                    メモを見る
+                  </Button>
+                </td>
+              </tr>
+              {item.booking.status !== "cancelled" && (
+                <LessonGoalRow
+                  body={item.lesson_goal?.body}
+                  columns={columns}
+                  visibleWidth={visibleWidth}
+                  highlighted={item.booking.booking_id === highlightId}
+                />
+              )}
+            </Fragment>
           ))}
         </tbody>
       </table>

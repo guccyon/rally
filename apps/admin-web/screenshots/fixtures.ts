@@ -116,8 +116,16 @@ const SATO = { id: STUDENT_ID_2, name: "佐藤 一郎" };
 export const PREJOIN_STARTS_AT = new Date(NOW.getTime() + 3 * 60_000);
 
 const BOOKINGS: Schemas["CoachBooking"][] = [
-  booking(1, SLOTS[0]!.slot, "confirmed", YAMADA),
-  booking(2, SLOTS[1]!.slot, "pending", SATO),
+  // lesson_goal（やりたいこと）は CoachBooking の上の段に載せる（booking の中ではない。HQ_BOOKINGS に漏らさない）。
+  // はみ出す長さの文（改行を含む）・短い文・無し（3 件目）を混ぜる
+  {
+    ...booking(1, SLOTS[0]!.slot, "confirmed", YAMADA),
+    lesson_goal: {
+      body: "サーブのトスが安定しなくて、打つ前にボールが逃げてしまいます。\nトスの位置と、打つときの体の向きを見てほしいです。\n\n時間が余ったら、バックハンドのスライスも教えてください。",
+      updated_at: at(-24),
+    },
+  },
+  { ...booking(2, SLOTS[1]!.slot, "pending", SATO), lesson_goal: { body: "フォアハンドの確認", updated_at: at(-12) } },
   booking(3, SLOTS[3]!.slot, "confirmed", YAMADA),
   // 入室前チェック（coach-prejoin-check*）。本部の予約の一覧（HQ_BOOKINGS）には入れない
   booking(

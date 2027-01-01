@@ -244,6 +244,30 @@ export const SCREENS: Screen[] = [
   },
   { id: "coach-live", title: "コーチ: 通話への参加", role: "coach", path: "/coach", open: coachTab("通話への参加") },
   {
+    id: "coach-live-phone",
+    title: "コーチ: 通話への参加（phone 幅 390px。「やりたいこと」の段は見えている幅で折り返す）",
+    role: "coach",
+    path: "/coach",
+    prepare: async (page) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+    },
+    open: async (page) => {
+      await coachTab("通話への参加")(page);
+      await page.getByText("やりたいこと:").first().waitFor({ state: "visible" });
+    },
+  },
+  {
+    id: "coach-live-goal-expanded",
+    title: "コーチ: 通話への参加（「やりたいこと」を「全文を読む」で広げた）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("通話への参加")(page);
+      await page.getByRole("button", { name: "全文を読む" }).first().click();
+      await page.getByRole("button", { name: "たたむ" }).first().waitFor({ state: "visible" });
+    },
+  },
+  {
     id: "coach-prejoin-check",
     title: "コーチ: 入室前チェック（チェック中・開始前。機器が 2 つずつ）",
     role: "coach",
