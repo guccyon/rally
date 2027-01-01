@@ -341,8 +341,29 @@ terms:
       境目の判定は domain の 1 か所に置き、契約に真偽の項目は作らない。
       上限 300 文字（Unicode のスカラー値で数える）・空や空白だけは保存できない・書き直しはできるが消す操作は作らない・書かれてもコーチに知らせない・本部の画面と API には見せない。
       書き直しは前の文を置き換える（履歴・版なし。後勝ち）。キャンセル済みの予約の分はどの応答にも載せない。
+      booking_practice（次までの練習。コーチがレッスンのあとに生徒へ残す）とは向きが逆の別の概念で、型・表・契約のスキーマ・画面の部品を共有しない。
       MyBooking と CoachBooking にだけ任意で載せ、Booking（本部の応答も返す）・境界間イベント・行動イベントには載せない。
       決定の記録は docs/adr/0023-booking-lesson-goal.md。
+  - id: booking_practice
+    ja: "次までの練習"
+    definition: "コーチが、レッスンのあとに、その予約の生徒が次のレッスンまでにやることとして任意で残しておく文で、予約 1 件に高々 1 つあり、本文（1〜300 文字）・最後に残した（直した）時刻・生徒が「やった」と記録した時刻（無ければ「まだ」）を持ち、残す・直すのは予約したスロットのコーチ本人だけで、予約の開始時刻ちょうど以降のキャンセルされていない予約にだけ残せる。読めるのは予約した生徒本人と予約したスロットのコーチだけで、本部には見せない。生徒は「やった」の記録を付け、取り消せる。"
+    context: scheduling
+    code: [BookingPractice, BookingPracticeBody, PreviousPracticeLessons, practice, practice_editable_from, previous_practice, saveMyCoachBookingPractice, markMyBookingPracticeDone, unmarkMyBookingPracticeDone, scheduling.booking_practices, MyBooking, CoachBooking]
+    states:
+      not_done: "まだ"
+      done: "やった"
+    note: >-
+      states の not_done は「まだ」（done_at が null）、done は生徒が「やった」と記録した（done_at がある）。練習を残すかも、やったと記録するかも任意で、
+      どちらも予約・確定・キャンセル規定・回数の消費・体験の判定・入室・レッスンの完了に効かせず、知らせ（通知・メール）と行動イベントも足さない。
+      booking_lesson_goal（やりたいこと。生徒がレッスンの前にコーチへ書く）とは向きが逆の別の概念、coach_student_note（生徒のメモ。生徒単位でコーチだけが読む）とは回ごとで生徒にも見える点が別、
+      #1883 の「コーチのひとこと」とは別の概念で（この概念はひとことを吸収も共有もしない）、型・表・契約のスキーマ・画面の部品を共有しない。画面の語は「次までの練習」で、「メモ」「一言」の語を使わない。
+      「練習を残せる予約」「前回の回」「前回の練習を出す次の回」の規則は domain の 1 か所（PreviousPracticeLessons::pick・BookingPractice::editable_from）に置き、アプリは数え直さない。
+      次の回は同じ生徒・同じコーチの、キャンセル済みでなく開始前の予約のうち開始が一番早い 1 件、前回の回は同じ生徒・同じコーチの、キャンセル済みでなく開始時刻を過ぎた予約のうち次の回より前で一番遅い 1 件
+      （キャンセル済みの回は開始の前後を問わず候補に入れない）。前回の回に練習が無ければ何も出さず、さらに前の回の練習は出さない。
+      残せる境目は MyBooking には返さず、CoachBooking.practice_editable_from（date-time または null）の時刻 1 つで返し、契約に真偽の項目は作らない。
+      直しは本文を置き換える（履歴・版なし。後勝ち）で、直しても「やった」の記録は残る。消す操作は作らない。記録と取り消しは PUT・DELETE の 2 つの操作で、反転（トグル）は作らない。
+      MyBooking と CoachBooking にだけ任意で載せ、Booking（本部の応答も返す）・境界間イベント・行動イベントには載せない。
+      決定の記録は docs/adr/0024-booking-practice.md。
   - id: coach_reply_phrase
     ja: "定型文"
     definition: "コーチが、生徒への返信でよく使う文を自分用に残しておくもので、題（1〜50 文字）・本文（1〜200 文字）・作った時刻・最後に直した時刻・版を持ち、1 人のコーチが 30 件まで持てる。読む・作る・直す・消すのは持ち主のコーチ本人だけで、生徒・本部・ほかのコーチには見せない。返信の入力欄に呼び出すと本文が文字どおり入力欄に入るだけで、送られも保存もされない。"

@@ -1156,21 +1156,71 @@ export interface paths {
          *       （`body`・`updated_at`。`BookingLessonGoal`）を載せる。書いていない予約・キャンセル済みの予約には載せない。
          *       開始後・終わった予約でも載る（書いた時点の文）。コーチが読むだけで、書く操作はない。本部の画面・API（`Booking`・
          *       `getBooking`・`listBookings`）には載せない
-         *     - 期間: 任意の `from`・`to`（予約されたスロットが開始する日付。日本時間。両端を含む）で絞れる（「来週の予約」だけを見る）。
-         *       どちらも省けば今までどおり期間で絞らず、応答に `from` / `to` を載せない。どちらかを付けたときの日付の扱いと 422 の条件は
+         *     - コーチが残した「次までの練習」（glossary の booking_practice）を 3 つの項目で載せる。いずれも任意で、載らないこともある
+         *       （後から足した項目なので、載っていない応答を受けたクライアントは「練習なし・書けない」として扱う）:
+         *       - `practice`（`BookingPractice`）: その予約に残した練習。キャンセル済みの予約・練習を残していない予約には載せない。
+         *         開始後・終わった予約でも載る
+         *       - `practice_editable_from`（date-time または null）: この時刻ちょうど以降なら練習を残せる・直せる境目（今は予約の開始時刻。
+         *         `saveMyCoachBookingPractice`）。キャンセル済みの予約は null。サーバーが規則を持ち、クライアントはこの時刻と補正済みの
+         *         時計を比べるだけで、予約の状態や開始時刻から数え直さない（真偽の項目は作らない）
+         *       - `previous_practice`（`PreviousBookingPractice`）: 「次の回」の予約にだけ載せる、同じ生徒との前回の回の練習。
+         *         次の回は同じ生徒・同じコーチの、キャンセル済みでなく開始前の予約のうち開始の一番早い 1 件。前回の回は、同じ生徒・同じ
+         *         コーチの、キャンセル済みでなく開始時刻を過ぎた予約のうち、次の回より前で一番遅い 1 件（キャンセル済みの予約は開始の前後を
+         *         問わず候補に入れない）。前回の回に練習が無い・前回の回が無いときは載せない（さらに前の回の練習は出さない）。
+         *         間にほかのコーチの予約があっても同じコーチの直前の回で、ほかのコーチの練習は載らない。
+         *         選び方は backend の domain の 1 か所で決め、生徒の `listMyBookings` と同じ規則を通る。本部の画面・API
+         *         （`Booking`・`getBooking`・`listBookings`）には載せない
+         *     - 期間: 任意の `from`・`to`（予約されたスロットが開始する日付。日本時間。両端を含む）で絞れる（「来週の予約」だけを見る）。          どちらも省けば今までどおり期間で絞らず、応答に `from` / `to` を載せない。どちらかを付けたときの日付の扱いと 422 の条件は
          *       `listBookings` と同じ: `from` の日本時間 0 時（含む）から `to` の翌日の日本時間 0 時（含まない）までに開始する予約。
          *       `from` を省けば今日（サーバーの現在時刻の日本時間の日付）、`to` を省けば `from` から 7 日目（`from` を含めて 7 日）。
          *       期間は 1 日以上 31 日まで（`from` と `to` を含めて数える）。`to` が `from` より前・31 日を超える・`from` / `to` が
          *       `YYYY-MM-DD` の日付でないときは 422 `validation_failed`（`message` に理由。`listBookings` と同じ文言）。`to` だけを付けて
          *       今日より前の日付なら `from`（今日）より前なので 422。応答の `from` / `to` は省いたときに決めた日付を含めて、実際に使った期間
          *     - 期間で絞っても、返すのは本人のスロットへの予約だけで、状態を問わないことと並べ方は変わらない。ページングはしない。
-         *       予約がなければ `bookings` は空の配列
+         *       予約がなければ `bookings` は空の配列。ただし `previous_practice` は、期間で絞る前の本人の全予約から決める。
+         *       前回の回が期間の外（期間の頭より前）にあっても、期間の中の次の回の項目に返す（`bookings` に入れる予約の絞り方は変わらない）
          *     - 照会だけで、何も保存しない
          *
          *     行動イベントは発火しない。
          */
         get: operations["listMyCoachBookings"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coaches/me/bookings/{booking_id}/practice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 予約への「次までの練習」の保存（コーチ）
+         * @description 自分（コーチ）のスロットへの予約に、レッスンのあとに残す「次までの練習」（glossary の booking_practice。生徒が次のレッスンまでに
+         *     やることで、次の回にコーチも読み返す）を保存する。コーチ向けの操作（`listMyCoachBookings` と同じく admin-web のコーチ画面の
+         *     移行期間のもの。coach-app へは同じ形で写す。docs/adr/0024-booking-practice.md）。
+         *     まだ残していなければ作り、残していれば本文と `updated_at` だけを置き換える（`done_at`＝生徒の「やった」の記録は変えない。
+         *     履歴は持たない。同時に残したときは後に届いた方が残る）。消す操作はない（空では保存できない）。本文はサーバーで前後の空白を
+         *     除いてから保存し、改行はそのまま保存する。残せる境目は予約の開始時刻ちょうど以降で、境目の時刻は `listMyCoachBookings` の
+         *     `practice_editable_from` で返す（真偽ではなく時刻。クライアントは数え直さない）。残す・直すことはその予約の確定・キャンセル・
+         *     回数の消費・入室に効かず、生徒には知らせない。
+         *
+         *     次の順で判定する:
+         *     1. トークンが無い・読めない → 401。コーチ以外の役割 → 403（ハンドラーより先）
+         *     2. `booking_id` が UUID でない → 404 `not_found`（本文より先に確かめる）
+         *     3. 本文が JSON として読めない・`body` が無い・文字列でない・前後の空白を除いて空（空白と改行だけを含む）・300 文字を超える
+         *        → 422 `validation_failed`。予約を読む前に見るので、無い予約に不正な本文を送ると 422 になる
+         *     4. 予約が無い・自分のスロットの予約でない → 404 `not_found`（予約の有無を明かさない）
+         *     5. キャンセル済みの予約 → 409 `invalid_booking_state`（開始前でもキャンセル済みならこちら）
+         *     6. サーバーの時刻が予約の開始時刻より前 → 409 `slot_not_started`
+         */
+        put: operations["saveMyCoachBookingPractice"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2959,6 +3009,57 @@ export interface components {
             student_display_name?: string;
             live_lesson_session?: components["schemas"]["CoachBookingLiveLessonSession"];
             lesson_goal?: components["schemas"]["BookingLessonGoal"];
+            practice?: components["schemas"]["BookingPractice"];
+            /**
+             * Format: date-time
+             * @description この時刻ちょうど以降なら「次までの練習」を残せる・直せる境目（今は予約の開始時刻。`saveMyCoachBookingPractice`）。
+             *     キャンセル済みの予約は null。サーバーが規則を持ち、クライアントはこの時刻と補正済みの時計を比べるだけで、予約の状態や
+             *     開始時刻から数え直さない。後から足した項目なので、載っていない・null の応答を受けたクライアントは「練習を残す」を出さない
+             */
+            practice_editable_from?: string | null;
+            previous_practice?: components["schemas"]["PreviousBookingPractice"];
+        };
+        /**
+         * @description 予約 1 件にコーチが残した「次までの練習」（glossary の booking_practice）。student-app の `BookingPractice` と同じ形。
+         *     コーチが残す・直し、生徒が「やった」を記録する。キャンセル済みの予約の分はどの応答にも載せない
+         */
+        BookingPractice: {
+            /** @description 本文（改行を含みうる） */
+            body: string;
+            /**
+             * Format: date-time
+             * @description 最後に本文を残した（直した）時刻
+             */
+            updated_at: string;
+            /**
+             * Format: date-time
+             * @description 生徒が「やった」と記録した時刻。null は「まだ」
+             */
+            done_at: string | null;
+        };
+        /**
+         * @description 「次の回」の予約に載せる、同じ生徒との前回の回の練習（載せ方は `listMyCoachBookings` の説明）。student-app の
+         *     `PreviousBookingPractice` と同じ形
+         */
+        PreviousBookingPractice: {
+            /**
+             * Format: uuid
+             * @description 練習が付いた予約（前回の回）の ID
+             */
+            booking_id: string;
+            /**
+             * Format: date-time
+             * @description 前回の回の開始時刻
+             */
+            starts_at: string;
+            practice: components["schemas"]["BookingPractice"];
+        };
+        SaveBookingPracticeRequest: {
+            /**
+             * @description 次のレッスンまでにやってほしい練習。改行を含んでよい。サーバーは前後の空白を除いてから、1 文字以上・300 文字以下
+             *     （Unicode のスカラー値で数える）かを確かめる
+             */
+            body: string;
         };
         /**
          * @description 予約 1 件に生徒が付けた「やりたいこと」（glossary の booking_lesson_goal）。student-app の `BookingLessonGoal` と同じ形。
@@ -5792,6 +5893,37 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    saveMyCoachBookingPractice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveBookingPracticeRequest"];
+            };
+        };
+        responses: {
+            /** @description 保存後の練習（直したときも `done_at` はそのまま） */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingPractice"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
         };
     };
