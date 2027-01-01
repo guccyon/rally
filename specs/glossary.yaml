@@ -119,7 +119,7 @@ terms:
     code: [Notification, NotificationId, notification.notifications]
     note: >-
       通知の受け取り設定（notification_settings）のオフが止めるのはプッシュ通知だけで、お知らせは止めない。
-      初回レッスン後のフォロー（first_lesson_followup）は、初回レッスンの 72 時間後と 168 時間後に、次の予約が無い生徒へ 1 件ずつ作り、開く先（スロット検索・担当コーチの紹介）を持つ（ADR 0023）。
+      初回レッスン後のフォロー（first_lesson_followup）は、初回レッスンの 72 時間後と 168 時間後に、次の予約が無い生徒へ 1 件ずつ作り、開く先（スロット検索・担当コーチの紹介）を持つ（ADR 0025）。
       表示する本文はサーバーの境界（interface）が種類と中身から決め、保存しない。
       context-map の notification（コンテキスト）とは別の id（こちらは用語）。
       受け取るのは生徒とコーチで、生徒には予約の確定・添削の返却・コーチからのメッセージ、コーチには新しい予約（種類は予約の確定）・

@@ -1,8 +1,8 @@
-# ADR 0023: 初回レッスン後のフォローのお知らせ（`first_lesson_followup`）の契約と、開封の操作・設定オフなら作らない・スイッチは保存の後続で出す
+# ADR 0025: 初回レッスン後のフォローのお知らせ（`first_lesson_followup`）の契約と、開封の操作・設定オフなら作らない・スイッチは保存の後続で出す
 
 - 状態: 提案（工場）（2026-12-31、Issue #1464 の t1-a・tk-92、設計書 t-235）
 - 関係: ADR 0013（レッスンのリマインド。決定 5 の「設定がオフなら作らない」と同じ扱い）、`specs/contracts/api/student-app/openapi.yaml` の `NotificationKind`・`NotificationDestination`・`openMyNotification`、`specs/glossary.yaml` の `notification`・`notification_settings`
-- 番号について: チケットの本文と設計書は「ADR 0019」と書くが、0019（student-cancel-reason）・0020（coach-student-note）・0021（weekly-slot-publication）・0022（coach-reply-phrase）は使用済みのため、空いている 0023 にした。以下の設計書の本文の「ADR 0019」は、この ADR（0023）を指す。
+- 番号について: チケットの本文と設計書は「ADR 0019」と書くが、0019〜0024 は使用済みのため、空いている 0025 にした。以下の設計書の本文の「ADR 0019」は、この ADR（0025）を指す。
 
 ## 決定
 
