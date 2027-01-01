@@ -10,13 +10,16 @@ import { StatusTag } from "@/components/ui/StatusTag";
 import {
   BOOKING_STATUS_LABELS,
   formatDateTime,
+  formatMonthDay,
   formatTime,
   SESSION_STATUS_LABELS,
 } from "@/components/labels";
 
+import { applySavedPractice } from "./applySavedPractice";
 import { bookingLessonMenuLabel } from "./bookingLessonMenu";
 import { LessonGoalRow } from "./LessonGoalRow";
 import { browserLocalMedia, type LocalMedia } from "./localMedia";
+import { PracticeRow, type PracticeRowContent } from "./PracticeRow";
 import { PrejoinCheck, type PrejoinMediaState } from "./PrejoinCheck";
 import { canOpenPrejoinCheck, formatPrejoinOpensAt, PREJOIN_CHECK_LEAD_MINUTES, useNow } from "./prejoinWindow";
 
@@ -61,6 +64,24 @@ function splitBookings(bookings: CoachBooking[], now: number) {
   return { upcoming, past };
 }
 
+/**
+ * 「次までの練習」の段に出すもの（設計の「どの予約の練習を、どこに出すか」）。書けるかはサーバーの practice_editable_from と
+ * 補正済みの今（now）の比べだけで決め、予約の状態・開始時刻から数え直さない（項目が無い・null なら書けない）。
+ * 書ける行はその予約の練習（未記入は「—」）、書けない行はサーバーが載せた前回の練習があればそれを読むだけで出す。どちらも無ければ段なし。
+ */
+function practiceContentOf(item: CoachBooking, now: number): PracticeRowContent | null {
+  const editableFrom = item.practice_editable_from;
+  if (editableFrom != null && new Date(editableFrom).getTime() <= now) return { kind: "own", practice: item.practice };
+  if (item.previous_practice) return { kind: "previous", previous: item.previous_practice };
+  return null;
+}
+
+/** 表の行ごとの「次までの練習」の段を描く（列の数・見えている幅・お知らせから来た行かは表が渡す） */
+type RenderPractice = (
+  item: CoachBooking,
+  row: { columns: number; visibleWidth: number | null; highlighted: boolean },
+) => ReactNode;
+
 function scrollIntoViewOnce(row: HTMLTableRowElement | null) {
   row?.scrollIntoView?.({ block: "center" });
 }
@@ -72,6 +93,7 @@ function BookingTable({
   highlightId,
   statusExtra,
   onOpenNote,
+  renderPractice,
 }: {
   label: string;
   bookings: CoachBooking[];
@@ -82,8 +104,10 @@ function BookingTable({
   statusExtra?: (item: CoachBooking) => ReactNode;
   /** 右端の列「メモ」の「メモを見る」（その予約の生徒のメモを開く） */
   onOpenNote?: (studentId: string) => void;
+  /** 「やりたいこと」の段の直後の「次までの練習」の段（キャンセル済みの行には出さない） */
+  renderPractice?: RenderPractice;
 }) {
-  // 表の包みの見えている幅（「やりたいこと」の段がこの幅で折り返す）
+  // 表の包みの見えている幅（「やりたいこと」と「次までの練習」の段がこの幅で折り返す）
   const wrapRef = useRef<HTMLDivElement>(null);
   const [visibleWidth, setVisibleWidth] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -135,12 +159,15 @@ function BookingTable({
                 </td>
               </tr>
               {item.booking.status !== "cancelled" && (
-                <LessonGoalRow
-                  body={item.lesson_goal?.body}
-                  columns={columns}
-                  visibleWidth={visibleWidth}
-                  highlighted={item.booking.booking_id === highlightId}
-                />
+                <>
+                  <LessonGoalRow
+                    body={item.lesson_goal?.body}
+                    columns={columns}
+                    visibleWidth={visibleWidth}
+                    highlighted={item.booking.booking_id === highlightId}
+                  />
+                  {renderPractice?.(item, { columns, visibleWidth, highlighted: item.booking.booking_id === highlightId })}
+                </>
               )}
             </Fragment>
           ))}
@@ -205,6 +232,9 @@ function SessionSummary({
  * 返ったらその応答の Date で合わせ直す（入室は繰り返し送らない）。Date が読めなければ端末の時計のまま。
  * `initialBookingId`（お知らせのリマインドの booking_id）があれば、一覧のその予約の行を目立たせて（aria-current）画面に見せる。
  * 予約の表の右端の列「メモ」の「メモを見る」は、その予約の生徒のメモを開く（`onOpenNote`。入室前チェック・通話中の画面には出さない）。表は横に長くなるので `overflow-x-auto` の包みに入れる。
+ * キャンセル済みでない行は「やりたいこと」の段の直後に「次までの練習」の段（PracticeRow）を置く。書ける行（practice_editable_from が
+ * 補正済みの今以前）は練習を残す・直せ、開始前の行はサーバーが載せた前回の練習を読むだけで出す。残した・直したら一覧を読み直さず
+ * applySavedPractice で画面の並びを置き換える（同じ画面の次の回の行の前回の練習もすぐ新しくなる）。
  * media はブラウザーのカメラ・マイク・スピーカー（テストでは作り物に差し替える）。
  */
 export function LiveSessionPanel({
@@ -213,7 +243,9 @@ export function LiveSessionPanel({
   initialBookingId,
   onOpenNote,
 }: {
-  api: Pick<CoachApi, "listMyCoachBookings" | "startLiveLessonSession" | "endLiveLessonSession">;
+  /** saveMyCoachBookingPractice は練習の「残す」だけが呼ぶ（無い作り物では残すと失敗の表示になる） */
+  api: Pick<CoachApi, "listMyCoachBookings" | "startLiveLessonSession" | "endLiveLessonSession"> &
+    Partial<Pick<CoachApi, "saveMyCoachBookingPractice">>;
   media?: LocalMedia;
   /** お知らせから開いた予約。一覧のその行を目立たせる（終わった予約なら折りたたみを開く） */
   initialBookingId?: string;
@@ -226,6 +258,10 @@ export function LiveSessionPanel({
   const [busy, setBusy] = useState(false);
   const [prejoin, setPrejoin] = useState<CoachBooking | null>(null);
   const [joinedMedia, setJoinedMedia] = useState<PrejoinMediaState | null>(null);
+  /** 「次までの練習」の入力を開いている予約（開ける入力は画面に 1 つ） */
+  const [editingPractice, setEditingPractice] = useState<string | null>(null);
+  /** 練習を残した・直したあとの 1 行と、その予約。ほかの行で入力を開くか、画面を読み直すまで出しておく */
+  const [practiceResult, setPracticeResult] = useState<{ bookingId: string; message: string } | null>(null);
   /** サーバーの時計と端末の時計のずれ（ミリ秒。serverClock.ts）。分かるまでは 0（端末の時計） */
   const [clockOffset, setClockOffset] = useState(0);
   const now = useNow() + clockOffset;
@@ -350,6 +386,48 @@ export function LiveSessionPanel({
     );
   }
 
+  /** 練習の「残す」。成功したら一覧を読み直さず、その予約の練習と、それを前回に持つ行の前回の練習を置き換えて入力を閉じる */
+  async function onSavePractice(item: CoachBooking, body: string): Promise<boolean> {
+    const bookingId = item.booking.booking_id;
+    if (!api.saveMyCoachBookingPractice) return false;
+    const response = await api.saveMyCoachBookingPractice(bookingId, { body });
+    if (!response.ok) return false;
+    setList((current) =>
+      current.kind === "loaded"
+        ? {
+            ...current,
+            upcoming: applySavedPractice(current.upcoming, bookingId, response.data),
+            past: applySavedPractice(current.past, bookingId, response.data),
+          }
+        : current,
+    );
+    setEditingPractice((current) => (current === bookingId ? null : current));
+    setPracticeResult({ bookingId, message: item.practice ? "練習を直しました" : "練習を残しました" });
+    return true;
+  }
+
+  const renderPractice: RenderPractice = (item, row) => {
+    const content = practiceContentOf(item, now);
+    if (!content) return null;
+    const bookingId = item.booking.booking_id;
+    const name = item.student_display_name;
+    return (
+      <PracticeRow
+        content={content}
+        {...row}
+        formLabel={`次までの練習（${name ? `${name}さん・` : ""}${formatMonthDay(item.slot.starts_at)}）`}
+        editing={editingPractice === bookingId}
+        result={practiceResult?.bookingId === bookingId ? practiceResult.message : null}
+        onOpen={() => {
+          setPracticeResult(null);
+          setEditingPractice(bookingId);
+        }}
+        onClose={() => setEditingPractice(null)}
+        onSave={(body) => onSavePractice(item, body)}
+      />
+    );
+  };
+
   const hasStale = list.kind === "loaded" && list.past.some(isInCall);
 
   if (prejoin) {
@@ -434,6 +512,7 @@ export function LiveSessionPanel({
                 renderAction={renderAction}
                 highlightId={initialBookingId}
                 onOpenNote={onOpenNote}
+                renderPractice={renderPractice}
               />
             )}
           </div>
@@ -447,6 +526,7 @@ export function LiveSessionPanel({
                 bookings={list.past}
                 highlightId={initialBookingId}
                 onOpenNote={onOpenNote}
+                renderPractice={renderPractice}
                 renderAction={hasStale ? renderPastAction : undefined}
                 statusExtra={
                   hasStale

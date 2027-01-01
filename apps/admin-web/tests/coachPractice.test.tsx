@@ -132,8 +132,8 @@ async function open(bookings: Schemas["CoachBooking"][], save?: Parameters<typeo
 const table = (name: string) => screen.getByRole("table", { name, hidden: true });
 const rowOf = (name: string, student: RegExp) => within(table(name)).getByRole("row", { name: student, hidden: true });
 /** 予約の行 → やりたいことの段 → 練習の段。練習の段が無い（次が別の行・段）なら null */
-function practiceRowAfter(row: HTMLElement): HTMLElement | null {
-  const goal = row.nextElementSibling as HTMLElement | null;
+function practiceRowAfter(row: HTMLElement | undefined): HTMLElement | null {
+  const goal = row?.nextElementSibling as HTMLElement | null;
   const next = goal?.nextElementSibling as HTMLElement | null;
   return next && next.textContent?.includes("次までの練習") ? next : null;
 }
@@ -289,7 +289,8 @@ describe("入力（S2）", () => {
   test("開くと、見出しのラベル（生徒名・日付入り）・helper・文字数「0 / 300」と「残す」「やめる」が出て、「残す」は無効", async () => {
     await openForm();
     expect(field()).toHaveAttribute("rows", "4");
-    expect(field()).toHaveAccessibleName(/^次までの練習（佐藤 花子さん・\d+\/\d+）/);
+    // 設計 S2 の見えるラベル「次までの練習（山田 花子さん・10/28（水））」（日付は曜日つき）
+    expect(field()).toHaveAccessibleName(/^次までの練習（佐藤 花子さん・\d+\/\d+（[日月火水木金土]））/);
     expect(screen.getByText("生徒は自分の予約で読めます。300 文字まで")).toBeInTheDocument();
     expect(screen.getByText("0 / 300")).toBeInTheDocument();
     expect(keep()).toBeDisabled();
@@ -394,7 +395,15 @@ describe("入力（S2）", () => {
     expect(keep()).toBeEnabled();
     expect(cancel()).toBeEnabled();
     expect(screen.queryByText("練習を残しました")).not.toBeInTheDocument();
-    expect(practiceRowAfter(rowOf("これからの予約", /佐藤 花子/))).toHaveTextContent("—"); // 段は変わらない
+    // 段は変わらない。入力は段の中で開いたまま（設計 S2: 入力はラベルの行の代わりに開く）で、練習は付いていない。
+    // やめると、元の「—」と「練習を残す」に戻る
+    const p = practiceRowAfter(rowOf("これからの予約", /佐藤 花子/))!;
+    expect(within(p).getByRole("textbox", { name: /次までの練習（/ })).toBeInTheDocument();
+    expect(p).not.toHaveTextContent(/まだ|やった/);
+    await user.click(cancel());
+    const after = practiceRowAfter(rowOf("これからの予約", /佐藤 花子/))!;
+    expect(after).toHaveTextContent("—");
+    expect(within(after).getByRole("button", { name: "練習を残す" })).toBeInTheDocument();
   });
 
   test("「やめる」は確かめずに閉じ、書きかけは捨てる。残してある本文は変わらず、API も呼ばない", async () => {

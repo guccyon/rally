@@ -12,6 +12,8 @@ type FieldProps = {
   error?: string;
   /** 上限のある欄の文字数（「12 / 200」） */
   counter?: string;
+  /** 文字数が上限を超えたとき（文字数を danger の色で出す） */
+  counterInvalid?: boolean;
 };
 
 /** 欄の形（text_field の field）。date_field・select も同じ形で描く。 */
@@ -25,6 +27,7 @@ export function FieldFrame({
   helper,
   error,
   counter,
+  counterInvalid,
   helperRole,
   errorRole,
   className,
@@ -47,7 +50,7 @@ export function FieldFrame({
           <span id={`${id}-helper`} role={helperRole}>
             {helper}
           </span>
-          {counter && <span>{counter}</span>}
+          {counter && <span className={counterInvalid ? "text-danger" : undefined}>{counter}</span>}
         </div>
       )}
       {error && (
@@ -93,13 +96,14 @@ export function TextArea({
   helper,
   error,
   counter,
+  counterInvalid,
   className,
   rows = 3,
   ...props
 }: FieldProps & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = useId();
   return (
-    <FieldFrame id={id} label={label} helper={helper} error={error} counter={counter}>
+    <FieldFrame id={id} label={label} helper={helper} error={error} counter={counter} counterInvalid={counterInvalid}>
       <textarea
         id={id}
         rows={rows}
