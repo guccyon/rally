@@ -28,8 +28,12 @@ where
         booking_id: BookingId,
         body: BookingLessonGoalBody,
     ) -> Result<BookingLessonGoal, SaveBookingLessonGoalError> {
-        let _ = (&self.goals, &self.clock, student_id, booking_id, body);
-        todo!("t-700 の実装の仕事が書く")
+        let now = self.clock.now();
+        self.goals
+            .save(booking_id, move |booking, previous| {
+                BookingLessonGoal::write(booking, student_id, previous, body, now)
+            })
+            .await
     }
 }
 

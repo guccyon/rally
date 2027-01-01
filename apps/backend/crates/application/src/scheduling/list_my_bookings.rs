@@ -6,10 +6,13 @@ use std::{
 use domain::{
     entitlement::TrialUsage,
     identity::AccountId,
-    scheduling::{Booking, CancellationPolicy, Slot},
+    scheduling::{Booking, BookingId, BookingLessonGoal, BookingStatus, CancellationPolicy, Slot},
 };
 
-use super::{BookingRepository, CoachIntroductionLookup, MyBookingList, QuotaGate};
+use super::{
+    BookingLessonGoalRepository, BookingRepository, CoachIntroductionLookup, MyBookingList,
+    NoBookingLessonGoals, QuotaGate,
+};
 use crate::{Unavailable, clock::Clock, entitlement::TrialUsageLookup};
 
 /// 本人の予約の一覧のユースケース（student-app の `listMyBookings`。生徒だけが呼ぶ）。
@@ -21,13 +24,17 @@ use crate::{Unavailable, clock::Clock, entitlement::TrialUsageLookup};
 /// 持つかは entitlement に問い合わせる [`QuotaGate::has_live_lesson_quota`]）。一覧の外に、生徒が今体験予約できるか
 /// （`createBooking` の体験予約の判定と同じ domain の [`Booking::is_trial_available`]）を添える。キャンセルされていない
 /// 予約がなければ、体験の使用状況の照会（[`TrialUsageLookup`]。完了したレッスン・送った動画・月額の受講権）を読む。
+/// 予約の「やりたいこと」は [`BookingLessonGoalRepository`] から予約の ID をまとめて 1 回だけ引いて添える
+/// （キャンセル済みの予約の分は添えない）。生徒には、今書ける予約の書ける境目（[`BookingLessonGoal::editable_until`]）も添える。
+/// 保存先は [`Self::with_lesson_goals`] で差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。
 /// 読むだけで何も変えない。
-pub struct ListMyBookings<B, I, G, T, C> {
+pub struct ListMyBookings<B, I, G, T, C, L = NoBookingLessonGoals> {
     bookings: B,
     coaches: I,
     quota: G,
     trial_usage: T,
     clock: C,
+    lesson_goals: L,
 }
 
 impl<B, I, G, T, C> ListMyBookings<B, I, G, T, C>
@@ -45,9 +52,34 @@ where
             quota,
             trial_usage,
             clock,
+            lesson_goals: NoBookingLessonGoals,
         }
     }
+}
 
+impl<B, I, G, T, C, L> ListMyBookings<B, I, G, T, C, L> {
+    /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
+    pub fn with_lesson_goals<L2>(self, lesson_goals: L2) -> ListMyBookings<B, I, G, T, C, L2> {
+        ListMyBookings {
+            bookings: self.bookings,
+            coaches: self.coaches,
+            quota: self.quota,
+            trial_usage: self.trial_usage,
+            clock: self.clock,
+            lesson_goals,
+        }
+    }
+}
+
+impl<B, I, G, T, C, L> ListMyBookings<B, I, G, T, C, L>
+where
+    B: BookingRepository,
+    I: CoachIntroductionLookup,
+    G: QuotaGate,
+    T: TrialUsageLookup,
+    C: Clock,
+    L: BookingLessonGoalRepository,
+{
     pub async fn execute(&self, student_id: AccountId) -> Result<MyBookingList, Unavailable> {
         let now = self.clock.now();
         let mut items = self.bookings.bookings_of_student(student_id).await?;
@@ -81,12 +113,38 @@ where
             BTreeMap::new()
         };
         let trial_available = self.trial_available(student_id, &items).await?;
+        let lesson_goals = self.lesson_goals_of(&items).await?;
+        let lesson_goal_editable_until = items
+            .iter()
+            .filter(|(booking, _)| BookingLessonGoal::is_writable(booking, now))
+            .filter_map(|(booking, _)| {
+                BookingLessonGoal::editable_until(booking).map(|until| (booking.id(), until))
+            })
+            .collect();
         Ok(MyBookingList {
             items,
             coaches,
             cancellations,
             trial_available,
+            lesson_goals,
+            lesson_goal_editable_until,
         })
+    }
+
+    /// `items` のキャンセル済みでない予約の「やりたいこと」を、保存先から 1 回だけ読む。
+    async fn lesson_goals_of(
+        &self,
+        items: &[(Booking, Slot)],
+    ) -> Result<BTreeMap<BookingId, BookingLessonGoal>, Unavailable> {
+        let ids: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        self.lesson_goals.find_many(&ids).await
     }
 
     /// 生徒が今体験予約できるか。キャンセルされていない予約があれば体験の使用状況を読まずに false。

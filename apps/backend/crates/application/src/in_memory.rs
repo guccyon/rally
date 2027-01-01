@@ -29,9 +29,9 @@ use domain::{
     profile::{CoachBio, DisplayName, DisplayNameQuery},
     review::{LessonReview, LessonReviewId, LessonReviewReply, LowRatedReviewHandling},
     scheduling::{
-        Booking, BookingId, BookingPeriod, CoachAcceptance, CoachAcceptanceChange,
-        CoachAcceptanceStatus, CoachCalendar, CoachLeave, CoachLeaveId, SchedulingError,
-        SeriesOccurrence, SeriesOccurrenceOutcome, Slot, SlotId,
+        Booking, BookingId, BookingLessonGoal, BookingLessonGoalError, BookingPeriod,
+        CoachAcceptance, CoachAcceptanceChange, CoachAcceptanceStatus, CoachCalendar, CoachLeave,
+        CoachLeaveId, SchedulingError, SeriesOccurrence, SeriesOccurrenceOutcome, Slot, SlotId,
     },
 };
 
@@ -75,10 +75,11 @@ use crate::{
     profile::CoachProfileRepository,
     review::{InsertReviewError, LessonReviewRepository, lesson_review_id_uuid},
     scheduling::{
-        AddToCalendarError, BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository,
-        ReserveSlotError, SaveCoachLeaveError, SlotCriteria, SlotRepository, UpdateBookingError,
-        UpdateCoachAcceptanceError, UpdateSlotError, booking_id_uuid, coach_leave_id_uuid,
-        slot_id_uuid,
+        AddToCalendarError, BookingLessonGoalRepository, BookingRepository,
+        CoachAcceptanceRepository, CoachLeaveRepository, ReserveSlotError,
+        SaveBookingLessonGoalError, SaveCoachLeaveError, SlotCriteria, SlotRepository,
+        UpdateBookingError, UpdateCoachAcceptanceError, UpdateSlotError, booking_id_uuid,
+        coach_leave_id_uuid, slot_id_uuid,
     },
 };
 
@@ -401,6 +402,60 @@ impl SlotRepository for InMemorySlotRepository {
             .filter(|slot| slot.coach_id() == coach_id)
             .cloned()
             .collect())
+    }
+}
+
+/// [`BookingLessonGoalRepository`] のインメモリ実装。予約は渡した [`InMemoryBookingRepository`] と共有する。複製は同じ中身を共有する。
+#[derive(Debug, Clone)]
+pub struct InMemoryBookingLessonGoalRepository {
+    bookings: InMemoryBookingRepository,
+    goals: Arc<Mutex<BTreeMap<BookingId, BookingLessonGoal>>>,
+}
+
+impl InMemoryBookingLessonGoalRepository {
+    pub fn new(bookings: InMemoryBookingRepository) -> Self {
+        Self {
+            bookings,
+            goals: Arc::default(),
+        }
+    }
+}
+
+impl BookingLessonGoalRepository for InMemoryBookingLessonGoalRepository {
+    async fn find_many(
+        &self,
+        booking_ids: &BTreeSet<BookingId>,
+    ) -> Result<BTreeMap<BookingId, BookingLessonGoal>, Unavailable> {
+        let goals = self.goals.lock().unwrap();
+        Ok(booking_ids
+            .iter()
+            .filter_map(|id| goals.get(id).map(|goal| (*id, goal.clone())))
+            .collect())
+    }
+
+    async fn save<F>(
+        &self,
+        booking_id: BookingId,
+        write: F,
+    ) -> Result<BookingLessonGoal, SaveBookingLessonGoalError>
+    where
+        F: FnOnce(
+                &Booking,
+                Option<&BookingLessonGoal>,
+            ) -> Result<BookingLessonGoal, BookingLessonGoalError>
+            + Send,
+    {
+        let booking = self
+            .bookings
+            .find(booking_id)
+            .await
+            .map_err(SaveBookingLessonGoalError::Unavailable)?
+            .ok_or(SaveBookingLessonGoalError::BookingNotFound)?;
+        let mut goals = self.goals.lock().unwrap();
+        let goal = write(&booking, goals.get(&booking_id))
+            .map_err(SaveBookingLessonGoalError::Rejected)?;
+        goals.insert(booking_id, goal.clone());
+        Ok(goal)
     }
 }
 

@@ -12,8 +12,16 @@ impl BookingLessonGoalBody {
     /// 書いた本文 `raw` から作る。前後の空白を除いて空なら [`BookingLessonGoalBodyError::Empty`]、
     /// 上限を超えたら [`BookingLessonGoalBodyError::TooLong`]。
     pub fn parse(raw: &str) -> Result<Self, BookingLessonGoalBodyError> {
-        let _ = raw;
-        todo!("t-700 の実装の仕事が書く")
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(BookingLessonGoalBodyError::Empty);
+        }
+        if trimmed.chars().count() > Self::MAX_CHARS {
+            return Err(BookingLessonGoalBodyError::TooLong {
+                max: Self::MAX_CHARS,
+            });
+        }
+        Ok(Self(trimmed.to_string()))
     }
 
     pub fn as_str(&self) -> &str {

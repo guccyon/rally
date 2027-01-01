@@ -12,7 +12,8 @@ use domain::{
 use time::Date;
 
 use super::{
-    BookingRepository, CoachBookingList, ListBookingsError, StudentDisplayNameLookup, calendar_day,
+    BookingLessonGoalRepository, BookingRepository, CoachBookingList, ListBookingsError,
+    NoBookingLessonGoals, StudentDisplayNameLookup, calendar_day,
 };
 use crate::{Unavailable, clock::Clock, live_lesson::LiveLessonSessionRepository};
 
@@ -25,12 +26,15 @@ use crate::{Unavailable, clock::Clock, live_lesson::LiveLessonSessionRepository}
 /// （[`StudentDisplayNameLookup`]）添える。予約が結び付いた通話中のセッションを live-lesson の保存先から読んで添える
 /// （[`LiveLessonSessionRepository::find_by_booking`]。グループレッスンでは結び付いた予約のどれからでも引ける）。
 /// セッションを読むのは、確定済みで枠の開始時刻を過ぎた予約だけ（セッションは確定した予約の枠の開始からしか始められない）。
-/// 終了したセッション（本部が終わらせたものを含む）は添えない。読むだけで何も変えない。
-pub struct ListCoachBookings<B, L, D, C> {
+/// 終了したセッション（本部が終わらせたものを含む）は添えない。予約の「やりたいこと」は [`BookingLessonGoalRepository`] から
+/// 予約の ID をまとめて 1 回だけ引いて添える（キャンセル済みの予約の分は添えない）。保存先は [`Self::with_lesson_goals`] で
+/// 差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。読むだけで何も変えない。
+pub struct ListCoachBookings<B, L, D, C, G = NoBookingLessonGoals> {
     bookings: B,
     sessions: L,
     students: D,
     clock: C,
+    lesson_goals: G,
 }
 
 /// コーチの自分の予約の一覧の条件。どれも省ける。
@@ -55,9 +59,32 @@ where
             sessions,
             students,
             clock,
+            lesson_goals: NoBookingLessonGoals,
         }
     }
+}
 
+impl<B, L, D, C, G> ListCoachBookings<B, L, D, C, G> {
+    /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
+    pub fn with_lesson_goals<G2>(self, lesson_goals: G2) -> ListCoachBookings<B, L, D, C, G2> {
+        ListCoachBookings {
+            bookings: self.bookings,
+            sessions: self.sessions,
+            students: self.students,
+            clock: self.clock,
+            lesson_goals,
+        }
+    }
+}
+
+impl<B, L, D, C, G> ListCoachBookings<B, L, D, C, G>
+where
+    B: BookingRepository,
+    L: LiveLessonSessionRepository,
+    D: StudentDisplayNameLookup,
+    C: Clock,
+    G: BookingLessonGoalRepository,
+{
     pub async fn execute(
         &self,
         coach_id: AccountId,
@@ -103,12 +130,23 @@ where
                 .await?
         };
         let sessions = self.sessions_in_progress(&items, now).await?;
+        let lesson_goal_ids: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        let lesson_goals = if lesson_goal_ids.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.lesson_goals.find_many(&lesson_goal_ids).await?
+        };
         Ok(CoachBookingList {
             from: dates.map(|(from, _, _)| from),
             to: dates.map(|(_, to, _)| to),
             items,
             students,
             sessions,
+            lesson_goals,
         })
     }
 

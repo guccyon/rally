@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use crate::identity::AccountId;
 
-use super::{Booking, BookingId, BookingLessonGoalBody, BookingLessonGoalError};
+use super::{Booking, BookingId, BookingLessonGoalBody, BookingLessonGoalError, BookingStatus};
 
 /// 予約 1 件に、生徒が任意で付ける「やりたいこと」（用語 `booking_lesson_goal`）。予約（[`Booking`]）とは別の集約で、
 /// 予約に 0 か 1 つ。書き直しは前の本文を置き換える（後勝ち。`created_at` は最初に書いた時刻を引き継ぐ）。
@@ -17,14 +17,15 @@ pub struct BookingLessonGoal {
 impl BookingLessonGoal {
     /// 書ける境目（今は予約の開始時刻）。キャンセル済みなら `None`。「書けるか」の規則はこれと [`Self::is_writable`] の 1 か所だけに置く。
     pub fn editable_until(booking: &Booking) -> Option<SystemTime> {
-        let _ = booking;
-        todo!("t-700 の実装の仕事が書く")
+        match booking.status() {
+            BookingStatus::Cancelled => None,
+            _ => Some(booking.starts_at()),
+        }
     }
 
     /// [`Self::editable_until`] があり、`now` がそれより前（開始時刻ちょうどは書けない）。
     pub fn is_writable(booking: &Booking, now: SystemTime) -> bool {
-        let _ = (booking, now);
-        todo!("t-700 の実装の仕事が書く")
+        Self::editable_until(booking).is_some_and(|until| now < until)
     }
 
     /// 生徒 `student_id` が `booking` に本文を書く。前の分 `previous` があれば `created_at` を引き継いで置き換える。
@@ -36,8 +37,21 @@ impl BookingLessonGoal {
         body: BookingLessonGoalBody,
         now: SystemTime,
     ) -> Result<Self, BookingLessonGoalError> {
-        let _ = (booking, student_id, previous, body, now);
-        todo!("t-700 の実装の仕事が書く")
+        if booking.student_id() != student_id {
+            return Err(BookingLessonGoalError::NotOwnBooking);
+        }
+        if booking.status() == BookingStatus::Cancelled {
+            return Err(BookingLessonGoalError::BookingCancelled);
+        }
+        if !Self::is_writable(booking, now) {
+            return Err(BookingLessonGoalError::LessonStarted);
+        }
+        Ok(Self {
+            booking_id: booking.id(),
+            body,
+            created_at: previous.map_or(now, |p| p.created_at),
+            updated_at: now,
+        })
     }
 
     /// 保存先から戻す（規則は確かめない）。
