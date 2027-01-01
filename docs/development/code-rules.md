@@ -36,12 +36,6 @@
 - access-token バイナリは DB に書かずマイグレーションも当てず、アカウントの役割を読んでサーバーと同じ鍵でトークンを発行する。--hints は本部とコーチのアカウントが足りなければ staging をシードから入れ直すよう促して失敗する。鍵を外に出さないよう backend のコンテナの中で動かす
   - commands: access-token --hints, access-token --account <ID>
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/seed/src/bin/access-token.rs#L1-L71
-- admin-web の API の型は契約 specs/contracts/api/admin-web/openapi.yaml から npm run gen:api で生成した src/api/schema.ts だけを使い、手書きの型を置かない（ずれは tests/apiSchema.test.ts が落とす）
-  - app: admin-web
-  - client: openapi-fetch
-  - generator: openapi-typescript
-  - error_text: src/api/errorMessage.ts の 1 か所
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/README.md#L36-L40, guccyon/rally@e989ed1:apps/admin-web/package.json#L6-L15
 - admin-web の src/ の .tsx に MediaRecorder・captureStream・toBlob・toDataURL・RTCPeerConnection の語を書くとテストが落ちる（media-no-record。カメラとマイクを録画・録音・外へ送らない）
   - note: 通話を足すときは入室前チェックの画面と部品に絞って検査を直す
   - rule: media-no-record
@@ -84,17 +78,16 @@
   - adr: docs/adr/0016-require-access-token-signing-key.md（Issue #1785）
   - source: apps/backend/README.md 起動
   - 出どころ: guccyon/rally@0a83752:apps/backend/README.md#L53-L75
-- cargo-mutants の除外（apps/backend/.cargo/mutants.toml）は等価な変異だけを、理由を 1 行ずつ書いて足す
+- cargo-mutants の除外は等価変異だけで、足すときは理由を 1 行ずつ書く（今は Slot::capacity→1 のみ）
   - file: apps/backend/.cargo/mutants.toml
-  - rule: exclude_re は等価変異のみ・各行に理由
-  - used_by: .github/workflows/mutation.yml と手元の cargo mutants
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/.cargo/mutants.toml#L1-L8
+  - rule: exclude_re に足すのは等価な変異だけ。理由コメントを 1 行ずつ付ける。CI の mutation.yml と手元の cargo mutants が読む
+  - 出どころ: guccyon/rally@4eeac95:apps/backend/.cargo/mutants.toml#L1-L7
 - compare.mjs は違う画素の割合が 0.05%（CHANGED_RATIO=0.0005）以下なら変わらない扱い、画像の大きさが違えば必ず変わった扱い。色の差の閾値は pixelmatch の 0.1
   - file: tools/screenshots/compare.mjs
   - CHANGED_RATIO: 0.0005
   - COLOR_THRESHOLD: 0.1
   - 出どころ: guccyon/rally@e989ed1:tools/screenshots/compare.mjs#L21-L24, guccyon/rally@e989ed1:tools/screenshots/compare.mjs#L86-L90
-- design-catalog の出力は Web フォントも外の URL も読まない。書体は tokens.source.yaml の sans と numeric の名前で指定するだけなので、catalog.png は撮った端末に Noto Sans CJK JP と Barlow Condensed が無いと別の書体で出る
+- design-catalog の出力は Web フォントも外の URL も読まない。書体は tokens.yaml の sans と numeric の名前で指定するだけなので、catalog.png は撮った端末に Noto Sans CJK JP と Barlow Condensed が無いと別の書体で出る
   - rule: @import・@font-face・http(s):// を出力に入れない
   - checked_by: build.test.mjs
   - 出どころ: guccyon/rally@e989ed1:tools/design-catalog/build.test.mjs#L33-L44, guccyon/rally@e989ed1:tools/design-catalog/README.md#L18-L20
@@ -231,7 +224,7 @@
   - env: SCREENSHOT_PORT（既定 3100）, SCREENSHOT_BASE_URL, SCREENSHOT_DIR（既定 screenshots/out）, PLAYWRIGHT_CHROMIUM_PATH
   - retries: 1
   - 出どころ: guccyon/rally@154445e:apps/admin-web/screenshots/playwright.config.ts#L3-L36
-- 数字の書体 Barlow Condensed（SIL OFL 1.1）は assets/fonts に同梱し、OFL.txt を assets に載せて LicenseRegistry に登録する。正本は specs/design/tokens.source.yaml の typography.families.numeric
+- 数字の書体 Barlow Condensed（SIL OFL 1.1）は assets/fonts に同梱し、OFL.txt を assets に載せて LicenseRegistry に登録する。正本は specs/design/tokens.yaml の typography.families.numeric
   - file: apps/student-app/pubspec.yaml
   - font: Barlow Condensed 700/800
   - 出どころ: guccyon/rally@6c72ea5:apps/student-app/pubspec.yaml#L37-L50
@@ -296,7 +289,7 @@
 - Postgres を使う server の結合テストは既定では走らない（#[ignore]）。DATABASE_URL を設定して cargo test -p server --test it <mod>:: -- --include-ignored で走らせ、テストごとに #[sqlx::test] が作る DB に向ける
   - command: cargo test -p server --test it startup:: -- --include-ignored
   - 出どころ: guccyon/rally@0a83752:apps/backend/crates/server/tests/it/startup.rs#L6-L8
-- RoleGate の width は読む画面が reading（最大 768px）、本部の一覧（data_table が主役）が wide（最大 1280px、表の外の文は 40em まで）で、specs/design/tokens.source.yaml の spacing.content_width_px に合わせる
+- RoleGate の width は読む画面が reading（最大 768px）、本部の一覧（data_table が主役）が wide（最大 1280px、表の外の文は 40em まで）で、specs/design/tokens.yaml の spacing.content_width_px に合わせる
   - wide: max-w-[1280px]
   - reading: max-w-[768px]
   - 出どころ: guccyon/rally@154445e:apps/admin-web/src/components/RoleGate.tsx#L12-L21
@@ -323,7 +316,7 @@
   - file: specs/change-scenarios.yaml
   - fields: id, title, description, expected_contexts, rationale, status, decision
   - 出どころ: guccyon/rally@e989ed1:specs/change-scenarios.yaml#L1-L19, guccyon/rally@e989ed1:specs/product-context.md#L8-L8, guccyon/rally@e989ed1:apps/backend/crates/infra/migrations/20261028000003_expand_swimming.sql#L1-L1
-- components.yaml の部品は id・ja・lifecycle・use・not_for・parts・variants・style・states・behavior・a11y・rules（level・statement・why・check）・examples・preview の形で書き、値は tokens.source.yaml の名前で書く。新しい部品は lifecycle trial から
+- components.yaml の部品は id・ja・lifecycle・use・not_for・parts・variants・style・states・behavior・a11y・rules（level・statement・why・check）・examples・preview の形で書き、値は tokens.yaml の名前で書く。新しい部品は lifecycle trial から
   - file: specs/design/components.yaml
   - 出どころ: guccyon/rally@154445e:specs/design/components.yaml#L1-L48
 - compose で必須のイメージ指定は `${VAR:?理由}`、任意の設定は `${VAR:-既定}` で書き、値（秘密を含む）はファイルに置かず shipper の環境変数で受ける
@@ -393,6 +386,10 @@
 - ハンドラーは JSON 本文を Result<Json<T>, JsonRejection> で受けて 422 validation_failed に写し、ID は application の *_id_uuid::parse で読む（自前で UUID を解釈しない）
   - 例: bookings.rs の create_booking
   - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/interface/src/bookings.rs#L94-L125
+- ユースケースのドキュメントには、呼ぶクライアントの operationId（例 admin-web の unpublishLessonMenu）・誰が呼ぶか・保存の有無・発火する行動イベントと境界間イベント（出さないなら出さないと）を書く
+  - 例: 照会だけで、何も保存しない。行動イベントも境界間イベントも発火しない
+  - 場所: application/src/<context>/<use_case>.rs の型のドキュメント
+  - 出どころ: guccyon/rally@4eeac95:apps/backend/crates/application/src/matching/list_coaches_for_student.rs#L33-L40, guccyon/rally@4eeac95:apps/backend/crates/application/src/lesson/record_lesson_completion.rs#L40-L46
 - ワーカーは .github/workflows/ を変えられないので、CI の定義は tools/<道具>/ci/*.yml にひな形として置き、建設者（特権）が .github/workflows/ にそのまま写す。ci.test.mjs がひな形と写しのずれを見張る
   - applies: tools/pr-body-check/ci, tools/sendback-check/ci
   - 出どころ: guccyon/rally@e989ed1:tools/sendback-check/README.md#L112-L116, guccyon/rally@e989ed1:CLAUDE.md#L33-L33
@@ -408,6 +405,11 @@
 - 古い工場の検査は終了コードをそろえていた。0 は通る、1 は通らない、2 は読めなかった（changelog-check・conflict-check の policy.py）
   - exit_codes: {'0': '通る', '1': '通らない', '2': '読めなかった'}
   - 出どころ: guccyon/rally@e989ed1:tools/changelog-check/README.md#L10-L10, guccyon/rally@e989ed1:tools/conflict-check/README.md#L10-L14
+- 各コンテキストの ID と UUID の変換は `<物>_id_uuid.rs`（to_uuid・from_uuid・format・parse）の 1 か所で、HTTP・保存先・通話基盤のルーム名はここだけを通す
+  - 例: live_lesson/session_id_uuid.rs, catalog/lesson_menu_id_uuid.rs, entitlement/entitlement_id_uuid.rs, async_lesson/video_id_uuid.rs
+  - file_pattern: application/src/<context>/<thing>_id_uuid.rs
+  - テキストの読み書き: uuid クレートと crate::uuid_text::parse_hyphenated
+  - 出どころ: guccyon/rally@4eeac95:apps/backend/crates/application/src/live_lesson/session_id_uuid.rs#L1-L30
 - 各コンテキストの mod.rs の先頭の doc コメントに、そのコンテキストの型の地図と「この判定は X の 1 か所」を列挙する（判定の置き場所の索引）
   - where: apps/backend/crates/domain/src/<context>/mod.rs
   - example: scheduling/mod.rs（CancellationPolicy・SlotSupply・NextAction::decide の 1 か所）、entitlement/mod.rs（ContractType::covers・TrialUsage の 1 か所）
@@ -418,10 +420,6 @@
   - permissions: contents: read（screenshots は statuses: write を足す）
   - 変更検出: git diff --quiet origin/<base>...HEAD -- <パス>。push では常に yes
   - 出どころ: guccyon/rally@a73092b:.github/workflows/backend.yml#L10-L36, guccyon/rally@a73092b:.github/workflows/admin-web.yml#L10-L36, guccyon/rally@a73092b:.github/workflows/screenshots.yml#L15-L39
-- 各集約の ID と UUID の変換は <集約>_id_uuid.rs（to_uuid / from_uuid / format / parse）の 1 か所にあり、テキストの読み書きは uuid クレートと crate::uuid_text::parse_hyphenated に任せる
-  - files: async_lesson/video_id_uuid.rs, catalog/lesson_menu_id_uuid.rs, entitlement/entitlement_id_uuid.rs, identity/account_id_uuid.rs, live_lesson/session_id_uuid.rs, lesson/lesson_completion_id_uuid.rs
-  - format: 小文字ハイフン区切り。読みは大文字小文字を問わない
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/async_lesson/video_id_uuid.rs#L1-L30
 - 合成シードの計画は乱数の種と now だけから決まる純粋な生成で、時刻はすべて now からの相対。枠は日本時間 9〜21 時台の 1 時間、月額の生徒の確定は 20 日以上空けて暦月 2 回の枠の不変条件を破らない
   - sports: ゴルフ以外の 5 つ
   - coaches: 30

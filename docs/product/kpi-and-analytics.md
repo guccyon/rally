@@ -1,8 +1,9 @@
-# 事業の KPI と行動イベント
+# KPI と行動イベント
 
 同じ主題の文書:
 
-- guccyon/rally の docs/adr/0002-gen1-open-questions.md
+- guccyon/rally の docs/adr/0017-kpi-semantic-layer-evaluator.md
+- guccyon/rally の docs/adr/0018-call-quality-score-via-kpi-evaluator.md
 
 ここには、上の文書に書かれていない点だけを書く。
 
@@ -36,3 +37,8 @@
 
 - 合成シードは本部 1・コーチ 30・生徒 1000・直近 30 日に活動する生徒 100・12 ヶ月の履歴を作り、生徒の離脱は初回レッスン後 30 日以内が最多の分布（NoLesson / 30 日以内 / 31〜90 / 91〜180 / 181 日以降 / Active）。月額の解約は Gen1 の行動イベントに無いので離脱は「以後の出来事が無い」で表す
   - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/seed/Cargo.toml#L2-L3, guccyon/rally@e989ed1:apps/backend/crates/seed/src/retention.rs#L1-L40
+
+## 外部連携（Gen1）
+
+- Gen1 の通話基盤はモックで実際の通話をせず、閉じたときの接続品質を良好／品質の低い回線の分布から乱数で返す。良好の範囲はジッタ 30 ms・往復 150 ms 以内（ITU-T G.114 / G.1010 の目安、ADR 0002 Q1）で、通話品質スコアは計算しない
+  - 出どころ: guccyon/rally@6c72ea5:apps/backend/crates/infra/src/mock_alt_video_call_provider.rs#L1-L53

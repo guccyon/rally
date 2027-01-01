@@ -12,6 +12,12 @@
   - public: createApiClient, Schemas, call, Result, coachApi, headquartersApi, errorCode, errorMessage, clockOffsetMs
   - depends_on: specs/contracts/api/admin-web/openapi.yaml, openapi-fetch
   - 出どころ: guccyon/rally@154445e:apps/admin-web/src/api/client.ts#L1-L22, guccyon/rally@154445e:apps/admin-web/src/api/call.ts#L10-L31, guccyon/rally@154445e:apps/admin-web/src/api/headquarters.ts#L4-L6
+- admin-web は本部とコーチがロールで同居する Next.js の管理画面で、/api/* を rewrites でバックエンドへ中継する
+  - name: apps/admin-web
+  - 役割: 本部（/headquarters）とコーチ（/coach）の管理画面。ADR 0002 Q3 でロール同居
+  - 主な公開の口: /coach・/headquarters/* の画面
+  - 依存するモジュール: specs/contracts/api/admin-web/openapi.yaml（生成型）、backend（RALLY_API_URL、既定 127.0.0.1:8080。rewrites は next build 時に決まる）
+  - 出どころ: guccyon/rally@4eeac95:apps/admin-web/next.config.ts#L1-L13, guccyon/rally@4eeac95:apps/admin-web/README.md#L1-L3
 - application クレートの根のモジュール（横断のポートとインメモリ実装）の役割と口
   - name: application（根のモジュール）
   - role: ユースケースと infra が実装するポート（trait）を置く層。根には横断のポート（Clock・AnalyticsSink・DomainEventPublisher/Subscriber）と、共通のエラー Unavailable、全ポートのインメモリ実装 in_memory を置く
@@ -53,25 +59,6 @@
   - depends_on: domain::scheduling, entitlement（QuotaGate・TrialUsageLookup）, catalog（LessonMenuLookup）, profile（表示名・コーチの存在）
   - entry_points: CreateBooking, ConfirmBooking, CancelBooking, PublishSlot, WithdrawSlot, StartCoachLeave, SuspendCoach, GetMyNextActions, ListBookings, SearchSlots
   - 出どころ: guccyon/rally@b3a9062:apps/backend/crates/application/src/scheduling/mod.rs#L1-L137
-- application::async_lesson は動画の送付・添削の返却・一覧と、コーチの返却待ち件数・返却までの時間を扱う
-  - name: application::async_lesson
-  - role: 動画添削（非同期レッスン）
-  - ports: VideoStorage, AiFeedbackGenerator, VideoReviewGate, ReviewGate, VideoLessonMenuLookup
-  - public: SubmitVideo, ReturnVideoReview, GetVideoReview, ListMyVideos, ListCoachVideos, ListPendingVideoReviews, ListReturnedVideoReviews, GetCoachPendingVideoReviewCount, GetCoachVideoReviewLeadTime
-  - depends_on: entitlement, catalog, profile
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/async_lesson/mod.rs#L1-L59
-- application::entitlement は受講権とビデオ通話の暦月の枠のユースケースと、他コンテキスト向けの Gate・Lookup の実装を持つ
-  - name: application::entitlement
-  - role: 受講権・月額契約の開始・暦月の枠の消費/戻し・チャット/動画添削/予約の可否の窓口
-  - public: StartSubscription, GetEntitlement, ListSubscriptionPlans, ConsumeLiveLessonQuota, ReleaseLiveLessonQuota, LiveLessonQuotaSubscriber, EntitlementQuotaGate, EntitlementChatGate, EntitlementVideoReviewGate, EntitlementReviewGate, EntitlementStudentContractLookup, EntitlementTrialUsageLookup, calendar_m…
-  - depends_on: domain::entitlement, application::scheduling, application::domain_event
-  - 出どころ: guccyon/rally@e989ed1:apps/backend/crates/application/src/entitlement/mod.rs#L1-L42
-- apps/admin-web は本部（とコーチ）向けの管理画面で、Next.js App Router・TypeScript strict・Tailwind CSS v4・vitest・Playwright（キャプチャ）で作る
-  - name: admin-web
-  - role: 本部の運営画面（コーチの操作の同居は ADR 0002 Q3、入口の分け直しは ADR 0011）
-  - entry: npm run dev（localhost:3000）
-  - depends_on: backend（/api/* を rewrites で中継）, specs/design/tokens.source.yaml, specs/design/components.yaml
-  - 出どころ: guccyon/rally@e989ed1:apps/admin-web/README.md#L1-L14, guccyon/rally@e989ed1:apps/admin-web/package.json#L1-L40
 - apps/admin-web/screenshots は PR の前後比較用に admin-web の全画面を撮る Playwright の撮影（テストではない）
   - name: admin-web screenshots
   - role: 本番ビルド（next start）を固定時刻・固定の API 応答で開き、画面ごとに <id>.png と <id>.json を SCREENSHOT_DIR に書く
@@ -101,7 +88,7 @@
   - name: apps/student-app
   - role: Rally の生徒アプリ（Gen1 の一周シナリオの生徒側：登録・スロット検索と体験予約・確定・入室前チェックとビデオ通話・動画添削・完了と評価・月額契約・チャット・お知らせ）
   - state: flutter_riverpod
-  - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.source.yaml, specs/design/components.yaml, apps/backend（HTTP）
+  - depends_on: specs/contracts/api/student-app/openapi.yaml, specs/design/tokens.yaml, specs/design/components.yaml, apps/backend（HTTP）
   - public_interfaces: iOS アプリ（Mac ランナーでビルド）, Web 版イメージ rally-student-web:<版>（Dockerfile）
   - 出どころ: guccyon/rally@6c72ea5:apps/student-app/pubspec.yaml#L1-L29, guccyon/rally@6c72ea5:apps/student-app/README.md#L1-L26
 - apps/student-app/deploy は生徒 Web 版を配信する依存なしの node サーバー
@@ -178,7 +165,7 @@
 - specs/design はデザインシステムの正本（コンセプト rally-court）
   - name: specs/design
   - role: 原則・トーン・トークン・部品・型・文言・a11y・運用の正本と生成したカタログ
-  - public: tokens.source.yaml, components.yaml, patterns.yaml, content.yaml, accessibility.yaml, governance.yaml, principles.yaml, concept_tone.yaml, catalog/
+  - public: tokens.yaml, components.yaml, patterns.yaml, content.yaml, accessibility.yaml, governance.yaml, principles.yaml, concept_tone.yaml, catalog/
   - used_by: apps/admin-web（src/components/ui・tests/design*）, apps/student-app（lib/ui・test/ui）, tools/design-catalog
   - 出どころ: guccyon/rally@154445e:specs/design/principles.yaml#L1-L5, guccyon/rally@154445e:tools/design-catalog/README.md#L12-L18
 - student-app/lib/session は登録の結果（トークンと生徒）だけを端末に残すポート SessionStore
@@ -398,3 +385,7 @@
   - what: product_stage を launch に（staging と prod。prod は承認ボタン）。本番の前に DB を pg_dump で控える
   - when: 2026-11-14（ef86c58e）。2026-11-04 に launch へ入れたが本番はしばらく止めていた
   - 出どころ: guccyon/rally@ef86c58, guccyon/rally@e989ed1
+- 通話基盤（VideoCallProvider）は Twilio Video 相当のポートで、ルームはセッション 1 つに 1 つ（グループでも同じルーム）。Gen1 の実装は infra のモック（品質指標を乱数生成）と FixedVideoCallProvider だけで、録画は扱わない
+  - port: application::live_lesson::VideoCallProvider
+  - Gen1 の実装: infra MockVideoCallProvider と in_memory FixedVideoCallProvider
+  - 出どころ: guccyon/rally@4eeac95:apps/backend/crates/application/src/live_lesson/video_call_provider.rs#L10-L26

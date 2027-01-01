@@ -52,3 +52,8 @@
   - meaning: 行動イベント=分析用の計測（specs/analytics/events.yaml、ドット区切り名）／境界間イベント=コンテキスト間のドメインイベント（specs/contracts/events/asyncapi.yaml、PascalCase）
   - code_name: AnalyticsEvent／DomainEvent
   - 出どころ: guccyon/rally@6c72ea5:specs/contracts/README.md#L12-L13, guccyon/rally@6c72ea5:specs/contracts/events/asyncapi.yaml#L1-L1
+- 通話の暦月の枠（LiveLessonQuota）は「その月に枠を使った予約の集合」で、上限はプランの live_lessons_per_month（standard 2・plus 4）
+  - word: ビデオ通話の暦月の枠
+  - 意味: その暦月に枠を使った予約 ID の集合。同じ予約は 2 回数えない。上限は SubscriptionPlan::live_lessons_per_month
+  - コードの名前: domain::entitlement::LiveLessonQuota
+  - 出どころ: guccyon/rally@4eeac95:docs/adr/0005-live-lesson-quota-consumption.md#L14-L14
