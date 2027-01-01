@@ -128,7 +128,7 @@ describe("列「メモ」と表の包み（LiveSessionPanel 単体）", () => {
     const headers = within(table).getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers.at(-1)).toBe("メモ");
     expect(headers).toEqual(expect.arrayContaining(["日時", "生徒", "メニュー", "状態", "操作"]));
-    const bodyRows = within(table).getAllByRole("row").slice(1);
+    const bodyRows = within(table).getAllByRole("row").slice(1).filter((row) => !row.querySelector("td[colspan]")); // 「やりたいこと」の段は除く
     expect(bodyRows).toHaveLength(2);
     for (const row of bodyRows) {
       expect(within(row).getByRole("button", { name: "メモを見る" })).toBeInTheDocument();
