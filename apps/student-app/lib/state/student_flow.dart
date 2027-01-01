@@ -531,7 +531,7 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
 
   @override
   StudentFlowState build() {
-    // 同じブラウザーのほかのタブでログアウトした・別の生徒が登録したら、このタブも前の生徒の状態を捨てる（#1669）
+    // 同じブラウザーのほかのタブでログアウトした・別の生徒が登録したら、このタブも前の生徒の状態を捨て、残った登録の結果があればその人のホームにする（#1669・#1805）
     final changes = ref
         .read(sessionStoreProvider)
         .changesElsewhere
@@ -1353,17 +1353,17 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     if (ref.mounted) logout();
   }, messageOf: logoutCancelErrorMessageOf);
 
-  /// ほかのタブ（[SessionStore.changesElsewhere]）が残した登録の結果を変えた・消したとき。このタブの生徒のトークンが
-  /// 残っていなければ（ログアウトした・次の人が登録した）、残したものには触らずに（次の人のものなので消さない）前の生徒の状態を捨てて
-  /// 登録の画面にする。トークンも捨てるので、このタブから前の生徒として送れない。同じトークンのまま（表示名を変えたなど）なら何もしない。
-  /// 登録の画面のタブはそのまま（次の人のホームに切り替えない）
+  /// ほかのタブ（[SessionStore.changesElsewhere]）が残した登録の結果を変えた・消したとき。残したものが、このタブのトークンと
+  /// 同じなら（表示名を変えたなど）何もしない。違えば（ログアウトした・次の人が登録した）、残したものには触らずに（次の人のものなので
+  /// 消さない）前の生徒の状態とトークンを捨てる（このタブから前の生徒として送れない）。そのうえで残したものがあれば、その人の
+  /// ホームにする（[resumeSavedSession]）。無ければ登録の画面のまま、サーバーには何も送らない。
+  /// 登録の画面のタブ（トークンなし）も同じ。残したものがあればその人のホームにし、そこで登録して先の人を消さない（#1805）
   void _followSessionElsewhere() {
-    final accessToken = state.accessToken;
-    if (accessToken == null) return;
-    if (ref.read(sessionStoreProvider).read()?.accessToken == accessToken) {
-      return;
-    }
+    final saved = ref.read(sessionStoreProvider).read();
+    if (saved != null && saved.accessToken == state.accessToken) return;
+    if (state.accessToken == null && saved == null) return;
     _discardSession();
+    if (saved != null) resumeSavedSession();
   }
 
   /// 前の生徒の状態（トークン・生徒・予約・チャット・契約・お知らせなど）を捨てて登録の画面にする
