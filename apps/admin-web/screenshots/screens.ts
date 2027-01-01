@@ -268,6 +268,38 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    id: "coach-live-practice",
+    title: "コーチ: 通話への参加（「終わった予約」を開いた。終わった行の「次までの練習」と、次の回の行の前回の練習）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("通話への参加")(page);
+      await page.getByText(/^終わった予約（/).click();
+      await page.getByRole("button", { name: "練習を直す" }).waitFor({ state: "visible" });
+    },
+  },
+  {
+    id: "coach-live-practice-form-phone",
+    title: "コーチ: 通話への参加（phone 幅 390px。表を横に動かして「次までの練習」の入力を開いた。入力は左に留まる）",
+    role: "coach",
+    path: "/coach",
+    prepare: async (page) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+    },
+    open: async (page) => {
+      await coachTab("通話への参加")(page);
+      await page.getByText(/^終わった予約（/).click();
+      const table = page.getByRole("table", { name: "終わった予約" });
+      await table.waitFor({ state: "visible" });
+      // 表の包み（overflow-x-auto）を右へ動かす
+      await table.evaluate((el) => {
+        el.parentElement!.scrollLeft = el.parentElement!.scrollWidth;
+      });
+      await page.getByRole("button", { name: "練習を直す" }).click();
+      await page.getByRole("textbox", { name: /^次までの練習（/ }).waitFor({ state: "visible" });
+    },
+  },
+  {
     id: "coach-prejoin-check",
     title: "コーチ: 入室前チェック（チェック中・開始前。機器が 2 つずつ）",
     role: "coach",
