@@ -204,6 +204,8 @@ fn samples_cover_every_event_of_events_yaml() {
         .as_sequence()
         .unwrap()
         .iter()
+        // planned_by の付いたイベントは発火するユースケースが後続にあるので、網羅から除く（キーの有無で判定）
+        .filter(|event| event.get("planned_by").is_none())
         .map(|event| event["name"].as_str().unwrap())
         .collect();
     let samples = samples();
