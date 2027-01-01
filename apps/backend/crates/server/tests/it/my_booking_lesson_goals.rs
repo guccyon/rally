@@ -11,7 +11,7 @@
 //!   2 つの一覧が Postgres の本文を読む（`listMyBookings` は境目 = 予約の開始時刻、コーチの一覧は `lesson_goal`）
 //!   → `save_replace_and_both_lists_in_postgres`
 //! - キャンセル済みは 409 `invalid_booking_state`・開始後は 409 `booking_already_started`（保存は変わらない）、
-//!   2 つの一覧はキャンセル済みに載せない・生徒の一覧は開始後に両方 null → `cancelled_and_started_bookings_in_postgres`
+//!   2 つの一覧はキャンセル済みに載せない・生徒の一覧は開始後に境目だけ null（本文は返す） → `cancelled_and_started_bookings_in_postgres`
 //! - 別の生徒の予約・無い予約・UUID でない id は 404、コーチ・本部は 403、トークンなしは 401、空・301 文字・`body` なしは 422
 //!   で、どれも保存されない → `refusals_in_postgres_leave_nothing_saved`
 //! - 本部の `listBookings`・`getBooking` に出ない → `headquarters_views_do_not_carry_the_goal_in_postgres`
@@ -329,13 +329,13 @@ async fn cancelled_and_started_bookings_in_postgres(pool: PgPool) {
     assert!(!coaches.to_string().contains("消える予約の分"), "{coaches}");
     assert_eq!(item(&coaches, first)["lesson_goal"]["body"], "書いておく");
 
-    // 1 件目の開始時刻ちょうど: 409 booking_already_started。生徒の一覧は両方 null、コーチの一覧には前の本文が残る
+    // 1 件目の開始時刻ちょうど: 409 booking_already_started。生徒の一覧は本文を返し境目だけ null、コーチの一覧にも前の本文が残る
     let started = router_at(&world.pool, 27 * 3600);
     let (status, body) = put(&started, first, &world.student, "もう書けない").await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "booking_already_started", "{body}");
     let mine = item(&my_list(&started, &world).await, first);
-    assert!(mine["lesson_goal"].is_null(), "{mine}");
+    assert_eq!(mine["lesson_goal"]["body"], "書いておく", "{mine}");
     assert!(mine["lesson_goal_editable_until"].is_null(), "{mine}");
     let coaches = coach_list(&started, &world).await;
     assert_eq!(item(&coaches, first)["lesson_goal"]["body"], "書いておく");

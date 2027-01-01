@@ -93,9 +93,10 @@ where
                         .and_then(|preview| preview.free_cancel_until())
                         .map(date_time_to_contract)
                         .transpose()?,
-                    // 書ける予約（境目がある予約）だけ載せる。開始後は書いてあっても null（チケット・契約の読み）
-                    lesson_goal: editable_until
-                        .and(list.lesson_goals.get(&booking.id()))
+                    // キャンセル済みは保存先の読みに載らず null。開始後は書いてあれば本文を返し、境目だけ null（ADR 0023 決定 5）
+                    lesson_goal: list
+                        .lesson_goals
+                        .get(&booking.id())
                         .map(lesson_goal_body)
                         .transpose()?,
                     lesson_goal_editable_until: editable_until

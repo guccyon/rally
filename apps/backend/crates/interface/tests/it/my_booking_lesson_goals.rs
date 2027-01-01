@@ -24,7 +24,7 @@
 //! - 空・空白だけ・301 文字・`body` なし・文字列でない・壊れた JSON は 422、300 文字ちょうどは 200、誤りの応答に本文を載せない
 //!   → `invalid_bodies_are_422_and_the_limit_is_300_characters`
 //! - listMyBookings: 書いた予約は `lesson_goal` と `lesson_goal_editable_until`（開始時刻）、書いていない予約は `lesson_goal` が
-//!   null で境目は出る、キャンセル済み・開始後は両方 null → `my_bookings_carry_the_goal_and_the_deadline`
+//!   null で境目は出る、キャンセル済みは両方 null・開始後は境目だけ null（本文は返す） → `my_bookings_carry_the_goal_and_the_deadline`
 //! - listMyCoachBookings: 書いた予約に `lesson_goal`、書いていない・キャンセル済みには載せない →
 //!   `coach_bookings_carry_the_goal_except_for_cancelled_bookings`
 //! - 本部の `listBookings`・`getBooking` と、2 つの一覧の `booking` には出ない → `headquarters_views_and_booking_bodies_never_carry_the_goal`
@@ -598,7 +598,7 @@ async fn my_bookings_carry_the_goal_and_the_deadline() {
     assert!(empty["lesson_goal"].is_null(), "{empty}");
     assert_eq!(empty["lesson_goal_editable_until"], "2026-11-01T12:00:00Z");
 
-    // キャンセル済み・開始後: 書いてあっても両方 null。開始ちょうども書けない
+    // キャンセル済み・開始後: 境目は null。開始ちょうども書けない
     for booking in [CANCELLED_FUTURE, CANCELLED_STARTED, STARTED, STARTS_NOW] {
         let closed = item(&list, booking);
         assert!(
@@ -606,10 +606,16 @@ async fn my_bookings_carry_the_goal_and_the_deadline() {
             "{booking}: {closed}"
         );
     }
-    for booking in [CANCELLED_FUTURE, CANCELLED_STARTED, STARTED] {
+    // キャンセル済みは書いてあっても lesson_goal も null
+    for booking in [CANCELLED_FUTURE, CANCELLED_STARTED] {
         let closed = item(&list, booking);
         assert!(closed["lesson_goal"].is_null(), "{booking}: {closed}");
     }
+    // 開始後で未キャンセル: 書いてあれば本文を返し、境目だけ null
+    assert_eq!(
+        item(&list, STARTED)["lesson_goal"]["body"],
+        "始まった予約の分"
+    );
 
     // 別の生徒の分は出ない（生徒 1 の一覧に別の生徒の予約自体が無い）
     assert!(!list.to_string().contains("別の生徒の分"), "{list}");
