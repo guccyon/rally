@@ -511,6 +511,77 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /bookings/{booking_id}/lateness:
+    put:
+      operationId: notifyMyBookingLateness
+      summary: 予約への「遅れの知らせ」を知らせる
+      description: |
+        自分の確定した予約に、レッスンに遅れそうなこと（glossary の booking_lateness。コーチが「通話への参加」で読む）を知らせる。
+        リクエスト本文は `minutes`（5・10・15・20・30 のどれか）。応答は保存した後の知らせ（`BookingLateness`）。
+        置き換え（後勝ち・冪等）: すでに知らせていれば `minutes` と `notified_at` を置き換え、409 にしない（再送・2 台から送っても失敗にしない。
+        画面は書き換えを出さず、直すときは取り消して選び直す）。知らせはコーチへの通知・境界間イベント・行動イベントを出さず、
+        予約の確定・キャンセル・回数の消費・体験の判定・レッスンの時間・料金に効かない。
+        知らせられる時間は、確定した予約の開始の 2 時間前から開始時刻まで。境目の時刻は `listMyBookings` の `lateness_notifiable_from`
+        （この時刻ちょうど以降）と `lateness_notifiable_until`（この時刻より前）で返す（真偽ではなく時刻。クライアントは数え直さない）。
+        断る順: 1) 401 / 403（生徒以外）2) `booking_id` が UUID でない → 404 `not_found` 3) 本文が JSON として読めない・`minutes` が
+        5 つ以外 → 422 `validation_failed`（本文の読み取りは境界で行うので、予約の読み込みより前。予約の有無は明かさない）
+        4) 予約が無い・別の生徒の予約 → 404 `not_found`（予約の有無を明かさない）5) キャンセル済み・確定待ち → 409 `invalid_booking_state`
+        6) サーバーの時刻が開始時刻ちょうど以降 → 409 `booking_already_started` 7) 開始の 2 時間前より前 → 409 `lateness_not_yet_notifiable`。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotifyBookingLatenessRequest"
+      responses:
+        "200":
+          description: 保存した後の知らせ
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingLateness"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      operationId: withdrawMyBookingLateness
+      summary: 予約への「遅れの知らせ」を取り消す
+      description: |
+        自分の予約に付けた「遅れの知らせ」を取り消して消す（履歴は残さない。コーチには知らせず、コーチの行が消えるだけ）。
+        リクエスト本文はない。応答は 204（本文なし）。冪等: 知らせが無くても 204。確定待ちの予約でも 204（取り消すものが無い）。
+        取り消せるのは開始時刻まで（境目は `listMyBookings` の `lateness_notifiable_until`）。
+        断る順: 1) 401 / 403（生徒以外）2) `booking_id` が UUID でない・予約が無い・別の生徒の予約 → 404 `not_found`（予約の有無を明かさない）
+        3) キャンセル済み → 409 `invalid_booking_state` 4) サーバーの時刻が開始時刻ちょうど以降 → 409 `booking_already_started`
+        （開始後は取り消せず、知らせは残る）。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "204":
+          description: 取り消した（知らせが無かったときも同じ。本文なし）
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /subscriptions:
     post:
       operationId: startSubscription
@@ -2049,6 +2120,27 @@ components:
             （載らないこともある。さらに前の回の練習は出さない）。選び方は backend の domain の 1 か所で決め、コーチの
             `listMyCoachBookings` と同じ規則を通る。記録・取り消しの宛先は `previous_practice.booking_id`。
             コーチが直せる境目（`practice_editable_from`）は生徒には返さない（生徒の記録には時刻の条件が無い）
+        lateness:
+          oneOf:
+            - $ref: "#/components/schemas/BookingLateness"
+            - type: "null"
+          description: |
+            この予約に知らせた「遅れの知らせ」（glossary の booking_lateness）。知らせていなければ null（載らないこともある）。
+            キャンセル済みの予約には載せない（null）。後から足した項目なので、載っていない応答を受けたクライアントは「知らせなし」として扱う
+        lateness_notifiable_from:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            この時刻ちょうど以降なら遅れを知らせられる境目（今は開始の 2 時間前。`notifyMyBookingLateness`）。確定済みでない予約
+            （確定待ち・キャンセル済み）は null。サーバーが規則を持ち、クライアントはこの時刻と補正済みの時計を比べるだけで、
+            開始時刻から数え直さない。後から足した項目なので、載っていない・null の応答を受けたクライアントは入口を出さない
+        lateness_notifiable_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            この時刻より前なら遅れを知らせられる・取り消せる境目（今は予約の開始時刻。`notifyMyBookingLateness`・`withdrawMyBookingLateness`）。
+            確定済みでない予約は null。クライアントは数え直さない。後から足した項目なので、載っていない・null の応答を受けた
+            クライアントは入口を出さない
 
     BookingPractice:
       type: object
@@ -2117,6 +2209,31 @@ components:
           description: |
             やりたいこと・困っていること。改行を含んでよい。サーバーは前後の空白を除いてから、1 文字以上・300 文字以下
             （Unicode のスカラー値で数える。`cancel_reason_note` と同じ）かを確かめる
+
+    BookingLateness:
+      type: object
+      description: |
+        予約 1 件に生徒が知らせた「遅れの知らせ」（glossary の booking_lateness）。コーチの画面にも同じ形で載る
+        （admin-web の `CoachBooking.lateness`）。知らせた時刻と時間だけを持ち、履歴は持たない（取り消したら消える）
+      required: [minutes, notified_at]
+      properties:
+        minutes:
+          type: integer
+          enum: [5, 10, 15, 20, 30]
+          description: 遅れの見込み（分）。約束ではなく見込みで、レッスンの時間・料金は変わらない
+        notified_at:
+          type: string
+          format: date-time
+          description: 最後に知らせた（知らせ直した）時刻
+
+    NotifyBookingLatenessRequest:
+      type: object
+      required: [minutes]
+      properties:
+        minutes:
+          type: integer
+          enum: [5, 10, 15, 20, 30]
+          description: 遅れの見込み（分）。この 5 つのどれか以外は 422 `validation_failed`
 
     MyBookingList:
       type: object
@@ -3461,6 +3578,7 @@ components:
         - live_lesson_not_entitled
         - video_review_not_entitled
         - booking_already_started
+        - lateness_not_yet_notifiable
 
     Error:
       type: object
