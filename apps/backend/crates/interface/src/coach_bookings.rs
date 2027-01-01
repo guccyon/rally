@@ -8,7 +8,8 @@ use application::{
     identity::TokenVerifier,
     live_lesson::{LiveLessonSessionRepository, session_id_uuid},
     scheduling::{
-        BookingRepository, ListCoachBookings, ListCoachBookingsQuery, StudentDisplayNameLookup,
+        BookingLessonGoalRepository, BookingRepository, ListCoachBookings, ListCoachBookingsQuery,
+        StudentDisplayNameLookup,
     },
 };
 use axum::{
@@ -26,13 +27,17 @@ use crate::{
         date_from_contract, date_time_to_contract, date_to_contract, session_status_to_contract,
     },
     error::ApiError,
+    my_booking_lesson_goals::{BookingLessonGoalResponse, lesson_goal_body},
     slots::{AdminWebSlotBody, admin_web_slot_body},
 };
 
 /// `/coaches/me/bookings` のハンドラーが使うユースケース。
-pub struct CoachBookingsState<B, L, D, C> {
-    pub list_coach_bookings: ListCoachBookings<B, L, D, C>,
+pub struct CoachBookingsState<B, L, D, C, G> {
+    pub list_coach_bookings: ListCoachBookings<B, L, D, C, G>,
 }
+
+/// ハンドラーが共有する [`CoachBookingsState`]。
+type Shared<B, L, D, C, G> = Arc<CoachBookingsState<B, L, D, C, G>>;
 
 /// admin-web の `listMyCoachBookings` のクエリ。
 #[derive(Deserialize)]
@@ -61,6 +66,9 @@ pub struct CoachBookingBody {
     student_display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     live_lesson_session: Option<CoachBookingLiveLessonSessionBody>,
+    /// 生徒が書いた「やりたいこと」。書いていない・キャンセル済みの予約には載せない
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lesson_goal: Option<BookingLessonGoalResponse>,
 }
 
 /// admin-web の `CoachBookingLiveLessonSession`（予約の通話中のセッションの要約）。
@@ -84,8 +92,8 @@ fn live_lesson_session_body(
 /// `GET /coaches/me/bookings`。コーチだけが呼べる（役割は `require_role` の層が確かめる）。照会するのはトークンの
 /// アカウントのスロットへの予約。`from`・`to` が `YYYY-MM-DD` の日付でないときと、期間の違反は 422（失敗の応答は
 /// [`crate::scheduling_error`] が決める。本部の `GET /bookings` と同じ）。
-pub async fn list_my_coach_bookings<B, L, D, C>(
-    State(state): State<Arc<CoachBookingsState<B, L, D, C>>>,
+pub async fn list_my_coach_bookings<B, L, D, C, G>(
+    State(state): State<Shared<B, L, D, C, G>>,
     account: AuthenticatedAccount,
     params: Result<Query<ListMyCoachBookingsParams>, QueryRejection>,
 ) -> Result<Json<CoachBookingListBody>, ApiError>
@@ -94,6 +102,7 @@ where
     L: LiveLessonSessionRepository,
     D: StudentDisplayNameLookup,
     C: Clock,
+    G: BookingLessonGoalRepository,
 {
     let Query(params) =
         params.map_err(|rejection| ApiError::validation_failed(rejection.body_text()))?;
@@ -133,6 +142,11 @@ where
                         .get(&booking.id())
                         .map(live_lesson_session_body)
                         .transpose()?,
+                    lesson_goal: list
+                        .lesson_goals
+                        .get(&booking.id())
+                        .map(lesson_goal_body)
+                        .transpose()?,
                 })
             })
             .collect::<Result<_, ApiError>>()?,
@@ -143,8 +157,8 @@ where
 /// ルーターと `merge` する（同じ検証器を渡す）。
 ///
 /// `GET /coaches/me/bookings` はコーチだけ。
-pub fn coach_bookings_router<B, L, D, C, T>(
-    list_coach_bookings: ListCoachBookings<B, L, D, C>,
+pub fn coach_bookings_router<B, L, D, C, G, T>(
+    list_coach_bookings: ListCoachBookings<B, L, D, C, G>,
     tokens: T,
 ) -> Router
 where
@@ -152,13 +166,14 @@ where
     L: LiveLessonSessionRepository + 'static,
     D: StudentDisplayNameLookup + 'static,
     C: Clock + 'static,
+    G: BookingLessonGoalRepository + 'static,
     T: TokenVerifier + 'static,
 {
     let tokens: Arc<dyn TokenVerifier> = Arc::new(tokens);
     Router::new()
         .route(
             "/coaches/me/bookings",
-            get(list_my_coach_bookings::<B, L, D, C>),
+            get(list_my_coach_bookings::<B, L, D, C, G>),
         )
         .route_layer(require_role(&[Role::Coach]))
         .with_state(Arc::new(CoachBookingsState {
