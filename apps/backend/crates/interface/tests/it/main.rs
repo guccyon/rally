@@ -34,6 +34,7 @@ mod low_rated_review_handlings;
 mod low_rated_reviews;
 mod me;
 mod messaging;
+mod my_booking_lesson_goals;
 mod my_lesson_completions;
 mod my_profile;
 mod my_videos;
