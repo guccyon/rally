@@ -402,6 +402,115 @@ paths:
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
 
+  /bookings/{booking_id}/lesson-goal:
+    put:
+      operationId: saveMyBookingLessonGoal
+      summary: 予約への「やりたいこと」の保存
+      description: |
+        自分の予約に、レッスンの前に書く「やりたいこと」（glossary の booking_lesson_goal。コーチがレッスンの前に読む）を保存する。
+        まだ書いていなければ作り、書いていれば前の本文を置き換える（履歴は持たない。同時に書いたときは後に届いた方が残る）。
+        消す操作はない（空では保存できない）。本文はサーバーで前後の空白を除いてから保存し、改行はそのまま保存する。
+        書ける境目は予約の開始時刻で、境目の時刻は `listMyBookings` の `lesson_goal_editable_until` で返す（真偽ではなく時刻。
+        クライアントは数え直さない）。保存や書き直しはその予約の確定・キャンセル・回数の消費に効かない。
+        別の生徒の予約・無い予約・`booking_id` が UUID でないときは 404 `not_found`（予約の有無を明かさない。`cancelBooking` と同じ）。
+        キャンセル済みの予約は 409 `invalid_booking_state`（開始後でもキャンセル済みならこちら）。サーバーの時刻が予約の開始時刻
+        ちょうど以降なら 409 `booking_already_started`。`body` が無い・文字列でない・前後の空白を除いて空・300 文字を超える・
+        本文が JSON として読めないときは 422 `validation_failed`。生徒だけが呼べる（それ以外の役割は 403）。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveBookingLessonGoalRequest"
+      responses:
+        "200":
+          description: 保存した「やりたいこと」
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingLessonGoal"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /bookings/{booking_id}/practice/done:
+    put:
+      operationId: markMyBookingPracticeDone
+      summary: 「次までの練習」を「やった」と記録する
+      description: |
+        自分の予約に付いた「次までの練習」（glossary の booking_practice。コーチがレッスンのあとに残す）に、「やった」の記録
+        （`done_at`）を付ける。`booking_id` は**練習が付いた予約**の ID で、次の回のカードから押すときも、`MyBooking.previous_practice` の
+        `booking_id` を送る（次の回の ID を送らない）。リクエスト本文はない。応答は操作の後の練習（`BookingPractice`）。
+        冪等: すでに記録済みなら `done_at` を変えず、そのまま 200 を返す。取り消すのは `unmarkMyBookingPracticeDone`（反転の操作は作らない。
+        2 か所・2 台から押して打ち消し合わないため）。記録はその予約の確定・キャンセル・回数の消費・入室に効かず、コーチには知らせない。
+        いつでも記録できる（開始時刻や期限の条件は無い）。
+
+        次の順で判定する（本文がないので 422 は無い）:
+        1. トークンが無い・読めない → 401。生徒以外の役割 → 403（ハンドラーより先）
+        2. `booking_id` が UUID でない → 404 `not_found`
+        3. 予約が無い・本人の予約でない → 404 `not_found`（予約の有無を明かさない）
+        4. キャンセル済みの予約 → 409 `invalid_booking_state`
+        5. その予約に練習が無い → 404 `not_found`
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: 記録した後の練習
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingPractice"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: unmarkMyBookingPracticeDone
+      summary: 「次までの練習」の「やった」の記録を取り消す
+      description: |
+        自分の予約に付いた「次までの練習」の「やった」の記録を取り消して「まだ」（`done_at` が null）に戻す。練習の本文は消さない。
+        `booking_id`・リクエスト本文・断る順・401/403/404/409 は `markMyBookingPracticeDone` と同じ。
+        冪等: すでに「まだ」なら何も変えず、そのまま 200 を返す。応答は操作の後の練習（`BookingPractice`）。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/BookingId"
+      responses:
+        "200":
+          description: 取り消した後の練習
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingPractice"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /subscriptions:
     post:
       operationId: startSubscription
@@ -1907,6 +2016,107 @@ components:
           description: |
             この時刻より前にキャンセルすれば枠を使わない境目（予約の開始の 24 時間前。この時刻ちょうど以降のキャンセルは枠を使う）。
             境目のない予約（キャンセルできない予約と、月額の受講権のない生徒の予約と、体験予約。`cancel_consumes_quota` が null か、いつでも false）は null
+        lesson_goal:
+          oneOf:
+            - $ref: "#/components/schemas/BookingLessonGoal"
+            - type: "null"
+          description: |
+            生徒が書いた「やりたいこと」（glossary の booking_lesson_goal）。書いていなければ null（載らないこともある）。
+            キャンセル済みの予約には載せない（null）。後から足した項目なので、載っていない応答を受けたクライアントは未記入として扱う
+        lesson_goal_editable_until:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            この時刻より前なら「やりたいこと」を書ける・書き直せる境目（今は予約の開始時刻。`saveMyBookingLessonGoal`）。
+            書けない予約（キャンセル済み・一覧を返した時刻に開始時刻を過ぎている）は null。サーバーが規則を持ち、クライアントは
+            この時刻と補正済みの時計を比べるだけで、予約の状態や開始時刻から数え直さない。後から足した項目なので、載っていない応答を
+            受けたクライアントは入口を出さない
+        practice:
+          oneOf:
+            - $ref: "#/components/schemas/BookingPractice"
+            - type: "null"
+          description: |
+            コーチがこの予約に残した「次までの練習」（glossary の booking_practice）。残していなければ null（載らないこともある）。
+            キャンセル済みの予約には載せない（null）。後から足した項目なので、載っていない応答を受けたクライアントは「練習なし」として扱う
+        previous_practice:
+          oneOf:
+            - $ref: "#/components/schemas/PreviousBookingPractice"
+            - type: "null"
+          description: |
+            「次の回」の予約にだけ載せる、同じコーチとの前回の回の練習。次の回は同じ生徒・同じコーチの、キャンセル済みでなく開始前の
+            予約のうち開始の一番早い 1 件。前回の回は、同じコーチの、キャンセル済みでなく開始時刻を過ぎた予約のうち、次の回より前で
+            一番遅い 1 件（キャンセル済みの予約は開始の前後を問わず候補に入れない）。前回の回に練習が無い・前回の回が無いときは null
+            （載らないこともある。さらに前の回の練習は出さない）。選び方は backend の domain の 1 か所で決め、コーチの
+            `listMyCoachBookings` と同じ規則を通る。記録・取り消しの宛先は `previous_practice.booking_id`。
+            コーチが直せる境目（`practice_editable_from`）は生徒には返さない（生徒の記録には時刻の条件が無い）
+
+    BookingPractice:
+      type: object
+      description: |
+        予約 1 件にコーチが残した「次までの練習」（glossary の booking_practice）。admin-web の `BookingPractice` と同じ形。
+        コーチが残す・直し、生徒が「やった」を記録する。キャンセル済みの予約の分はどの応答にも載せない
+      required: [body, updated_at, done_at]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: 本文（改行を含みうる）
+        updated_at:
+          type: string
+          format: date-time
+          description: コーチが最後に本文を残した（直した）時刻
+        done_at:
+          type: [string, "null"]
+          format: date-time
+          description: 生徒が「やった」と記録した時刻。null は「まだ」
+
+    PreviousBookingPractice:
+      type: object
+      description: |
+        「次の回」の予約に載せる、同じコーチとの前回の回の練習（載せ方は `MyBooking.previous_practice` の説明）。admin-web の
+        `PreviousBookingPractice` と同じ形
+      required: [booking_id, starts_at, practice]
+      properties:
+        booking_id:
+          type: string
+          format: uuid
+          description: 練習が付いた予約（前回の回）の ID。`markMyBookingPracticeDone`・`unmarkMyBookingPracticeDone` の宛先はこれ
+        starts_at:
+          type: string
+          format: date-time
+          description: 前回の回の開始時刻
+        practice:
+          $ref: "#/components/schemas/BookingPractice"
+
+    BookingLessonGoal:
+      type: object
+      description: |
+        予約 1 件に生徒が付けた「やりたいこと」（glossary の booking_lesson_goal）。コーチの画面にも同じ形で載る
+        （admin-web の `CoachBooking.lesson_goal`）
+      required: [body, updated_at]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: 本文（改行を含みうる）
+        updated_at:
+          type: string
+          format: date-time
+          description: 最後に書いた（直した）時刻
+
+    SaveBookingLessonGoalRequest:
+      type: object
+      required: [body]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: |
+            やりたいこと・困っていること。改行を含んでよい。サーバーは前後の空白を除いてから、1 文字以上・300 文字以下
+            （Unicode のスカラー値で数える。`cancel_reason_note` と同じ）かを確かめる
 
     MyBookingList:
       type: object
@@ -3250,6 +3460,7 @@ components:
         - too_many_requests
         - live_lesson_not_entitled
         - video_review_not_entitled
+        - booking_already_started
 
     Error:
       type: object

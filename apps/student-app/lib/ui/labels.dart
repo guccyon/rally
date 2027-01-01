@@ -131,6 +131,9 @@ String prejoinOpensAtLabel(DateTime opensAt, DateTime now) {
 String _dayLabel(DateTime d) =>
     '${d.month}/${d.day}（${_weekdays[d.weekday - 1]}）';
 
+/// 端末のタイムゾーンで `M/D（曜）`。例: `10/30（金）`
+String dayLabel(DateTime value) => _dayLabel(value.toLocal());
+
 String _clockLabel(DateTime d) =>
     '${d.hour}:${d.minute.toString().padLeft(2, '0')}';
 

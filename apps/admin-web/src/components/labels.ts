@@ -154,6 +154,13 @@ export function formatDay(value: string): string {
   return `${year}年${month}月${day}日（${weekday}）`;
 }
 
+/** 契約の date-time の日本時間の日付を「10/28（水）」の形で表示する（年は出さない）。 */
+export function formatMonthDay(value: string): string {
+  const [year, month, day] = toJstDate(value).split("-").map(Number) as [number, number, number];
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return `${month}/${day}（${weekday}）`;
+}
+
 const JST_DATE_TIME_PARTS = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Tokyo",
   year: "numeric",

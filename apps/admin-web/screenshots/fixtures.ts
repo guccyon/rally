@@ -115,10 +115,35 @@ const SATO = { id: STUDENT_ID_2, name: "佐藤 一郎" };
 /** 入室前チェックを撮る予約の開始（今の 3 分後。12:03 開始で、11:58 から入室前チェックを開ける）。 */
 export const PREJOIN_STARTS_AT = new Date(NOW.getTime() + 3 * 60_000);
 
+/**
+ * 「次までの練習」（tk-150）。山田さんの終わった回（3 件目・2 日前）に残した練習で、次の回（1 件目）に前回の練習として同じものが載る。
+ * practice・practice_editable_from・previous_practice も CoachBooking の上の段に載せる（HQ_BOOKINGS に漏らさない）。
+ */
+const YAMADA_PRACTICE: Schemas["BookingPractice"] = {
+  body: "サーブのトスを、壁に向かって毎日 20 回。高さをそろえることだけ意識する。",
+  updated_at: at(-47),
+  done_at: null,
+};
+
 const BOOKINGS: Schemas["CoachBooking"][] = [
-  booking(1, SLOTS[0]!.slot, "confirmed", YAMADA),
-  booking(2, SLOTS[1]!.slot, "pending", SATO),
-  booking(3, SLOTS[3]!.slot, "confirmed", YAMADA),
+  // lesson_goal（やりたいこと）は CoachBooking の上の段に載せる（booking の中ではない。HQ_BOOKINGS に漏らさない）。
+  // はみ出す長さの文（改行を含む）・短い文・無し（3 件目）を混ぜる
+  {
+    ...booking(1, SLOTS[0]!.slot, "confirmed", YAMADA),
+    practice_editable_from: SLOTS[0]!.slot.starts_at,
+    previous_practice: { booking_id: id("4444", 3), starts_at: SLOTS[3]!.slot.starts_at, practice: YAMADA_PRACTICE },
+    lesson_goal: {
+      body: "サーブのトスが安定しなくて、打つ前にボールが逃げてしまいます。特にセカンドサーブで、トスが体の後ろに流れて、ラケットに当てるのが精一杯になります。\nトスの位置と、打つときの体の向きを見てほしいです。できれば、動画を撮りながらフォームも確認したいです。\n\n時間が余ったら、バックハンドのスライスも教えてください。試合で相手のボールが深いときに、うまく返せません。",
+      updated_at: at(-24),
+    },
+  },
+  {
+    ...booking(2, SLOTS[1]!.slot, "pending", SATO),
+    practice_editable_from: SLOTS[1]!.slot.starts_at,
+    lesson_goal: { body: "フォアハンドの確認", updated_at: at(-12) },
+  },
+  // 終わった回（開始を過ぎたので書ける）。練習を残してあり、まだやっていない
+  { ...booking(3, SLOTS[3]!.slot, "confirmed", YAMADA), practice: YAMADA_PRACTICE, practice_editable_from: SLOTS[3]!.slot.starts_at },
   // 入室前チェック（coach-prejoin-check*）。本部の予約の一覧（HQ_BOOKINGS）には入れない
   booking(
     4,
@@ -709,6 +734,12 @@ export const FIXTURES: Fixture[] = [
   },
   { method: "GET", path: "/coaches/me/reply-phrases", body: COACH_REPLY_PHRASES },
   { method: "GET", path: "/coaches/me/bookings", body: { bookings: BOOKINGS } satisfies Schemas["CoachBookingList"] },
+  {
+    // 「次までの練習」の「残す」（coach-live-practice*）。送った本文にかかわらず、残した練習を返す
+    method: "PUT",
+    path: "/coaches/me/bookings/{booking_id}/practice",
+    body: { ...YAMADA_PRACTICE, updated_at: NOW.toISOString() } satisfies Schemas["BookingPractice"],
+  },
   {
     // 入室前チェックの「入室する」（coach-prejoin-check-failed）。端末の時計が進んでいて、サーバーはまだ開始時刻の前と断る
     method: "POST",

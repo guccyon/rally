@@ -5,6 +5,7 @@
 mod ai_feedback;
 mod analytics_destination;
 mod auth;
+mod booking_practices;
 mod bookings;
 mod coach_acceptance;
 mod coach_bookings;
@@ -39,6 +40,7 @@ mod live_lesson_quota;
 mod live_lesson_sessions;
 mod low_rated_reviews;
 mod messaging;
+mod my_booking_lesson_goals;
 mod notifications;
 mod overdue_live_lesson_sessions;
 mod pending_video_reviews;

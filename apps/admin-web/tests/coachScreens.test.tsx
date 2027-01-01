@@ -698,6 +698,7 @@ describe("通話への参加", () => {
     return within(table)
       .getAllByRole("row")
       .slice(1)
+      .filter((row) => !row.querySelector("td[colspan]")) // 「やりたいこと」の段を除く
       .map((row) => within(row).getAllByRole("cell")[1]!.textContent);
   }
 

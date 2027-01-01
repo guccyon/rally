@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/models.dart';
+import 'package:rally_student_app/api/server_clock.dart';
 import 'package:rally_student_app/api/student_cancel_answer.dart';
 import 'package:rally_student_app/api/student_cancel_reason.dart';
 import 'package:rally_student_app/api/student_api.dart';
@@ -1306,6 +1307,323 @@ void main() {
       BookingStatus.confirmed,
     );
     expect(find.text('予約が確定しました'), findsOneWidget);
+  });
+
+  // --- tk-144「やりたいこと」の段（受け入れ条件の番号は test/screens/lesson_goal_screen_test.dart の先頭を参照） ---
+  group('「やりたいこと」の段', () {
+    const writeLabel = 'やりたいことを書く';
+    const rewriteLabel = '書き直す';
+    const goalLabel = 'やりたいこと';
+    const confirmLabel = '内容を確かめて確定する';
+
+    /// サーバーが開始時刻を書ける境目にした予約
+    MyBooking goalBooking(
+      String id,
+      Duration startsIn, {
+      String? goal,
+      BookingStatus status = BookingStatus.confirmed,
+      DateTime? until,
+    }) => Fixtures.myBooking(
+      bookingId: id,
+      startsIn: startsIn,
+      status: status,
+      lessonGoalEditableUntil: until ?? Fixtures.now.add(startsIn),
+      lessonGoal: goal == null
+          ? null
+          : BookingLessonGoal(body: goal, updatedAt: Fixtures.now),
+    );
+
+    Finder inBlock(String id, Finder f) =>
+        find.descendant(of: blockOf(id), matching: f);
+    Finder entry(String id, String label) =>
+        inBlock(id, find.widgetWithText(RallyButton, label));
+
+    Future<FakeStudentApi> open(
+      WidgetTester tester,
+      List<MyBooking> bookings, {
+      bool omitLessonGoal = false,
+      DateTime? now,
+    }) async {
+      final api = FakeStudentApi(myBookings: bookings)
+        ..omitLessonGoal = omitLessonGoal;
+      await pumpScreen(
+        tester,
+        const StudentFlowScreen(),
+        api: api,
+        initial: afterSubscription,
+        subscription: subscribed,
+        now: now,
+      );
+      await openBookings(tester);
+      return api;
+    }
+
+    testWidgets('書ける予約は、カードのすぐ下に、ラベル・未記入の「—」・「やりたいことを書く」を出し、確定・キャンセルより上に並べる', (
+      tester,
+    ) async {
+      final pending = goalBooking(
+        'p',
+        const Duration(hours: 12),
+        status: BookingStatus.pending,
+      );
+      await open(tester, [pending]);
+
+      expect(inBlock('p', find.text(goalLabel)), findsOneWidget);
+      expect(inBlock('p', find.text('—')), findsOneWidget);
+      expect(entry('p', writeLabel), findsOneWidget);
+      expect(entry('p', rewriteLabel), findsNothing);
+      final order = [
+        topOf(tester, bookingCardIn('p')),
+        topOf(tester, inBlock('p', find.text(goalLabel))),
+        topOf(tester, entry('p', writeLabel)),
+        topOf(tester, inBlock('p', find.text(confirmLabel))),
+        topOf(tester, inBlock('p', find.text(cancelLabel))),
+      ];
+      expect(order, [...order]..sort());
+      expect(order.toSet(), hasLength(order.length));
+    });
+
+    testWidgets('記入済みは抜粋と「書き直す」を出し、「—」と「やりたいことを書く」は出さない', (tester) async {
+      await open(tester, [
+        goalBooking('g', const Duration(days: 3), goal: 'サーブの安定'),
+      ]);
+
+      expect(inBlock('g', find.text('サーブの安定')), findsOneWidget);
+      expect(entry('g', rewriteLabel), findsOneWidget);
+      expect(entry('g', writeLabel), findsNothing);
+      expect(inBlock('g', find.text('—')), findsNothing);
+    });
+
+    testWidgets(
+      '条件 6: lesson_goal_editable_until が無い（古い backend）予約は、入口を出さず、未記入は「—」',
+      (tester) async {
+        // 見本の予約は「やりたいこと」の 2 項目を載せない（古い backend の応答と同じ）
+        await open(tester, Fixtures.myBookings);
+
+        for (final id in ['booking-later', 'booking-soon']) {
+          expect(inBlock(id, find.text(goalLabel)), findsOneWidget, reason: id);
+          expect(inBlock(id, find.text('—')), findsOneWidget, reason: id);
+          expect(entry(id, writeLabel), findsNothing, reason: id);
+          expect(entry(id, rewriteLabel), findsNothing, reason: id);
+        }
+        expect(find.text(writeLabel), findsNothing);
+      },
+    );
+
+    testWidgets('条件 6: omitLessonGoal の応答（2 項目が載らない）でも、入口を出さず「—」。一覧・キャンセルは動く', (
+      tester,
+    ) async {
+      final api = await open(tester, [
+        goalBooking('g', const Duration(days: 3), goal: '載らない'),
+        goalBooking('h', const Duration(days: 4)),
+      ], omitLessonGoal: true);
+
+      for (final id in ['g', 'h']) {
+        expect(inBlock(id, find.text('—')), findsOneWidget, reason: id);
+        expect(entry(id, writeLabel), findsNothing, reason: id);
+        expect(entry(id, rewriteLabel), findsNothing, reason: id);
+      }
+      expect(find.text('載らない'), findsNothing);
+      expect(api.calls, ['listMyBookings']);
+      // 段があっても、これまでどおりキャンセルできる
+      expect(find.text(cancelLabel), findsNWidgets(2));
+    });
+
+    testWidgets(
+      '条件 7: 境目（lesson_goal_editable_until）を過ぎた予約は、開始前でも入口を出さず、未記入は「—」',
+      (tester) async {
+        // 開始は 12 時間先。境目だけが過ぎている（アプリは開始時刻から数え直さない）
+        final past = Fixtures.now.subtract(const Duration(seconds: 1));
+        await open(tester, [
+          goalBooking('p', const Duration(hours: 12), until: past),
+          goalBooking('o', const Duration(days: 3)),
+        ]);
+
+        expect(inBlock('p', find.text('—')), findsOneWidget);
+        expect(entry('p', writeLabel), findsNothing);
+        expect(entry('p', rewriteLabel), findsNothing);
+        // 境目の前の予約は今までどおり入口が出る
+        expect(entry('o', writeLabel), findsOneWidget);
+      },
+    );
+
+    testWidgets('条件 7: 境目を過ぎても、書いてあった文は抜粋で読め、書き直しの入口だけが消える', (tester) async {
+      await open(tester, [
+        goalBooking(
+          'p',
+          const Duration(hours: 12),
+          goal: '読むだけ',
+          until: Fixtures.now,
+        ),
+      ]);
+
+      expect(inBlock('p', find.text('読むだけ')), findsOneWidget);
+      expect(entry('p', rewriteLabel), findsNothing);
+      expect(entry('p', writeLabel), findsNothing);
+    });
+
+    for (final (title, skew, serverNow, writableNow) in [
+      ('端末の時計が 2 分進み、サーバーは境目の 1 秒前', const Duration(minutes: 2), -1, true),
+      ('端末の時計が 2 分遅れ、サーバーは境目ちょうど', const Duration(minutes: -2), 0, false),
+    ]) {
+      testWidgets(
+        '条件 7: $title → 入口は${writableNow ? '出る' : '出ない'}（補正済みの時計で境目と比べる）',
+        (tester) async {
+          final until = Fixtures.now.add(const Duration(hours: 6));
+          final server = until.add(Duration(seconds: serverNow));
+          final api = FakeStudentApi(
+            myBookings: [
+              goalBooking('p', const Duration(hours: 12), until: until),
+            ],
+          )..clockOffset = -skew;
+          await tester.binding.setSurfaceSize(const Size(800, 1600));
+          addTearDown(() => tester.binding.setSurfaceSize(null));
+          await pumpScreen(
+            tester,
+            const StudentFlowScreen(),
+            api: api,
+            initial: afterSubscription,
+            subscription: subscribed,
+            serverClock: ServerClock(() => server.add(skew)),
+          );
+          await tester.tap(find.byTooltip('自分の予約'));
+          await tester.pumpAndSettle();
+
+          expect(
+            entry('p', writeLabel),
+            writableNow ? findsOneWidget : findsNothing,
+          );
+          expect(inBlock('p', find.text('—')), findsOneWidget);
+        },
+      );
+    }
+
+    testWidgets('「これまでの予約」（キャンセル済み・始まった）には、段（ラベル・「—」・入口）を出さない', (tester) async {
+      await open(tester, [
+        goalBooking('up', const Duration(days: 3)),
+        goalBooking(
+          'c',
+          const Duration(hours: 6),
+          status: BookingStatus.cancelled,
+        ),
+        goalBooking('old', const Duration(days: -2), goal: '終わった'),
+      ]);
+
+      for (final id in ['c', 'old']) {
+        expect(inBlock(id, find.text(goalLabel)), findsNothing, reason: id);
+        expect(inBlock(id, find.text('—')), findsNothing, reason: id);
+        expect(entry(id, writeLabel), findsNothing, reason: id);
+        expect(entry(id, rewriteLabel), findsNothing, reason: id);
+      }
+      expect(inBlock('old', find.text('終わった')), findsNothing);
+    });
+
+    testWidgets('守る（次のレッスンの 1 文・並び）: 段を足しても、次のレッスンの 1 文と、開始の近い順の並びは今のまま', (
+      tester,
+    ) async {
+      final later = goalBooking('later', const Duration(days: 3), goal: 'A');
+      final soon = goalBooking('soon', const Duration(hours: 12));
+      await open(tester, [later, soon]);
+
+      expect(find.text(nextLessonSentence(soon)), findsOneWidget);
+      expect(
+        topOf(tester, find.text(nextLessonSentence(soon))),
+        lessThan(topOf(tester, find.text('これからの予約'))),
+      );
+      expect(
+        topOf(tester, blockOf('soon')),
+        lessThan(topOf(tester, blockOf('later'))),
+      );
+    });
+
+    testWidgets(
+      '条件 8: キャンセルしても、ほかの予約の「やりたいこと」は残り、キャンセルした予約は入口のない「これまでの予約」へ移る',
+      (tester) async {
+        final a = goalBooking('a', const Duration(days: 3), goal: '残る A');
+        final api = await open(tester, [
+          a,
+          goalBooking('b', const Duration(days: 5), goal: '残る B'),
+        ]);
+
+        await tapCancelOf(tester, a);
+        await tapText(tester, 'キャンセルする');
+
+        expect(api.calls, ['listMyBookings', 'cancelBooking']);
+        expect(api.requests.single, 'a');
+        expect(inBlock('b', find.text('残る B')), findsOneWidget);
+        expect(entry('b', rewriteLabel), findsOneWidget);
+        expect(
+          topOf(tester, blockOf('a')),
+          greaterThan(topOf(tester, find.text('これまでの予約'))),
+        );
+        expect(entry('a', rewriteLabel), findsNothing);
+        expect(entry('a', writeLabel), findsNothing);
+        expect(inBlock('a', find.text(goalLabel)), findsNothing);
+      },
+    );
+
+    testWidgets('条件 9: 書かないままでも、確定待ちの予約は今までどおり確定待ちの画面で確定できる。やりたいことは送らない', (
+      tester,
+    ) async {
+      final pending = goalBooking(
+        'p',
+        const Duration(hours: 12),
+        status: BookingStatus.pending,
+      );
+      final api = await open(tester, [pending]);
+
+      final open_ = find.widgetWithText(TextButton, confirmLabel);
+      await tester.ensureVisible(open_);
+      await tester.tap(open_);
+      await tester.pumpAndSettle();
+      expect(find.text('予約の確定待ち'), findsOneWidget);
+      await tapText(tester, '予約を確定する');
+
+      expect(api.calls, contains('confirmBooking'));
+      expect(find.text('予約が確定しました'), findsOneWidget);
+      expect(api.lessonGoalBodies, isEmpty);
+      expect(api.calls, isNot(contains('saveMyBookingLessonGoal')));
+    });
+
+    testWidgets('条件 9: 書かないままでも、キャンセルの確認・規定の文・結果は今のまま（枠を使う側の文も変わらない）', (
+      tester,
+    ) async {
+      // 開始の 12 時間前: 24 時間を切っていて、キャンセルすると今月の枠を 1 回使う
+      final soon = goalBooking('s', const Duration(hours: 12));
+      final api = await open(tester, [soon]);
+
+      expect(inCard(soon, quotaNotice), findsOneWidget);
+      await tapCancelOf(tester, soon);
+      expect(find.text('予約をキャンセルしますか？'), findsOneWidget);
+      expect(inDialog(quotaNotice), findsOneWidget);
+      await tapText(tester, 'キャンセルする');
+
+      expect(api.calls, ['listMyBookings', 'cancelBooking']);
+      expect(api.lessonGoalBodies, isEmpty);
+      expect(
+        find.descendant(of: cardOf(soon), matching: find.text('キャンセル済み')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('送信中（キャンセル・更新）は、入口を無効にする', (tester) async {
+      final api = await open(tester, [
+        goalBooking('a', const Duration(days: 3)),
+      ]);
+      api.myBookingsGate = Completer<void>();
+
+      await tester.tap(find.text('一覧を更新する'));
+      await tester.pump();
+
+      final button = tester.widget<RallyButton>(entry('a', writeLabel));
+      expect(button.onPressed, isNull);
+      api.myBookingsGate!.complete();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<RallyButton>(entry('a', writeLabel)).onPressed,
+        isNotNull,
+      );
+    });
   });
 }
 

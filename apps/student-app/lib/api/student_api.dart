@@ -31,6 +31,19 @@ abstract interface class StudentApi {
     StudentCancelAnswer? answer,
   });
 
+  /// `saveMyBookingLessonGoal`（PUT /bookings/{booking_id}/lesson-goal）。[body] は前後の空白を除いた 1〜300 文字。
+  /// 書けなくなった予約は 409（始まった＝`booking_already_started`、キャンセル済み＝`invalid_booking_state`）
+  Future<BookingLessonGoal> saveMyBookingLessonGoal(
+    String bookingId,
+    String body,
+  );
+
+  /// `markMyBookingPracticeDone`（PUT /bookings/{booking_id}/practice/done）。[bookingId] は練習を残した回の予約。冪等
+  Future<BookingPractice> markMyBookingPracticeDone(String bookingId);
+
+  /// `unmarkMyBookingPracticeDone`（DELETE /bookings/{booking_id}/practice/done）。冪等
+  Future<BookingPractice> unmarkMyBookingPracticeDone(String bookingId);
+
   /// `startLiveLessonSession`（POST /live-lesson-sessions）
   Future<LiveLessonSession> startLiveLessonSession(
     StartLiveLessonSessionRequest body,
