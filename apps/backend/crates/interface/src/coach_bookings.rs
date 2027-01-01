@@ -8,8 +8,8 @@ use application::{
     identity::TokenVerifier,
     live_lesson::{LiveLessonSessionRepository, session_id_uuid},
     scheduling::{
-        BookingLessonGoalRepository, BookingRepository, ListCoachBookings, ListCoachBookingsQuery,
-        StudentDisplayNameLookup,
+        BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
+        ListCoachBookings, ListCoachBookingsQuery, StudentDisplayNameLookup,
     },
 };
 use axum::{
@@ -28,16 +28,20 @@ use crate::{
     },
     error::ApiError,
     my_booking_lesson_goals::{BookingLessonGoalResponse, lesson_goal_body},
+    my_booking_practices::{
+        BookingPracticeResponse, PreviousBookingPracticeResponse, practice_body,
+        previous_practice_body,
+    },
     slots::{AdminWebSlotBody, admin_web_slot_body},
 };
 
 /// `/coaches/me/bookings` のハンドラーが使うユースケース。
-pub struct CoachBookingsState<B, L, D, C, G> {
-    pub list_coach_bookings: ListCoachBookings<B, L, D, C, G>,
+pub struct CoachBookingsState<B, L, D, C, G, P> {
+    pub list_coach_bookings: ListCoachBookings<B, L, D, C, G, P>,
 }
 
 /// ハンドラーが共有する [`CoachBookingsState`]。
-type Shared<B, L, D, C, G> = Arc<CoachBookingsState<B, L, D, C, G>>;
+type Shared<B, L, D, C, G, P> = Arc<CoachBookingsState<B, L, D, C, G, P>>;
 
 /// admin-web の `listMyCoachBookings` のクエリ。
 #[derive(Deserialize)]
@@ -69,6 +73,14 @@ pub struct CoachBookingBody {
     /// 生徒が書いた「やりたいこと」。書いていない・キャンセル済みの予約には載せない
     #[serde(skip_serializing_if = "Option::is_none")]
     lesson_goal: Option<BookingLessonGoalResponse>,
+    /// コーチが残した「次までの練習」。残していない・キャンセル済みの予約には載せない
+    #[serde(skip_serializing_if = "Option::is_none")]
+    practice: Option<BookingPracticeResponse>,
+    /// 練習を残せる境目（開始時刻ちょうど以降）。キャンセル済みの予約は null
+    practice_editable_from: Option<String>,
+    /// 「次の回」の予約にだけ載せる前回の回の練習。載せない予約には載せない
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_practice: Option<PreviousBookingPracticeResponse>,
 }
 
 /// admin-web の `CoachBookingLiveLessonSession`（予約の通話中のセッションの要約）。
@@ -92,8 +104,8 @@ fn live_lesson_session_body(
 /// `GET /coaches/me/bookings`。コーチだけが呼べる（役割は `require_role` の層が確かめる）。照会するのはトークンの
 /// アカウントのスロットへの予約。`from`・`to` が `YYYY-MM-DD` の日付でないときと、期間の違反は 422（失敗の応答は
 /// [`crate::scheduling_error`] が決める。本部の `GET /bookings` と同じ）。
-pub async fn list_my_coach_bookings<B, L, D, C, G>(
-    State(state): State<Shared<B, L, D, C, G>>,
+pub async fn list_my_coach_bookings<B, L, D, C, G, P>(
+    State(state): State<Shared<B, L, D, C, G, P>>,
     account: AuthenticatedAccount,
     params: Result<Query<ListMyCoachBookingsParams>, QueryRejection>,
 ) -> Result<Json<CoachBookingListBody>, ApiError>
@@ -103,6 +115,7 @@ where
     D: StudentDisplayNameLookup,
     C: Clock,
     G: BookingLessonGoalRepository,
+    P: BookingPracticeRepository,
 {
     let Query(params) =
         params.map_err(|rejection| ApiError::validation_failed(rejection.body_text()))?;
@@ -147,6 +160,28 @@ where
                         .get(&booking.id())
                         .map(lesson_goal_body)
                         .transpose()?,
+                    practice: list
+                        .practices
+                        .get(&booking.id())
+                        .map(practice_body)
+                        .transpose()?,
+                    practice_editable_from: list
+                        .practice_editable_from
+                        .get(&booking.id())
+                        .copied()
+                        .map(date_time_to_contract)
+                        .transpose()?,
+                    previous_practice: list
+                        .previous_practices
+                        .get(&booking.id())
+                        .and_then(|(previous, practice)| {
+                            list.previous_practice_starts_at
+                                .get(previous)
+                                .map(|starts_at| {
+                                    previous_practice_body(*previous, *starts_at, practice)
+                                })
+                        })
+                        .transpose()?,
                 })
             })
             .collect::<Result<_, ApiError>>()?,
@@ -157,8 +192,8 @@ where
 /// ルーターと `merge` する（同じ検証器を渡す）。
 ///
 /// `GET /coaches/me/bookings` はコーチだけ。
-pub fn coach_bookings_router<B, L, D, C, G, T>(
-    list_coach_bookings: ListCoachBookings<B, L, D, C, G>,
+pub fn coach_bookings_router<B, L, D, C, G, P, T>(
+    list_coach_bookings: ListCoachBookings<B, L, D, C, G, P>,
     tokens: T,
 ) -> Router
 where
@@ -167,13 +202,14 @@ where
     D: StudentDisplayNameLookup + 'static,
     C: Clock + 'static,
     G: BookingLessonGoalRepository + 'static,
+    P: BookingPracticeRepository + 'static,
     T: TokenVerifier + 'static,
 {
     let tokens: Arc<dyn TokenVerifier> = Arc::new(tokens);
     Router::new()
         .route(
             "/coaches/me/bookings",
-            get(list_my_coach_bookings::<B, L, D, C, G>),
+            get(list_my_coach_bookings::<B, L, D, C, G, P>),
         )
         .route_layer(require_role(&[Role::Coach]))
         .with_state(Arc::new(CoachBookingsState {

@@ -1,6 +1,6 @@
 //! 予約の「次までの練習」のコーチの保存（admin-web の `saveMyCoachBookingPractice`。
 //! `PUT /coaches/me/bookings/{booking_id}/practice`）、生徒の「やった」の記録・取り消し（student-app の
-//! `markMyBookingPracticeDone`・`unmarkMyBookingPracticeDone`。`POST`・`DELETE /bookings/{booking_id}/practice/done`）と、
+//! `markMyBookingPracticeDone`・`unmarkMyBookingPracticeDone`。`PUT`・`DELETE /bookings/{booking_id}/practice/done`）と、
 //! 2 つの一覧（`listMyCoachBookings` の `practice`・`practice_editable_from`・`previous_practice`、`listMyBookings` の
 //! `practice`・`previous_practice`）を、保存先を Postgres にした組み立て（`server::router_with_postgres`）で通す。
 //! 受け入れの試験（作り手より先に書いた）。
@@ -321,20 +321,21 @@ async fn save_mark_unmark_and_both_lists_in_postgres(pool: PgPool) {
 
     // 記録（1 時間後）: done_at が付く。もう一度（2 時間後）でも 200 で、done_at は最初のまま
     let hour_later = router_at(&world.pool, STARTED + 3600);
-    let (status, marked) = done(&hour_later, Method::POST, first, Some(&world.student)).await;
+    let (status, marked) = done(&hour_later, Method::PUT, first, Some(&world.student)).await;
     assert_eq!(status, StatusCode::OK, "{marked}");
     assert_eq!(marked["done_at"], "2026-10-27T04:00:00Z", "{marked}");
     assert_eq!(marked["body"], saved["body"]);
     assert_eq!(marked["updated_at"], saved["updated_at"]);
     let two_hours_later = router_at(&world.pool, STARTED + 7200);
-    let (status, again) = done(&two_hours_later, Method::POST, first, Some(&world.student)).await;
+    let (status, again) = done(&two_hours_later, Method::PUT, first, Some(&world.student)).await;
     assert_eq!(status, StatusCode::OK, "{again}");
     assert_eq!(again, marked);
-    // 2 か所（自分の予約と次の回の前回）・コーチの一覧も同じ表示
-    let mine = my_list(&two_hours_later, &world).await;
+    // 2 か所（自分の予約と次の回の前回）・コーチの一覧も同じ表示（一覧は 2 枠目がまだ始まっていない時刻で読む。
+    // 2 時間後は 2 枠目が開始後・3 枠目が開始ちょうどで、次の回が無く previous_practice は載らない）
+    let mine = my_list(&router, &world).await;
     assert_eq!(item(&mine, first)["practice"], marked);
     assert_eq!(item(&mine, second)["previous_practice"]["practice"], marked);
-    let coaches = coach_list(&two_hours_later, &world).await;
+    let coaches = coach_list(&router, &world).await;
     assert_eq!(item(&coaches, first)["practice"], marked);
     assert_eq!(
         item(&coaches, second)["previous_practice"]["practice"],
@@ -364,7 +365,7 @@ async fn save_mark_unmark_and_both_lists_in_postgres(pool: PgPool) {
             json!({ "body": "トスを 20 回", "updated_at": "2026-10-27T05:00:00Z", "done_at": null })
         );
     }
-    let mine = my_list(&two_hours_later, &world).await;
+    let mine = my_list(&router, &world).await;
     assert!(item(&mine, first)["practice"]["done_at"].is_null());
     assert!(item(&mine, second)["previous_practice"]["practice"]["done_at"].is_null());
     // 予約そのものには出ない
@@ -434,7 +435,7 @@ async fn refusals_in_postgres_leave_nothing_saved(pool: PgPool) {
     }
 
     // 生徒の記録・取り消し: 練習がまだ無いので、自分の予約でも 404。生徒以外は 403、トークンなしは 401
-    for method in [Method::POST, Method::DELETE] {
+    for method in [Method::PUT, Method::DELETE] {
         for id in [first.as_str(), second.as_str(), missing, "not-a-uuid"] {
             let (status, body) = done(&router, method.clone(), id, Some(&world.student)).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{method} {id}: {body}");
@@ -454,7 +455,7 @@ async fn refusals_in_postgres_leave_nothing_saved(pool: PgPool) {
     // 他人の予約は 404（練習があっても）。ここで練習を 1 件残して確かめる
     let (status, saved) = coach_put(&router, first, &world.coach, "別の生徒には見えない").await;
     assert_eq!(status, StatusCode::OK, "{saved}");
-    for method in [Method::POST, Method::DELETE] {
+    for method in [Method::PUT, Method::DELETE] {
         let (status, body) = done(&router, method, first, Some(&world.other_student)).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
     }
@@ -489,7 +490,7 @@ async fn a_cancelled_booking_drops_its_practice_from_both_lists(pool: PgPool) {
         assert!(!list.to_string().contains("消える予約の練習"), "{list}");
     }
     assert!(item(&coach_list(&router, &world).await, first)["practice_editable_from"].is_null());
-    for method in [Method::POST, Method::DELETE] {
+    for method in [Method::PUT, Method::DELETE] {
         let (status, body) = done(&router, method, first, Some(&world.student)).await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
         assert_eq!(body["code"], "invalid_booking_state", "{body}");
@@ -553,7 +554,7 @@ async fn a_save_and_a_mark_at_the_same_time_keep_both(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     let (saved, marked) = tokio::join!(
         coach_put(&router, first, &world.coach, "書き直した本文"),
-        done(&router, Method::POST, first, Some(&world.student)),
+        done(&router, Method::PUT, first, Some(&world.student)),
     );
     assert_eq!(
         (saved.0, marked.0),

@@ -1,14 +1,14 @@
 //! 予約の「次までの練習」（glossary の `booking_practice`）の HTTP の口の統合テスト。
 //! コーチの保存（admin-web の `saveMyCoachBookingPractice`。`PUT /coaches/me/bookings/{booking_id}/practice`）、生徒の
 //! 「やった」の記録・取り消し（student-app の `markMyBookingPracticeDone`・`unmarkMyBookingPracticeDone`。
-//! `POST`・`DELETE /bookings/{booking_id}/practice/done`）と、それを載せる 2 つの一覧（admin-web の `listMyCoachBookings` の
+//! `PUT`・`DELETE /bookings/{booking_id}/practice/done`）と、それを載せる 2 つの一覧（admin-web の `listMyCoachBookings` の
 //! `practice`・`practice_editable_from`・`previous_practice`、student-app の `listMyBookings` の `practice`・`previous_practice`）、
 //! 本部の一覧・詳細（`listBookings`・`getBooking`）に出ないこと（D5）を、application の in_memory の偽物で組み、応答を契約
 //! （OpenAPI）で検査する。
 //!
 //! 受け入れの試験（作り手より先に書いた）。作り手が満たす形:
 //! - `interface::coach_booking_practices_router(SaveMyCoachBookingPractice, tokens) -> Router`（コーチだけ。PUT）
-//! - `interface::my_booking_practices_router(MarkMyBookingPracticeDone, tokens) -> Router`（生徒だけ。POST・DELETE）
+//! - `interface::my_booking_practices_router(MarkMyBookingPracticeDone, tokens) -> Router`（生徒だけ。PUT・DELETE）
 //! - `interface::my_bookings_router(ListMyBookings<..>.with_practices(practices), tokens)`・
 //!   `interface::coach_bookings_router(ListCoachBookings<..>.with_practices(practices), tokens)`
 //! - 断る順（router の順）: `require_role` の 403 → `booking_id_uuid` の 404 → 本文の 422（コーチの保存だけ。無い予約でも 422 が先）→
@@ -204,7 +204,7 @@ async fn cancel(bookings: &InMemoryBookingRepository, id: u128, student: &str) {
         .unwrap();
 }
 
-/// コーチ `coach` が時刻 `at` に予約 `id` へ書いたことにして、保存先に直に入れる（開始の前後は見ない）。
+/// コーチ `coach` が時刻 `at` に予約 `id` へ書いたことにして、保存先に直に入れる（`at` は予約の開始以降にする。規則は本番と同じ）。
 async fn seed(
     practices: &InMemoryBookingPracticeRepository,
     id: u128,
@@ -278,7 +278,7 @@ async fn app() -> App {
         CANCELLED_FUTURE,
         COACH,
         "消える予約の練習",
-        nov1(3),
+        nov1(11),
     )
     .await;
     seed(
@@ -438,7 +438,7 @@ async fn put(app: &App, booking: u128, token: &str, body: &str) -> (StatusCode, 
     (status, value)
 }
 
-/// 記録（`POST`）・取り消し（`DELETE`）。`path_id` は生の文字列。契約は student-app。
+/// 記録（`PUT`）・取り消し（`DELETE`）。`path_id` は生の文字列。契約は student-app。
 async fn done_raw(
     app: &App,
     method: Method,
@@ -466,7 +466,7 @@ async fn done_raw(
 }
 
 async fn mark(app: &App, booking: u128, token: &str) -> (StatusCode, Value) {
-    let (status, value, _) = done_raw(app, Method::POST, &id_of(booking), Some(token)).await;
+    let (status, value, _) = done_raw(app, Method::PUT, &id_of(booking), Some(token)).await;
     (status, value)
 }
 
@@ -733,7 +733,7 @@ async fn mark_and_unmark_are_idempotent_and_keep_the_body() {
 #[tokio::test]
 async fn mark_and_unmark_refuse_in_the_documented_order() {
     let app = app().await;
-    for method in [Method::POST, Method::DELETE] {
+    for method in [Method::PUT, Method::DELETE] {
         // 生徒以外は 403（id が不正でも先）。トークンなしは 401
         for token in [COACH_TOKEN, HEADQUARTERS] {
             for path_id in [id_of(PREV), "not-a-uuid".to_string()] {

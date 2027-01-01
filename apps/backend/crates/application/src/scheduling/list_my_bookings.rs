@@ -6,14 +6,23 @@ use std::{
 use domain::{
     entitlement::TrialUsage,
     identity::AccountId,
-    scheduling::{Booking, BookingId, BookingLessonGoal, BookingStatus, CancellationPolicy, Slot},
+    scheduling::{
+        Booking, BookingId, BookingLessonGoal, BookingPractice, BookingStatus, CancellationPolicy,
+        PreviousPracticeLessons, Slot,
+    },
 };
 
 use super::{
-    BookingLessonGoalRepository, BookingRepository, CoachIntroductionLookup, MyBookingList,
-    NoBookingLessonGoals, QuotaGate,
+    BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
+    CoachIntroductionLookup, MyBookingList, NoBookingLessonGoals, NoBookingPractices, QuotaGate,
 };
 use crate::{Unavailable, clock::Clock, entitlement::TrialUsageLookup};
+
+/// 一覧の練習（予約ごとの練習と、次の回ごとの前回の練習）。
+type PracticesOfList = (
+    BTreeMap<BookingId, BookingPractice>,
+    BTreeMap<BookingId, (BookingId, BookingPractice)>,
+);
 
 /// 本人の予約の一覧のユースケース（student-app の `listMyBookings`。生徒だけが呼ぶ）。
 ///
@@ -28,13 +37,14 @@ use crate::{Unavailable, clock::Clock, entitlement::TrialUsageLookup};
 /// （キャンセル済みの予約の分は添えない）。生徒には、今書ける予約の書ける境目（[`BookingLessonGoal::editable_until`]）も添える。
 /// 保存先は [`Self::with_lesson_goals`] で差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。
 /// 読むだけで何も変えない。
-pub struct ListMyBookings<B, I, G, T, C, L = NoBookingLessonGoals> {
+pub struct ListMyBookings<B, I, G, T, C, L = NoBookingLessonGoals, P = NoBookingPractices> {
     bookings: B,
     coaches: I,
     quota: G,
     trial_usage: T,
     clock: C,
     lesson_goals: L,
+    practices: P,
 }
 
 impl<B, I, G, T, C> ListMyBookings<B, I, G, T, C>
@@ -53,13 +63,14 @@ where
             trial_usage,
             clock,
             lesson_goals: NoBookingLessonGoals,
+            practices: NoBookingPractices,
         }
     }
 }
 
-impl<B, I, G, T, C, L> ListMyBookings<B, I, G, T, C, L> {
+impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P> {
     /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
-    pub fn with_lesson_goals<L2>(self, lesson_goals: L2) -> ListMyBookings<B, I, G, T, C, L2> {
+    pub fn with_lesson_goals<L2>(self, lesson_goals: L2) -> ListMyBookings<B, I, G, T, C, L2, P> {
         ListMyBookings {
             bookings: self.bookings,
             coaches: self.coaches,
@@ -67,11 +78,25 @@ impl<B, I, G, T, C, L> ListMyBookings<B, I, G, T, C, L> {
             trial_usage: self.trial_usage,
             clock: self.clock,
             lesson_goals,
+            practices: self.practices,
+        }
+    }
+
+    /// 「次までの練習」の保存先を `practices` に差し替える。
+    pub fn with_practices<P2>(self, practices: P2) -> ListMyBookings<B, I, G, T, C, L, P2> {
+        ListMyBookings {
+            bookings: self.bookings,
+            coaches: self.coaches,
+            quota: self.quota,
+            trial_usage: self.trial_usage,
+            clock: self.clock,
+            lesson_goals: self.lesson_goals,
+            practices,
         }
     }
 }
 
-impl<B, I, G, T, C, L> ListMyBookings<B, I, G, T, C, L>
+impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P>
 where
     B: BookingRepository,
     I: CoachIntroductionLookup,
@@ -79,6 +104,7 @@ where
     T: TrialUsageLookup,
     C: Clock,
     L: BookingLessonGoalRepository,
+    P: BookingPracticeRepository,
 {
     pub async fn execute(&self, student_id: AccountId) -> Result<MyBookingList, Unavailable> {
         let now = self.clock.now();
@@ -121,6 +147,8 @@ where
                 BookingLessonGoal::editable_until(booking).map(|until| (booking.id(), until))
             })
             .collect();
+        let (practices, previous_practices) = self.practices_of(&items, now).await?;
+        let previous_practice_starts_at = previous_starts_at(&items, &previous_practices);
         Ok(MyBookingList {
             items,
             coaches,
@@ -128,7 +156,48 @@ where
             trial_available,
             lesson_goals,
             lesson_goal_editable_until,
+            practices,
+            previous_practices,
+            previous_practice_starts_at,
         })
+    }
+
+    /// 練習を 1 回の読みで引く。読む予約は、キャンセル済みでない予約と、前回の回（[`PreviousPracticeLessons::pick`]）。
+    async fn practices_of(
+        &self,
+        items: &[(Booking, Slot)],
+        now: std::time::SystemTime,
+    ) -> Result<PracticesOfList, Unavailable> {
+        let bookings: Vec<Booking> = items.iter().map(|(booking, _)| booking.clone()).collect();
+        let picked = PreviousPracticeLessons::pick(&bookings, now);
+        let ids: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .chain(picked.values().copied())
+            .collect();
+        if ids.is_empty() {
+            return Ok(Default::default());
+        }
+        let found = self.practices.find_many(&ids).await?;
+        let practices = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .filter_map(|(booking, _)| {
+                found
+                    .get(&booking.id())
+                    .map(|practice| (booking.id(), practice.clone()))
+            })
+            .collect();
+        let previous_practices = picked
+            .into_iter()
+            .filter_map(|(next, previous)| {
+                found
+                    .get(&previous)
+                    .map(|practice| (next, (previous, practice.clone())))
+            })
+            .collect();
+        Ok((practices, previous_practices))
     }
 
     /// `items` のキャンセル済みでない予約の「やりたいこと」を、保存先から 1 回だけ読む。
@@ -160,6 +229,22 @@ where
         let usage = self.trial_usage.find_trial_usage(student_id).await?;
         Ok(Booking::is_trial_available(student_id, bookings(), usage))
     }
+}
+
+/// 前回の回の開始時刻（前回の回の予約 ID ごと）。前回の回は `items` のどれか。
+fn previous_starts_at(
+    items: &[(Booking, Slot)],
+    previous_practices: &BTreeMap<BookingId, (BookingId, BookingPractice)>,
+) -> BTreeMap<BookingId, std::time::SystemTime> {
+    previous_practices
+        .values()
+        .filter_map(|(previous, _)| {
+            items
+                .iter()
+                .find(|(booking, _)| booking.id() == *previous)
+                .map(|(booking, _)| (*previous, booking.starts_at()))
+        })
+        .collect()
 }
 
 #[cfg(test)]

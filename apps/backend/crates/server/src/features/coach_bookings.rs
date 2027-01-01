@@ -15,7 +15,8 @@ pub(super) fn router<P: Ports>(ports: &P) -> Router {
             ProfileStudentDisplayNameLookup::new(ports.accounts()),
             ports.clock(),
         )
-        .with_lesson_goals(ports.booking_lesson_goals()),
+        .with_lesson_goals(ports.booking_lesson_goals())
+        .with_practices(ports.booking_practices()),
         ports.tokens(),
     )
 }

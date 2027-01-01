@@ -7,15 +7,24 @@ use std::{
 use domain::{
     identity::AccountId,
     live_lesson::{LiveLessonSession, SessionStatus},
-    scheduling::{Booking, BookingId, BookingStatus, Slot},
+    scheduling::{
+        Booking, BookingId, BookingPractice, BookingStatus, PreviousPracticeLessons, Slot,
+    },
 };
 use time::Date;
 
 use super::{
-    BookingLessonGoalRepository, BookingRepository, CoachBookingList, ListBookingsError,
-    NoBookingLessonGoals, StudentDisplayNameLookup, calendar_day,
+    BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository, CoachBookingList,
+    ListBookingsError, NoBookingLessonGoals, NoBookingPractices, StudentDisplayNameLookup,
+    calendar_day,
 };
 use crate::{Unavailable, clock::Clock, live_lesson::LiveLessonSessionRepository};
+
+/// 一覧の練習（予約ごとの練習と、次の回ごとの前回の練習）。
+type PracticesOfList = (
+    BTreeMap<BookingId, BookingPractice>,
+    BTreeMap<BookingId, (BookingId, BookingPractice)>,
+);
 
 /// コーチの自分の予約の一覧のユースケース（admin-web の `listMyCoachBookings`。コーチだけが呼ぶ）。
 ///
@@ -29,12 +38,13 @@ use crate::{Unavailable, clock::Clock, live_lesson::LiveLessonSessionRepository}
 /// 終了したセッション（本部が終わらせたものを含む）は添えない。予約の「やりたいこと」は [`BookingLessonGoalRepository`] から
 /// 予約の ID をまとめて 1 回だけ引いて添える（キャンセル済みの予約の分は添えない）。保存先は [`Self::with_lesson_goals`] で
 /// 差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。読むだけで何も変えない。
-pub struct ListCoachBookings<B, L, D, C, G = NoBookingLessonGoals> {
+pub struct ListCoachBookings<B, L, D, C, G = NoBookingLessonGoals, P = NoBookingPractices> {
     bookings: B,
     sessions: L,
     students: D,
     clock: C,
     lesson_goals: G,
+    practices: P,
 }
 
 /// コーチの自分の予約の一覧の条件。どれも省ける。
@@ -60,30 +70,45 @@ where
             students,
             clock,
             lesson_goals: NoBookingLessonGoals,
+            practices: NoBookingPractices,
         }
     }
 }
 
-impl<B, L, D, C, G> ListCoachBookings<B, L, D, C, G> {
+impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P> {
     /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
-    pub fn with_lesson_goals<G2>(self, lesson_goals: G2) -> ListCoachBookings<B, L, D, C, G2> {
+    pub fn with_lesson_goals<G2>(self, lesson_goals: G2) -> ListCoachBookings<B, L, D, C, G2, P> {
         ListCoachBookings {
             bookings: self.bookings,
             sessions: self.sessions,
             students: self.students,
             clock: self.clock,
             lesson_goals,
+            practices: self.practices,
+        }
+    }
+
+    /// 「次までの練習」の保存先を `practices` に差し替える。
+    pub fn with_practices<P2>(self, practices: P2) -> ListCoachBookings<B, L, D, C, G, P2> {
+        ListCoachBookings {
+            bookings: self.bookings,
+            sessions: self.sessions,
+            students: self.students,
+            clock: self.clock,
+            lesson_goals: self.lesson_goals,
+            practices,
         }
     }
 }
 
-impl<B, L, D, C, G> ListCoachBookings<B, L, D, C, G>
+impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P>
 where
     B: BookingRepository,
     L: LiveLessonSessionRepository,
     D: StudentDisplayNameLookup,
     C: Clock,
     G: BookingLessonGoalRepository,
+    P: BookingPracticeRepository,
 {
     pub async fn execute(
         &self,
@@ -96,20 +121,15 @@ where
         } else {
             Some(calendar_day::period(query.from, query.to, now)?)
         };
+        // 前回の回は期間の外にありうるので、期間で絞っても全予約を読んで「前回の回」を選ぶ（items の絞り方は変えない）
+        let all = self.bookings.bookings_of_coach(coach_id).await?;
         let mut items = match dates {
-            None => self.bookings.bookings_of_coach(coach_id).await?,
-            Some((_, _, period)) => {
-                let mut items = self
-                    .bookings
-                    .bookings_of_coach_starting_between(
-                        coach_id,
-                        period.starts_at(),
-                        period.ends_at(),
-                    )
-                    .await?;
-                items.retain(|(_, slot)| period.includes(slot.starts_at()));
-                items
-            }
+            None => all.clone(),
+            Some((_, _, period)) => all
+                .iter()
+                .filter(|(_, slot)| period.includes(slot.starts_at()))
+                .cloned()
+                .collect(),
         };
         items.sort_by_key(|(booking, slot)| {
             (
@@ -140,6 +160,22 @@ where
         } else {
             self.lesson_goals.find_many(&lesson_goal_ids).await?
         };
+        let (practices, previous_practices) = self.practices_of(&items, &all, now).await?;
+        // 前回の回は期間の外にありうるので、開始時刻は全予約から引く
+        let previous_practice_starts_at = previous_practices
+            .values()
+            .filter_map(|(previous, _)| {
+                all.iter()
+                    .find(|(booking, _)| booking.id() == *previous)
+                    .map(|(booking, _)| (*previous, booking.starts_at()))
+            })
+            .collect();
+        let practice_editable_from = items
+            .iter()
+            .filter_map(|(booking, _)| {
+                BookingPractice::editable_from(booking).map(|from| (booking.id(), from))
+            })
+            .collect();
         Ok(CoachBookingList {
             from: dates.map(|(from, _, _)| from),
             to: dates.map(|(_, to, _)| to),
@@ -147,7 +183,54 @@ where
             students,
             sessions,
             lesson_goals,
+            practices,
+            practice_editable_from,
+            previous_practices,
+            previous_practice_starts_at,
         })
+    }
+
+    /// 練習を 1 回の読みで引く。読む予約は、`items` のキャンセル済みでない予約と、`items` に入った次の回の前回の回。
+    async fn practices_of(
+        &self,
+        items: &[(Booking, Slot)],
+        all: &[(Booking, Slot)],
+        now: SystemTime,
+    ) -> Result<PracticesOfList, Unavailable> {
+        let bookings: Vec<Booking> = all.iter().map(|(booking, _)| booking.clone()).collect();
+        let listed: BTreeSet<BookingId> = items.iter().map(|(booking, _)| booking.id()).collect();
+        let picked: BTreeMap<BookingId, BookingId> = PreviousPracticeLessons::pick(&bookings, now)
+            .into_iter()
+            .filter(|(next, _)| listed.contains(next))
+            .collect();
+        let own: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        let ids: BTreeSet<BookingId> = own
+            .iter()
+            .copied()
+            .chain(picked.values().copied())
+            .collect();
+        if ids.is_empty() {
+            return Ok(Default::default());
+        }
+        let found = self.practices.find_many(&ids).await?;
+        let practices = found
+            .iter()
+            .filter(|(id, _)| own.contains(id))
+            .map(|(id, practice)| (*id, practice.clone()))
+            .collect();
+        let previous_practices = picked
+            .into_iter()
+            .filter_map(|(next, previous)| {
+                found
+                    .get(&previous)
+                    .map(|practice| (next, (previous, practice.clone())))
+            })
+            .collect();
+        Ok((practices, previous_practices))
     }
 
     /// `items` の予約のうち、確定済みで枠の開始時刻（`now` まで）を過ぎた予約が結び付いた通話中のセッション（予約 ID
