@@ -734,6 +734,8 @@ void main() {
       'free_cancel_until',
       'lesson_goal',
       'lesson_goal_editable_until',
+      'practice',
+      'previous_practice',
     ]);
     final myBooking =
         (schemas['MyBooking'] as YamlMap)['properties'] as YamlMap;
@@ -747,6 +749,9 @@ void main() {
       requiredOf('MyBooking'),
       isNot(contains('lesson_goal_editable_until')),
     );
+    // 「次までの練習」も任意の項目
+    expect(requiredOf('MyBooking'), isNot(contains('practice')));
+    expect(requiredOf('MyBooking'), isNot(contains('previous_practice')));
     // BookingLessonGoal.fromJson が読む項目
     expect(propertiesOf('BookingLessonGoal'), ['body', 'updated_at']);
     expect(requiredOf('BookingLessonGoal'), ['body', 'updated_at']);
