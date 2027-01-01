@@ -39,6 +39,7 @@ mod live_lesson_quota;
 mod live_lesson_sessions;
 mod low_rated_reviews;
 mod messaging;
+mod my_booking_lesson_goals;
 mod notifications;
 mod overdue_live_lesson_sessions;
 mod pending_video_reviews;

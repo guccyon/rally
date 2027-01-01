@@ -21,7 +21,8 @@ use application::{
     profile::CoachProfileRepository,
     review::LessonReviewRepository,
     scheduling::{
-        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository, SlotRepository,
+        BookingLessonGoalRepository, BookingRepository, CoachAcceptanceRepository,
+        CoachLeaveRepository, SlotRepository,
     },
 };
 
@@ -49,6 +50,7 @@ pub(crate) struct Assembly<
     Y,
     U,
     I,
+    GL,
     C,
     A,
     V,
@@ -57,7 +59,8 @@ pub(crate) struct Assembly<
     T,
     O,
 > {
-    pub(crate) repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I>,
+    pub(crate) repositories:
+        Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL>,
     pub(crate) clock: C,
     pub(crate) analytics: A,
     pub(crate) video_call: V,
@@ -67,8 +70,8 @@ pub(crate) struct Assembly<
     pub(crate) login_code_mailer: O,
 }
 
-impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, C, A, V, P, D, T, O> Ports
-    for Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, C, A, V, P, D, T, O>
+impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, C, A, V, P, D, T, O> Ports
+    for Assembly<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, C, A, V, P, D, T, O>
 where
     R: AccountRepository + CoachProfileRepository + LoginCodeRepository + Clone + 'static,
     S: SlotRepository + Clone + 'static,
@@ -89,6 +92,7 @@ where
     Y: CoachStudentNoteRepository + Clone + 'static,
     U: CoachStudentLookup + Clone + 'static,
     I: CoachReplyPhraseRepository + Clone + 'static,
+    GL: BookingLessonGoalRepository + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     V: VideoCallProvider + Clone + 'static,
@@ -114,6 +118,7 @@ where
     type CoachStudentNotes = Y;
     type CoachStudents = U;
     type CoachReplyPhrases = I;
+    type BookingLessonGoals = GL;
     type Announcements = H;
     type AnnouncementDrafts = F;
     type Clock = C;
@@ -182,6 +187,10 @@ where
 
     fn coach_student_notes(&self) -> Y {
         self.repositories.coach_student_notes.clone()
+    }
+
+    fn booking_lesson_goals(&self) -> GL {
+        self.repositories.booking_lesson_goals.clone()
     }
 
     fn coach_reply_phrases(&self) -> I {

@@ -21,7 +21,8 @@ use application::{
     profile::CoachProfileRepository,
     review::LessonReviewRepository,
     scheduling::{
-        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository, SlotRepository,
+        BookingLessonGoalRepository, BookingRepository, CoachAcceptanceRepository,
+        CoachLeaveRepository, SlotRepository,
     },
 };
 
@@ -49,6 +50,7 @@ pub(crate) trait Ports {
     type FavoriteCoaches: FavoriteCoachRepository + Clone + 'static;
     type CoachStudentNotes: CoachStudentNoteRepository + Clone + 'static;
     type CoachStudents: CoachStudentLookup + Clone + 'static;
+    type BookingLessonGoals: BookingLessonGoalRepository + Clone + 'static;
     type CoachReplyPhrases: CoachReplyPhraseRepository + Clone + 'static;
     type Announcements: AnnouncementRepository + Clone + 'static;
     type AnnouncementDrafts: AnnouncementDraftRepository + Clone + 'static;
@@ -76,6 +78,8 @@ pub(crate) trait Ports {
     fn favorite_coaches(&self) -> Self::FavoriteCoaches;
     /// コーチが生徒ごとに残す自分だけのメモ。
     fn coach_student_notes(&self) -> Self::CoachStudentNotes;
+    /// 生徒が予約ごとに書く「やりたいこと」。
+    fn booking_lesson_goals(&self) -> Self::BookingLessonGoals;
     /// コーチが返信に呼び出すためにためておく定型文。
     fn coach_reply_phrases(&self) -> Self::CoachReplyPhrases;
     /// コーチの「自分の生徒」と、その生徒のレッスンの日時（予約・動画の保存先から読む）。
