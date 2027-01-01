@@ -508,6 +508,20 @@ final screens = <Screen>[
     await t.tap(find.text('保存する'));
     await t.pumpAndSettle();
   }, api: () => _api(myBookings: _lessonGoalBookings())),
+  // 「次までの練習」の段（tk-151）: これからのカード（前の回の練習。まだ）の下と、これまでのカード（やった）の下
+  Screen('my-bookings-practice', '自分の予約: 次までの練習の段', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+  }, api: () => _api(myBookings: _practiceBookings())),
+  // 「やったと記録する」を押した直後（タグが「やった」に変わり、2 か所が同じ表示。成功の知らせをボタンの下に出す）
+  Screen('my-bookings-practice-done', '自分の予約: 練習をやったと記録した後', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    final button = find.text('やったと記録する').first;
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
+  }, api: () => _api(myBookings: _practiceBookings())),
   Screen(
     'my-videos',
     '自分の動画',
@@ -540,6 +554,28 @@ List<MyBooking> _lessonGoalBookings() => [
     bookingId: 'booking-goal-closed',
     startsIn: const Duration(hours: 10),
     lessonGoalEditableUntil: Fixtures.now.subtract(const Duration(minutes: 1)),
+  ),
+];
+
+/// 「次までの練習」の見本: これから（前の回の練習が付く。まだ）・これまで（残した回。まだ）・これまで（やった）
+List<MyBooking> _practiceBookings() => [
+  Fixtures.myBooking(
+    bookingId: 'booking-practice-next',
+    startsIn: const Duration(days: 3),
+    previousPractice: Fixtures.previousPractice(
+      bookingId: 'booking-practice-past',
+      startsIn: const Duration(days: -4),
+    ),
+  ),
+  Fixtures.myBooking(
+    bookingId: 'booking-practice-past',
+    startsIn: const Duration(days: -4),
+    practice: Fixtures.practice(),
+  ),
+  Fixtures.myBooking(
+    bookingId: 'booking-practice-done',
+    startsIn: const Duration(days: -11),
+    practice: Fixtures.practice(body: 'バックハンドの素振りを 30 回', done: true),
   ),
 ];
 

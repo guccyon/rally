@@ -38,6 +38,12 @@ abstract interface class StudentApi {
     String body,
   );
 
+  /// `markMyBookingPracticeDone`（PUT /bookings/{booking_id}/practice/done）。[bookingId] は練習を残した回の予約。冪等
+  Future<BookingPractice> markMyBookingPracticeDone(String bookingId);
+
+  /// `unmarkMyBookingPracticeDone`（DELETE /bookings/{booking_id}/practice/done）。冪等
+  Future<BookingPractice> unmarkMyBookingPracticeDone(String bookingId);
+
   /// `startLiveLessonSession`（POST /live-lesson-sessions）
   Future<LiveLessonSession> startLiveLessonSession(
     StartLiveLessonSessionRequest body,

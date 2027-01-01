@@ -85,6 +85,24 @@ class HttpStudentApi implements StudentApi {
   );
 
   @override
+  Future<BookingPractice> markMyBookingPracticeDone(String bookingId) async =>
+      BookingPractice.fromJson(
+        await _send(
+          'PUT',
+          '/bookings/${Uri.encodeComponent(bookingId)}/practice/done',
+        ),
+      );
+
+  @override
+  Future<BookingPractice> unmarkMyBookingPracticeDone(String bookingId) async =>
+      BookingPractice.fromJson(
+        await _send(
+          'DELETE',
+          '/bookings/${Uri.encodeComponent(bookingId)}/practice/done',
+        ),
+      );
+
+  @override
   Future<LiveLessonSession> startLiveLessonSession(
     StartLiveLessonSessionRequest body,
   ) async => LiveLessonSession.fromJson(
