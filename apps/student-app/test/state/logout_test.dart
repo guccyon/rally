@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/models.dart';
+import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/app.dart';
 import 'package:rally_student_app/device/local_media.dart';
 import 'package:rally_student_app/session/session_store.dart';
@@ -315,35 +316,120 @@ void main() {
       expect(api.calls, callsBefore);
     });
 
-    testWidgets('次の人が別のタブで登録しても、このタブに前の生徒は出ず、次の人の登録の結果は消さない', (tester) async {
+    /// 次の人のホームになり、前の生徒の状態（チャット・予約・契約）が出ない
+    void expectNextPersonHome(ProviderContainer container) {
+      expect(find.text('中学生ゆうきさん、こんにちは'), findsOneWidget);
+      expect(find.text('山田さん、こんにちは'), findsNothing);
+      expect(find.text('アカウント登録'), findsNothing);
+      final state = container.read(studentFlowProvider);
+      expect(state.step, FlowStep.home);
+      expect(state.accessToken, nextPerson.accessToken);
+      expect(state.student!.displayName, nextPerson.student.displayName);
+      expect(container.read(chatProvider).thread, isNull);
+      expect(container.read(chatProvider).messages, isNull);
+    }
+
+    /// サーバーは次の人のトークンに次の人を返す
+    FakeStudentApi nextPersonApi() =>
+        FakeStudentApi()..student = nextPerson.student;
+
+    testWidgets('次の人が別のタブで登録したら、ログアウトで登録の画面になったタブは次の人のホームになり、前の生徒は出ない', (
+      tester,
+    ) async {
       final store = savedStore();
-      final api = FakeStudentApi();
+      final api = nextPersonApi();
       final container = await openThread(tester, api, store);
 
       store.replaceElsewhere(null);
       await tester.pumpAndSettle();
+      expectLoggedOut(container);
       store.replaceElsewhere(nextPerson);
       await tester.pumpAndSettle();
 
-      expectLoggedOut(container);
+      expectNextPersonHome(container);
+      // 次の人の分はこのタブが消さない・上書きしない（再読み込みしても次の人のホームが出る）
       expect(store.read()!.accessToken, nextPerson.accessToken);
+      expect(store.read()!.student.displayName, nextPerson.student.displayName);
     });
 
-    testWidgets('ログアウトの知らせを受けずに次の人の登録だけが届いても、前の生徒のトークンを捨てて前の生徒として送れない', (
+    testWidgets('最初から登録の画面のタブにも、先に登録した人の登録が届いたらその人のホームになる', (tester) async {
+      final store = MemorySessionStore();
+      final api = nextPersonApi();
+      final container = await openApp(tester, api, store);
+      expect(find.text('アカウント登録'), findsOneWidget);
+
+      store.replaceElsewhere(nextPerson);
+      await tester.pumpAndSettle();
+
+      expectNextPersonHome(container);
+      expect(store.read()!.accessToken, nextPerson.accessToken);
+      expect(api.requests.whereType<RegisterAccountRequest>(), isEmpty);
+      // ホームの欄は次の人のトークンでサーバーから読み直す（ADR 0010）
+      expect(api.calls.first, 'getMyStudentProfile');
+      expect(
+        api.calls,
+        containsAll(['listMessageThreads', 'getMyEntitlement']),
+      );
+    });
+
+    testWidgets('ログアウトの知らせを受けずに次の人の登録だけが届いても、前の生徒の状態は残らず次の人のホームになる', (
       tester,
     ) async {
       final store = savedStore();
-      final api = FakeStudentApi();
+      final api = nextPersonApi();
       final container = await openThread(tester, api, store);
 
       store.replaceElsewhere(nextPerson);
       await tester.pumpAndSettle();
 
-      expectLoggedOut(container);
+      expectNextPersonHome(container);
       expect(store.read()!.accessToken, nextPerson.accessToken);
-      // メッセージ欄はもうなく、送る操作もスレッドがないので送らない
+      // 前の生徒のメッセージ欄はもうなく、前の生徒として送れない
       expect(find.text('送信する'), findsNothing);
       expect(api.requests.whereType<SendMessageRequest>(), isEmpty);
+    });
+
+    testWidgets('残したものが消えただけなら登録の画面のままで、サーバーには何も送らない（登録の画面のタブ）', (
+      tester,
+    ) async {
+      final store = MemorySessionStore();
+      final api = FakeStudentApi();
+      final container = await openApp(tester, api, store);
+      final callsBefore = List.of(api.calls);
+
+      store.replaceElsewhere(null);
+      await tester.pumpAndSettle();
+
+      expectLoggedOut(container);
+      expect(api.calls, callsBefore);
+    });
+
+    testWidgets('切り替えのときトークンが無効（401）なら登録の画面になり、次の人の分は起動時と同じく消える', (
+      tester,
+    ) async {
+      final store = MemorySessionStore();
+      final api = FakeStudentApi(
+        failures: const {
+          'getMyStudentProfile': StudentApiException(
+            statusCode: 401,
+            error: ApiError(
+              code: ErrorCode.unauthorized,
+              message: 'unauthorized',
+            ),
+          ),
+        },
+      );
+      final container = await openApp(tester, api, store);
+
+      store.replaceElsewhere(nextPerson);
+      await tester.pumpAndSettle();
+
+      expectLoggedOut(container);
+      expect(store.raw, isNull);
+      expect(
+        container.read(studentFlowProvider).errorMessage,
+        'ログインの有効期限が切れました。登録からやり直してください。',
+      );
     });
 
     testWidgets('ほかのタブが同じ生徒のまま残し直しただけ（表示名を変えたなど）なら、このタブはそのまま', (tester) async {
