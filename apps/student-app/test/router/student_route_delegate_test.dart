@@ -187,6 +187,44 @@ void main() {
     expect(history.leftApp, isFalse);
   });
 
+  testWidgets(
+    '「やりたいこと」を書く画面の端末の「戻る」は、何も書いていなければ自分の予約へ戻り、書きかけなら確認を出して書く画面にとどまる（tk-144）',
+    (tester) async {
+      final bookings = [
+        Fixtures.myBooking(
+          bookingId: 'b1',
+          startsIn: const Duration(days: 3),
+          lessonGoalEditableUntil: Fixtures.now.add(const Duration(days: 3)),
+        ),
+      ];
+      final (history, api) = await openApp(
+        tester,
+        api: FakeStudentApi(myBookings: bookings, lessonCompletions: const []),
+      );
+      await register(tester);
+      await tester.tap(find.byTooltip('自分の予約'));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'やりたいことを書く');
+      expect(find.byTooltip('自分の予約に戻る'), findsOneWidget);
+
+      // 書いていなければ、確認なしで自分の予約へ
+      await history.back();
+      expect(history.leftApp, isFalse);
+      expect(find.text('書いた内容を捨てますか？'), findsNothing);
+      expect(find.byTooltip('自分の予約を閉じる'), findsOneWidget);
+
+      // 書きかけなら、確認を出して書く画面にとどまる
+      await tapText(tester, 'やりたいことを書く');
+      await tester.enterText(find.byType(TextField), '書きかけ');
+      await tester.pump();
+      await history.back();
+      expect(history.leftApp, isFalse);
+      expect(find.text('書いた内容を捨てますか？'), findsOneWidget);
+      expect(find.byTooltip('自分の予約に戻る'), findsOneWidget);
+      expect(api.lessonGoalBodies, isEmpty);
+    },
+  );
+
   testWidgets('アプリバーでホームに戻ったあとの「戻る」も、ホームにとどまる', (tester) async {
     final (history, _) = await openApp(tester);
     await register(tester);

@@ -468,6 +468,46 @@ final screens = <Screen>[
     await t.tap(button);
     await t.pumpAndSettle();
   }, api: () => _api(myBookings: Fixtures.myBookings)),
+  // 「やりたいこと」の段（tk-144）: 記入済み（抜粋）・未記入（「—」と入口）・入口のない（境目を過ぎた）予約が並ぶ見本。
+  // 保存した直後の成功の知らせは、S2 の「保存する」を押したあとの画面（下の lesson-goal-saved）で撮る
+  Screen('my-bookings-lesson-goal', '自分の予約: やりたいことの段', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+  }, api: () => _api(myBookings: _lessonGoalBookings())),
+  // 書く画面（未記入の入口から。空で「保存する」は無効）
+  Screen('lesson-goal', 'やりたいことを書く', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    final button = find.text('やりたいことを書く').first;
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
+  }, api: () => _api(myBookings: _lessonGoalBookings())),
+  // 書き直し（記入済みの入口から。前に保存した文が入っている）
+  Screen('lesson-goal-rewrite', 'やりたいことを書く（書き直し）', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    final button = find.text('書き直す').first;
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
+  }, api: () => _api(myBookings: _lessonGoalBookings())),
+  // 保存した直後の自分の予約（成功の知らせと、記入済みに変わった抜粋）
+  Screen('lesson-goal-saved', '自分の予約: やりたいことを保存した後', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    final button = find.text('やりたいことを書く').first;
+    await t.ensureVisible(button);
+    await t.tap(button);
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byType(TextField),
+      'フォアハンドのフォームを見てほしい。\nサーブのトスが安定しない。',
+    );
+    await t.pump();
+    await t.tap(find.text('保存する'));
+    await t.pumpAndSettle();
+  }, api: () => _api(myBookings: _lessonGoalBookings())),
   Screen(
     'my-videos',
     '自分の動画',
@@ -477,6 +517,29 @@ final screens = <Screen>[
     },
     // 返却済み（添削が返ってきた動画の欄）と添削待ち（添削を待っている動画の欄）の両方が入る見本
     api: () => _api(myVideos: Fixtures.myVideos),
+  ),
+];
+
+/// 「やりたいこと」の見本: 記入済み・未記入（どちらも書ける）・境目を過ぎて入口のない予約（開始の近い順に、未記入が先頭）
+List<MyBooking> _lessonGoalBookings() => [
+  Fixtures.myBooking(
+    bookingId: 'booking-goal-unwritten',
+    startsIn: const Duration(days: 2),
+    lessonGoalEditableUntil: Fixtures.now.add(const Duration(days: 2)),
+  ),
+  Fixtures.myBooking(
+    bookingId: 'booking-goal-written',
+    startsIn: const Duration(days: 4),
+    lessonGoal: BookingLessonGoal(
+      body: 'バックハンドが安定しないので、打つ前の構え方を見てほしい。\n試合では、緊張するとラケットが振り切れなくなる。',
+      updatedAt: Fixtures.now.subtract(const Duration(hours: 3)),
+    ),
+    lessonGoalEditableUntil: Fixtures.now.add(const Duration(days: 4)),
+  ),
+  Fixtures.myBooking(
+    bookingId: 'booking-goal-closed',
+    startsIn: const Duration(hours: 10),
+    lessonGoalEditableUntil: Fixtures.now.subtract(const Duration(minutes: 1)),
   ),
 ];
 

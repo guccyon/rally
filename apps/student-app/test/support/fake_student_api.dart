@@ -95,6 +95,18 @@ class FakeStudentApi implements StudentApi {
   /// true にすると、`listMyBookings` の応答に `trial_available` を載せない（古いサーバーの応答）
   bool omitTrialAvailable = false;
 
+  /// true にすると、`listMyBookings` の予約 1 件ごとの `lesson_goal`・`lesson_goal_editable_until` を載せない
+  /// （古い backend の応答。[omitTrialAvailable] と同じ流儀）。`saveMyBookingLessonGoal` の書き込みは残る
+  bool omitLessonGoal = false;
+
+  /// `saveMyBookingLessonGoal` が受けた本文を呼ばれた順に残す（失敗させた呼び出しも残る）。
+  /// アプリが送る本文（前後の空白を除いたもの）を確かめる
+  final List<String> lessonGoalBodies = [];
+
+  /// `saveMyBookingLessonGoal` を、予約の ID ごとに失敗させる。[failures] の `saveMyBookingLessonGoal` より先に見る。
+  /// 409 の 2 種（[Fixtures.bookingAlreadyStarted]・[Fixtures.invalidBookingState]）を別々の予約で確かめるときに使う
+  final Map<String, StudentApiException> lessonGoalFailures = {};
+
   /// 通話セッションの今の状態（`startLiveLessonSession` と `getLiveLessonSession` が返す）。既定はコーチが入室済みの通話中。
   /// コーチの入室待ちから始めるなら [Fixtures.sessionAwaitingCoach] を入れ、あとで [Fixtures.sessionInProgress] に替えると
   /// 取り直しでコーチの入室を知る
@@ -299,7 +311,10 @@ class FakeStudentApi implements StudentApi {
     Future<MyBookingList> answer() => _answer(
       'listMyBookings',
       () => MyBookingList(
-        bookings: [...myBookings],
+        bookings: [
+          for (final item in myBookings)
+            omitLessonGoal ? _withoutLessonGoal(item) : item,
+        ],
         trialAvailable: omitTrialAvailable ? null : trialAvailable,
         clockOffset: clockOffset,
       ),
@@ -307,6 +322,57 @@ class FakeStudentApi implements StudentApi {
     // 門がなければ呼ばれた順のまま [calls] に残す（待つと、並べて読む欄の順が入れ替わる）
     final gate = myBookingsGate;
     return gate == null ? answer() : gate.future.then((_) => answer());
+  }
+
+  MyBooking _withoutLessonGoal(MyBooking item) => MyBooking(
+    booking: item.booking,
+    slot: item.slot,
+    cancelConsumesQuota: item.cancelConsumesQuota,
+    freeCancelUntil: item.freeCancelUntil,
+  );
+
+  /// `PUT /bookings/{booking_id}/lesson-goal`（`saveMyBookingLessonGoal`）。
+  /// 本文を [lessonGoalBodies] に残し、書けた予約の `lessonGoal` を置き換えて（次の `listMyBookings` に出る）、書いた内容を返す。
+  /// 予約がない・キャンセル済み・始まっている（[Fixtures.now] が境目以降）ときは、サーバーと同じ 404・409 を返す。
+  /// 注: `StudentApi` に `saveMyBookingLessonGoal` が足されたら、実装の担い手が `@override` を付ける
+  /// （足される前にこのファイルを読み込める（既存の試験を壊さない）よう、今は付けていない）。
+  Future<BookingLessonGoal> saveMyBookingLessonGoal(
+    String bookingId,
+    String body,
+  ) {
+    lessonGoalBodies.add(body);
+    final byBooking = lessonGoalFailures[bookingId];
+    if (byBooking != null) {
+      return _answer<BookingLessonGoal>(
+        'saveMyBookingLessonGoal',
+        () => throw byBooking,
+        bookingId,
+      );
+    }
+    return _answer('saveMyBookingLessonGoal', () {
+      final index = myBookings.indexWhere(
+        (b) => b.booking.bookingId == bookingId,
+      );
+      if (index < 0) throw Fixtures.entitlementNotFound;
+      final item = myBookings[index];
+      if (item.booking.status == BookingStatus.cancelled) {
+        throw Fixtures.invalidBookingState;
+      }
+      final until = item.lessonGoalEditableUntil;
+      if (until != null && !Fixtures.now.isBefore(until)) {
+        throw Fixtures.bookingAlreadyStarted;
+      }
+      final goal = BookingLessonGoal(body: body, updatedAt: Fixtures.now);
+      myBookings[index] = MyBooking(
+        booking: item.booking,
+        slot: item.slot,
+        cancelConsumesQuota: item.cancelConsumesQuota,
+        freeCancelUntil: item.freeCancelUntil,
+        lessonGoal: goal,
+        lessonGoalEditableUntil: item.lessonGoalEditableUntil,
+      );
+      return goal;
+    }, bookingId);
   }
 
   /// `cancelBooking` が受けた answer を呼ばれた順に残す（答えなしは null。失敗させた呼び出しも残る）
@@ -706,6 +772,24 @@ abstract final class Fixtures {
     ),
   );
 
+  /// 始まった予約に「やりたいこと」を書いた（`booking_already_started`）の 409
+  static const bookingAlreadyStarted = StudentApiException(
+    statusCode: 409,
+    error: ApiError(
+      code: ErrorCode.bookingAlreadyStarted,
+      message: 'booking already started',
+    ),
+  );
+
+  /// キャンセル済みの予約に「やりたいこと」を書いた（`invalid_booking_state`）の 409
+  static const invalidBookingState = StudentApiException(
+    statusCode: 409,
+    error: ApiError(
+      code: ErrorCode.invalidBookingState,
+      message: 'invalid booking state',
+    ),
+  );
+
   /// 入力の不備（`validation_failed`）の 422
   static const validationFailed = StudentApiException(
     statusCode: 422,
@@ -856,6 +940,8 @@ abstract final class Fixtures {
   );
 
   /// 自分の予約の一覧の 1 件。スロットは [now] から [startsIn] 後に始まる 1 時間（過去なら負の値）。
+  /// 「やりたいこと」は既定で載せない（[lessonGoal]＝null、[lessonGoalEditableUntil]＝null は古い backend の応答と同じで、
+  /// 書く入口が出ない）。書ける予約にするときは [lessonGoalEditableUntil]（サーバーが決める境目。既定の backend は開始時刻）を渡す。
   /// キャンセル規定の見込みはサーバーと同じ規則で [now] から出す（キャンセル済みは null と null、
   /// 月額の受講権のない生徒（[subscribed] が false）は false と null、ほかは開始の 24 時間前を境目に）
   static MyBooking myBooking({
@@ -866,6 +952,8 @@ abstract final class Fixtures {
     String? coachDisplayName = '佐藤',
     BookingLessonMenu? lessonMenu,
     bool subscribed = true,
+    BookingLessonGoal? lessonGoal,
+    DateTime? lessonGoalEditableUntil,
   }) {
     final startsAt = now.add(startsIn);
     final cancelled = status == BookingStatus.cancelled;
@@ -877,6 +965,8 @@ abstract final class Fixtures {
           ? null
           : freeCancelUntil != null && !now.isBefore(freeCancelUntil),
       freeCancelUntil: freeCancelUntil,
+      lessonGoal: lessonGoal,
+      lessonGoalEditableUntil: lessonGoalEditableUntil,
       booking: Booking(
         bookingId: bookingId,
         slotId: 'slot-$bookingId',

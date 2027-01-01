@@ -1213,4 +1213,99 @@ void main() {
       );
     });
   });
+
+  group('saveMyBookingLessonGoal（PUT /bookings/{booking_id}/lesson-goal。tk-144）', () {
+    test(
+      '本文を JSON の body で PUT し、Bearer を付け、保存した内容（body・updated_at）を読む',
+      () async {
+        final api = apiReplying(200, {
+          'body': 'サーブを見てほしい\nトスが安定しない',
+          'updated_at': '2026-10-26T03:00:00Z',
+        });
+
+        final goal = await api.saveMyBookingLessonGoal(
+          'b1',
+          'サーブを見てほしい\nトスが安定しない',
+        );
+
+        expect(sent.single.method, 'PUT');
+        expect(
+          sent.single.url.toString(),
+          'http://api.test/bookings/b1/lesson-goal',
+        );
+        expect(sent.single.headers['Authorization'], 'Bearer mock.student.x');
+        expect(jsonDecode(sent.single.body), {'body': 'サーブを見てほしい\nトスが安定しない'});
+        expect(goal.body, 'サーブを見てほしい\nトスが安定しない');
+        expect(goal.updatedAt, DateTime.utc(2026, 10, 26, 3));
+      },
+    );
+
+    for (final (status, code, expected) in [
+      (409, 'booking_already_started', ErrorCode.bookingAlreadyStarted),
+      (409, 'invalid_booking_state', ErrorCode.invalidBookingState),
+      (422, 'validation_failed', ErrorCode.validationFailed),
+      (404, 'not_found', ErrorCode.notFound),
+    ]) {
+      test(
+        '$status $code は StudentApiException にし、契約のコードを取り違えない（409 の 2 種は別のコード）',
+        () async {
+          final api = apiReplying(status, {'code': code, 'message': code});
+
+          final error = await api
+              .saveMyBookingLessonGoal('b1', '書く')
+              .then<Object?>((_) => null, onError: (Object e) => e);
+
+          expect(error, isA<StudentApiException>());
+          expect((error as StudentApiException).statusCode, status);
+          expect(error.error!.code, expected);
+        },
+      );
+    }
+
+    test('listMyBookings は lesson_goal と lesson_goal_editable_until を読み、載っていない予約は null のまま（古い backend）', () async {
+      final booking = {
+        'booking_id': 'b1',
+        'slot_id': 'sl1',
+        'student_id': 's1',
+        'coach_id': 'c1',
+        'is_trial': false,
+        'status': 'confirmed',
+        'starts_at': '2026-10-28T03:00:00Z',
+        'created_at': '2026-10-26T03:00:00Z',
+        'confirmed_at': '2026-10-26T03:00:00Z',
+        'cancelled_at': null,
+      };
+      final slot = {
+        'slot_id': 'sl1',
+        'coach_id': 'c1',
+        'sport': 'tennis',
+        'starts_at': '2026-10-28T03:00:00Z',
+        'ends_at': '2026-10-28T04:00:00Z',
+        'capacity': 1,
+        'remaining_seats': 1,
+      };
+      final list = await apiReplying(200, {
+        'bookings': [
+          {
+            'booking': booking,
+            'slot': slot,
+            'lesson_goal': {
+              'body': '書いた',
+              'updated_at': '2026-10-26T04:00:00Z',
+            },
+            'lesson_goal_editable_until': '2026-10-28T03:00:00Z',
+          },
+          {'booking': booking, 'slot': slot},
+        ],
+      }).listMyBookings();
+
+      expect(list.bookings[0].lessonGoal!.body, '書いた');
+      expect(
+        list.bookings[0].lessonGoalEditableUntil,
+        DateTime.utc(2026, 10, 28, 3),
+      );
+      expect(list.bookings[1].lessonGoal, isNull);
+      expect(list.bookings[1].lessonGoalEditableUntil, isNull);
+    });
+  });
 }

@@ -375,4 +375,41 @@ void main() {
       expect(stateOf(c).myBookings, hasLength(4));
     });
   });
+
+  group('キャンセルの作り直し（tk-144・条件 8）', () {
+    test('キャンセルした予約以外の「やりたいこと」と境目は、キャンセルのあとも一覧に残る', () async {
+      final until = Fixtures.now.add(const Duration(days: 3));
+      final keep = BookingLessonGoal(
+        body: '残る文',
+        updatedAt: Fixtures.now.subtract(const Duration(hours: 1)),
+      );
+      final c = await loaded([
+        Fixtures.myBooking(
+          bookingId: 'gone',
+          startsIn: const Duration(days: 2),
+          lessonGoalEditableUntil: until,
+        ),
+        Fixtures.myBooking(
+          bookingId: 'keep',
+          startsIn: const Duration(days: 3),
+          lessonGoal: keep,
+          lessonGoalEditableUntil: until,
+        ),
+      ]);
+
+      await notifierOf(c).cancelBooking(stateOf(c).myBookings!.first.booking);
+
+      final kept = stateOf(c).myBookings!
+          .firstWhere((b) => b.booking.bookingId == 'keep');
+      expect(kept.lessonGoal!.body, '残る文');
+      expect(kept.lessonGoal!.updatedAt, keep.updatedAt);
+      expect(kept.lessonGoalEditableUntil, until);
+      expect(kept.booking.status, BookingStatus.confirmed);
+      // キャンセルした予約は応答で置き換わる（スロットはそのまま）
+      final gone = stateOf(c).myBookings!
+          .firstWhere((b) => b.booking.bookingId == 'gone');
+      expect(gone.booking.status, BookingStatus.cancelled);
+      expect(gone.slot.slotId, 'slot-gone');
+    });
+  });
 }
