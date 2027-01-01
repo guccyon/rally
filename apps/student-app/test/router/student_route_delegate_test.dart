@@ -193,8 +193,10 @@ void main() {
       final bookings = [
         Fixtures.myBooking(
           bookingId: 'b1',
-          startsIn: const Duration(days: 3),
-          lessonGoalEditableUntil: Fixtures.now.add(const Duration(days: 3)),
+          // この試験のアプリは実際の時計で動くので、開始も境目も実際の今から数える（Fixtures.now は過去になる）
+          startsIn:
+              DateTime.now().difference(Fixtures.now) + const Duration(days: 3),
+          lessonGoalEditableUntil: DateTime.now().add(const Duration(days: 3)),
         ),
       ];
       final (history, api) = await openApp(

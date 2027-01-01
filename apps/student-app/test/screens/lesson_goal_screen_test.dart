@@ -395,7 +395,7 @@ void main() {
     });
 
     testWidgets('読み直した一覧で、書けなくなった予約は入口が無く「これまでの予約」に移る', (tester) async {
-      final api = FakeStudentApi(myBookings: [writable()]);
+      final api = FakeStudentApi(myBookings: [writable()], failures: {});
       await openBookings(tester, api);
       await openWriter(tester, 'booking-goal');
       await type(tester, '間に合わなかった');

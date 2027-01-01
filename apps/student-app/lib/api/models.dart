@@ -565,6 +565,24 @@ class MyBooking {
   /// 書けない予約と、載っていない応答（後から足した項目）は null
   final DateTime? lessonGoalEditableUntil;
 
+  /// 一部だけ差し替えた写し。[lessonGoal] の null は「差し替えない」（書いた文を消す操作は無い）
+  MyBooking copyWith({
+    Booking? booking,
+    Slot? slot,
+    bool? cancelConsumesQuota,
+    DateTime? freeCancelUntil,
+    BookingLessonGoal? lessonGoal,
+    DateTime? lessonGoalEditableUntil,
+  }) => MyBooking(
+    booking: booking ?? this.booking,
+    slot: slot ?? this.slot,
+    cancelConsumesQuota: cancelConsumesQuota ?? this.cancelConsumesQuota,
+    freeCancelUntil: freeCancelUntil ?? this.freeCancelUntil,
+    lessonGoal: lessonGoal ?? this.lessonGoal,
+    lessonGoalEditableUntil:
+        lessonGoalEditableUntil ?? this.lessonGoalEditableUntil,
+  );
+
   factory MyBooking.fromJson(Map<String, dynamic> json) => MyBooking(
     booking: Booking.fromJson(json['booking'] as Map<String, dynamic>),
     slot: Slot.fromJson(json['slot'] as Map<String, dynamic>),

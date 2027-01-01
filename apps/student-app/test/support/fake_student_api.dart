@@ -336,6 +336,7 @@ class FakeStudentApi implements StudentApi {
   /// 予約がない・キャンセル済み・始まっている（[Fixtures.now] が境目以降）ときは、サーバーと同じ 404・409 を返す。
   /// 注: `StudentApi` に `saveMyBookingLessonGoal` が足されたら、実装の担い手が `@override` を付ける
   /// （足される前にこのファイルを読み込める（既存の試験を壊さない）よう、今は付けていない）。
+  @override
   Future<BookingLessonGoal> saveMyBookingLessonGoal(
     String bookingId,
     String body,
