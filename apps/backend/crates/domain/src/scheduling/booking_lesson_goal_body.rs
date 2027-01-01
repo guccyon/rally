@@ -20,3 +20,64 @@ impl BookingLessonGoalBody {
         &self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trims_and_keeps_newlines() {
+        assert_eq!(
+            BookingLessonGoalBody::parse("  サーブを見てほしい\n二つ目は後で  \n")
+                .unwrap()
+                .as_str(),
+            "サーブを見てほしい\n二つ目は後で"
+        );
+    }
+
+    #[test]
+    fn empty_or_blank_only_is_empty() {
+        for raw in ["", " ", "\n\t", " \n\t　"] {
+            assert_eq!(
+                BookingLessonGoalBody::parse(raw),
+                Err(BookingLessonGoalBodyError::Empty),
+                "{raw:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn counts_chars_not_bytes_up_to_300() {
+        assert_eq!(BookingLessonGoalBody::MAX_CHARS, 300);
+        // 1 文字 3 バイトの文字で 300 文字（900 バイト）は通る
+        assert!(BookingLessonGoalBody::parse(&"あ".repeat(300)).is_ok());
+        assert_eq!(
+            BookingLessonGoalBody::parse(&"あ".repeat(301)),
+            Err(BookingLessonGoalBodyError::TooLong { max: 300 })
+        );
+        // 絵文字（1 スカラー値 4 バイト）も 1 文字
+        assert!(BookingLessonGoalBody::parse(&"😀".repeat(300)).is_ok());
+        assert_eq!(
+            BookingLessonGoalBody::parse(&"😀".repeat(301)),
+            Err(BookingLessonGoalBodyError::TooLong { max: 300 })
+        );
+    }
+
+    #[test]
+    fn surrounding_whitespace_is_not_counted() {
+        let raw = format!(" \n{}\n ", "あ".repeat(300));
+        assert_eq!(
+            BookingLessonGoalBody::parse(&raw)
+                .unwrap()
+                .as_str()
+                .chars()
+                .count(),
+            300
+        );
+        // 途中の空白と改行は数える
+        assert_eq!(
+            BookingLessonGoalBody::parse(&format!("{}\n{}", "あ".repeat(150), "い".repeat(150))),
+            Err(BookingLessonGoalBodyError::TooLong { max: 300 })
+        );
+    }
+}
