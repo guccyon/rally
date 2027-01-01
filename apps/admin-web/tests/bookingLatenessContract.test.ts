@@ -172,21 +172,48 @@ describe("足した項目は任意で、本部の Booking には足さない", (
     expect(JSON.stringify(b)).not.toContain("lateness");
   });
 
-  test("本部の一覧（listBookings・getBooking）の応答に lateness が無い", () => {
-    const pick = (doc: any, id: string) =>
-      Object.values(doc.paths)
-        .flatMap((p: any) => Object.values(p))
-        .find((op: any) => op?.operationId === id) as any;
-    for (const [doc, id] of [
-      [admin, "listBookings"],
-      [admin, "getBooking"],
-    ] as const) {
-      const op = pick(doc, id);
-      if (op) expect(JSON.stringify(op.responses)).not.toContain("lateness");
+  test("本部の一覧（listBookings）・詳細（getBooking）の応答が辿るスキーマに lateness も late を含む項目も無い", () => {
+    const ops = Object.values(admin.paths).flatMap((p: any) =>
+      Object.values(p),
+    ) as any[];
+    const collect = (node: any, names: Set<string>) => {
+      if (node === null || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach((n) => collect(n, names));
+        return;
+      }
+      if (typeof node.$ref === "string") {
+        const name = node.$ref.replace("#/components/schemas/", "");
+        if (names.has(name)) return;
+        names.add(name);
+        collect(aSchemas[name], names);
+        return;
+      }
+      for (const v of Object.values(node)) collect(v, names);
+    };
+    const names = new Set<string>();
+    for (const id of ["listBookings", "getBooking"]) {
+      const op = ops.find((o) => o?.operationId === id);
+      expect(op, `${id} が admin-web の openapi に無い`).toBeDefined();
+      const schema = op.responses["200"].content["application/json"].schema;
+      expect(schema).toBeDefined();
+      collect(schema, names);
     }
-    for (const name of ["BookingList", "BookingWithSlot", "BookingDetail"]) {
-      if (aSchemas[name])
-        expect(JSON.stringify(aSchemas[name])).not.toContain("lateness");
+    for (const n of [
+      "HeadquartersBookingList",
+      "HeadquartersBooking",
+      "HeadquartersBookingDetail",
+      "Booking",
+    ]) {
+      expect([...names]).toContain(n);
+    }
+    for (const n of names) {
+      expect(aSchemas[n], `${n} のスキーマが無い`).toBeDefined();
+      const keys = Object.keys(aSchemas[n].properties ?? {});
+      expect(
+        keys.filter((k) => k.includes("lateness") || k.includes("late")),
+        `${n} に lateness 系の項目がある`,
+      ).toEqual([]);
     }
   });
 
