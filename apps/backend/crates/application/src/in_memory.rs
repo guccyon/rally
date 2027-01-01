@@ -30,8 +30,9 @@ use domain::{
     review::{LessonReview, LessonReviewId, LessonReviewReply, LowRatedReviewHandling},
     scheduling::{
         Booking, BookingId, BookingLessonGoal, BookingLessonGoalError, BookingPeriod,
-        CoachAcceptance, CoachAcceptanceChange, CoachAcceptanceStatus, CoachCalendar, CoachLeave,
-        CoachLeaveId, SchedulingError, SeriesOccurrence, SeriesOccurrenceOutcome, Slot, SlotId,
+        BookingPractice, BookingPracticeError, CoachAcceptance, CoachAcceptanceChange,
+        CoachAcceptanceStatus, CoachCalendar, CoachLeave, CoachLeaveId, SchedulingError,
+        SeriesOccurrence, SeriesOccurrenceOutcome, Slot, SlotId,
     },
 };
 
@@ -75,9 +76,10 @@ use crate::{
     profile::CoachProfileRepository,
     review::{InsertReviewError, LessonReviewRepository, lesson_review_id_uuid},
     scheduling::{
-        AddToCalendarError, BookingLessonGoalRepository, BookingRepository,
-        CoachAcceptanceRepository, CoachLeaveRepository, ReserveSlotError,
-        SaveBookingLessonGoalError, SaveCoachLeaveError, SlotCriteria, SlotRepository,
+        AddToCalendarError, BookingLessonGoalRepository, BookingPracticeRepository,
+        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository,
+        MarkBookingPracticeError, ReserveSlotError, SaveBookingLessonGoalError,
+        SaveBookingPracticeError, SaveCoachLeaveError, SlotCriteria, SlotRepository,
         UpdateBookingError, UpdateCoachAcceptanceError, UpdateSlotError, booking_id_uuid,
         coach_leave_id_uuid, slot_id_uuid,
     },
@@ -456,6 +458,84 @@ impl BookingLessonGoalRepository for InMemoryBookingLessonGoalRepository {
             .map_err(SaveBookingLessonGoalError::Rejected)?;
         goals.insert(booking_id, goal.clone());
         Ok(goal)
+    }
+}
+
+/// [`BookingPracticeRepository`] のインメモリ実装。予約は渡した [`InMemoryBookingRepository`] と共有する。複製は同じ中身を共有する。
+#[derive(Debug, Clone)]
+pub struct InMemoryBookingPracticeRepository {
+    bookings: InMemoryBookingRepository,
+    practices: Arc<Mutex<BTreeMap<BookingId, BookingPractice>>>,
+}
+
+impl InMemoryBookingPracticeRepository {
+    pub fn new(bookings: InMemoryBookingRepository) -> Self {
+        Self {
+            bookings,
+            practices: Arc::default(),
+        }
+    }
+}
+
+impl BookingPracticeRepository for InMemoryBookingPracticeRepository {
+    async fn find_many(
+        &self,
+        booking_ids: &BTreeSet<BookingId>,
+    ) -> Result<BTreeMap<BookingId, BookingPractice>, Unavailable> {
+        let practices = self.practices.lock().unwrap();
+        Ok(booking_ids
+            .iter()
+            .filter_map(|id| practices.get(id).map(|p| (*id, p.clone())))
+            .collect())
+    }
+
+    async fn save_body<F>(
+        &self,
+        booking_id: BookingId,
+        write: F,
+    ) -> Result<BookingPractice, SaveBookingPracticeError>
+    where
+        F: FnOnce(
+                &Booking,
+                Option<&BookingPractice>,
+            ) -> Result<BookingPractice, BookingPracticeError>
+            + Send,
+    {
+        let booking = self
+            .bookings
+            .find(booking_id)
+            .await
+            .map_err(SaveBookingPracticeError::Unavailable)?
+            .ok_or(SaveBookingPracticeError::BookingNotFound)?;
+        let mut practices = self.practices.lock().unwrap();
+        let practice = write(&booking, practices.get(&booking_id))
+            .map_err(SaveBookingPracticeError::Rejected)?;
+        practices.insert(booking_id, practice.clone());
+        Ok(practice)
+    }
+
+    async fn save_done<F>(
+        &self,
+        booking_id: BookingId,
+        change: F,
+    ) -> Result<BookingPractice, MarkBookingPracticeError>
+    where
+        F: FnOnce(
+                &Booking,
+                Option<&BookingPractice>,
+            ) -> Result<BookingPractice, MarkBookingPracticeError>
+            + Send,
+    {
+        let booking = self
+            .bookings
+            .find(booking_id)
+            .await
+            .map_err(MarkBookingPracticeError::Unavailable)?
+            .ok_or(MarkBookingPracticeError::BookingNotFound)?;
+        let mut practices = self.practices.lock().unwrap();
+        let changed = change(&booking, practices.get(&booking_id))?;
+        practices.insert(booking_id, changed.clone());
+        Ok(changed)
     }
 }
 

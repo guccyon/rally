@@ -10,7 +10,8 @@
 //! [`RecentLessonMenuBookings`] の 1 か所（生徒ごとの数 [`RecentStudentBookings`] も同じ期間を使う）。直近に予約のないメニューに絞る条件は
 //! [`UnbookedLessonMenuFilter`]。本部が見る生徒の一覧で、生徒がそのコーチを予約したことがあるかの数え方は
 //! [`CoachBookedStudents`] の 1 か所。本部が見るコーチ 1 人の直近にキャンセルされた予約の数の数え方は
-//! [`CoachRecentCancelledBookingCount`] の 1 か所。
+//! [`CoachRecentCancelledBookingCount`] の 1 か所。コーチがレッスンのあとに残す「次までの練習」は [`BookingPractice`]（本文は [`BookingPracticeBody`]。
+//! 残せる境目は [`BookingPractice::editable_from`] の 1 か所）、次の回に出す前回の回は [`PreviousPracticeLessons::pick`] の 1 か所（ADR 0024）。
 //! コーチが新しい予約を受け付けるか（受付中・停止中。本部が止める・再開する）は [`CoachAcceptance`]、止めた・再開した記録は
 //! [`CoachAcceptanceChange`]（止めた記録は理由 [`CoachSuspensionReason`] を持つ）。コーチのお休み（本部が期間の予約を
 //! まとめてキャンセルし、枠を取り下げた記録）は [`CoachLeave`]（依頼は [`CoachLeaveRequest`]、生徒への一言は
@@ -30,6 +31,10 @@ mod booking_lesson_goal_body_error;
 mod booking_lesson_goal_error;
 mod booking_lesson_menu;
 mod booking_period;
+mod booking_practice;
+mod booking_practice_body;
+mod booking_practice_body_error;
+mod booking_practice_error;
 mod booking_status;
 mod booking_status_change;
 mod cancel_reason_filter;
@@ -50,6 +55,7 @@ mod coach_leave_targets;
 mod coach_recent_cancelled_booking_count;
 mod coach_suspension_reason;
 mod next_action;
+mod previous_practice_lessons;
 mod recent_lesson_menu_bookings;
 mod recent_student_bookings;
 mod scheduling_error;
@@ -79,6 +85,10 @@ pub use booking_lesson_goal_body_error::BookingLessonGoalBodyError;
 pub use booking_lesson_goal_error::BookingLessonGoalError;
 pub use booking_lesson_menu::BookingLessonMenu;
 pub use booking_period::BookingPeriod;
+pub use booking_practice::BookingPractice;
+pub use booking_practice_body::BookingPracticeBody;
+pub use booking_practice_body_error::BookingPracticeBodyError;
+pub use booking_practice_error::BookingPracticeError;
 pub use booking_status::BookingStatus;
 pub use booking_status_change::BookingStatusChange;
 pub use cancel_reason_filter::CancelReasonFilter;
@@ -99,6 +109,7 @@ pub use coach_leave_targets::CoachLeaveTargets;
 pub use coach_recent_cancelled_booking_count::CoachRecentCancelledBookingCount;
 pub use coach_suspension_reason::CoachSuspensionReason;
 pub use next_action::NextAction;
+pub use previous_practice_lessons::PreviousPracticeLessons;
 pub use recent_lesson_menu_bookings::RecentLessonMenuBookings;
 pub use recent_student_bookings::RecentStudentBookings;
 pub use scheduling_error::SchedulingError;
