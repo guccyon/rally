@@ -68,5 +68,5 @@
 
 ## 影響
 
-- 今回（契約・文書の PR）: 両 openapi・`apps/admin-web/src/api/schema.ts`・契約の試験、生徒アプリの `ErrorCode` の写し 2 行（`models.dart` の `bookingAlreadyStarted` と `error_message.dart` の switch。`contract_test.dart` が契約の enum と `ErrorCode.values` の一致を見て、switch が網羅的なので、契約を足すとこの 2 行が要る）、用語集・ストーリー 2 本・この ADR。backend・画面は実装していない。
+- 今回（契約・文書の PR）: 両 openapi・`apps/admin-web/src/api/schema.ts`・契約の試験、生徒アプリの `ErrorCode` の写し 2 行（`models.dart` の `bookingAlreadyStarted` と `error_message.dart` の switch。`contract_test.dart` が契約の enum と `ErrorCode.values` の一致を見て、switch が網羅的なので、契約を足すとこの 2 行が要る）、用語集・ストーリー 2 本・この ADR。生徒アプリの `lib/api/models.dart` には、`MyBooking.fromJson` で `lesson_goal`（新しいクラス `BookingLessonGoal`）と `lesson_goal_editable_until` を読む処理を足し、`test/api/contract_test.dart`・`test/api/models_test.dart` の期待もそろえた。理由は、`contract_test.dart` が契約の `MyBooking` の項目とアプリが読む項目の完全一致を確かめるため、契約に項目を足すと同じ PR で読み取りを足す必要があること（K-0069）。画面と `saveMyBookingLessonGoal` の呼び出しは後続の tk-144（t-702）で作る。backend・画面は実装していない。
 - 続き: backend は tk-142（生徒の保存と一覧）・tk-143（コーチの一覧）、画面は tk-144（生徒アプリ）・tk-145（admin-web）。画面を足したら両アプリのキャプチャの一覧（`apps/student-app/screenshots/capture_test.dart`・`apps/admin-web/screenshots/screens.ts`）も同じ PR で直す。
