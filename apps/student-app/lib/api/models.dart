@@ -254,6 +254,7 @@ enum ErrorCode {
   liveLessonNotEntitled('live_lesson_not_entitled'),
   videoReviewNotEntitled('video_review_not_entitled'),
   bookingAlreadyStarted('booking_already_started'),
+  latenessNotYetNotifiable('lateness_not_yet_notifiable'),
 
   /// 契約にない（このアプリの版が知らない）値。契約の enum には含まれない。
   unknown('');
@@ -548,6 +549,9 @@ class MyBooking {
     this.lessonGoalEditableUntil,
     this.practice,
     this.previousPractice,
+    this.lateness,
+    this.latenessNotifiableFrom,
+    this.latenessNotifiableUntil,
   });
 
   final Booking booking;
@@ -574,6 +578,16 @@ class MyBooking {
   /// 直前の回でコーチが残した練習（この予約は「次のレッスン」）。無い・載っていない応答は null
   final PreviousBookingPractice? previousPractice;
 
+  /// 生徒が知らせた「遅れの知らせ」（glossary の booking_lateness）。知らせていない・キャンセル済み・載っていない応答は null
+  final BookingLateness? lateness;
+
+  /// この時刻ちょうど以降なら遅れを知らせられる境目（サーバーが決める。アプリは数え直さない）。
+  /// 確定済みでない予約と、載っていない応答（後から足した項目）は null
+  final DateTime? latenessNotifiableFrom;
+
+  /// この時刻より前なら遅れを知らせられる・取り消せる境目。確定済みでない予約と、載っていない応答は null
+  final DateTime? latenessNotifiableUntil;
+
   /// 一部だけ差し替えた写し。[lessonGoal] の null は「差し替えない」（書いた文を消す操作は無い）
   MyBooking copyWith({
     Booking? booking,
@@ -584,6 +598,9 @@ class MyBooking {
     DateTime? lessonGoalEditableUntil,
     BookingPractice? practice,
     PreviousBookingPractice? previousPractice,
+    BookingLateness? lateness,
+    DateTime? latenessNotifiableFrom,
+    DateTime? latenessNotifiableUntil,
   }) => MyBooking(
     booking: booking ?? this.booking,
     slot: slot ?? this.slot,
@@ -594,6 +611,11 @@ class MyBooking {
         lessonGoalEditableUntil ?? this.lessonGoalEditableUntil,
     practice: practice ?? this.practice,
     previousPractice: previousPractice ?? this.previousPractice,
+    lateness: lateness ?? this.lateness,
+    latenessNotifiableFrom:
+        latenessNotifiableFrom ?? this.latenessNotifiableFrom,
+    latenessNotifiableUntil:
+        latenessNotifiableUntil ?? this.latenessNotifiableUntil,
   );
 
   factory MyBooking.fromJson(Map<String, dynamic> json) => MyBooking(
@@ -617,7 +639,31 @@ class MyBooking {
         : PreviousBookingPractice.fromJson(
             json['previous_practice'] as Map<String, dynamic>,
           ),
+    lateness: json['lateness'] == null
+        ? null
+        : BookingLateness.fromJson(json['lateness'] as Map<String, dynamic>),
+    latenessNotifiableFrom: _dateTimeOrNull(json['lateness_notifiable_from']),
+    latenessNotifiableUntil: _dateTimeOrNull(
+      json['lateness_notifiable_until'],
+    ),
   );
+}
+
+/// `BookingLateness`（生徒が知らせた「遅れの知らせ」。`minutes` は 5・10・15・20・30 のどれか）
+class BookingLateness {
+  const BookingLateness({required this.minutes, required this.notifiedAt});
+
+  /// 遅れの見込み（分）
+  final int minutes;
+
+  /// 最後に知らせた（知らせ直した）時刻
+  final DateTime notifiedAt;
+
+  factory BookingLateness.fromJson(Map<String, dynamic> json) =>
+      BookingLateness(
+        minutes: json['minutes'] as int,
+        notifiedAt: _dateTime(json['notified_at']),
+      );
 }
 
 /// `BookingPractice`（コーチが残した次までの練習。`doneAt` が生徒が「やった」と記録した時刻）

@@ -1170,6 +1170,12 @@ export interface paths {
          *         間にほかのコーチの予約があっても同じコーチの直前の回で、ほかのコーチの練習は載らない。
          *         選び方は backend の domain の 1 か所で決め、生徒の `listMyBookings` と同じ規則を通る。本部の画面・API
          *         （`Booking`・`getBooking`・`listBookings`）には載せない
+         *     - 予約した生徒が知らせた「遅れの知らせ」（glossary の booking_lateness）があれば、その項目に `lateness`（`minutes`・
+         *       `notified_at`。`BookingLateness`）を載せる。任意で、載らないこともある（後から足した項目なので、載っていない応答を
+         *       受けたクライアントは「知らせなし」として扱う）。知らせていない・取り消した・キャンセル済みの予約には載せない。
+         *       開始後でもキャンセル済みでなければ載る。コーチが読むだけで、書く操作はここに無い（生徒が student-app の
+         *       `notifyMyBookingLateness`・`withdrawMyBookingLateness` で書く）。知らせられる境目の時刻・真偽は返さない。本部の画面・API
+         *       （`Booking`・`getBooking`・`listBookings`）には載せない。coach-app へ移すときは、この項目を同じ形で写す
          *     - 期間: 任意の `from`・`to`（予約されたスロットが開始する日付。日本時間。両端を含む）で絞れる（「来週の予約」だけを見る）。
          *       どちらも省けば今までどおり期間で絞らず、応答に `from` / `to` を載せない。どちらかを付けたときの日付の扱いと 422 の条件は
          *       `listBookings` と同じ: `from` の日本時間 0 時（含む）から `to` の翌日の日本時間 0 時（含まない）までに開始する予約。
@@ -3020,6 +3026,13 @@ export interface components {
              */
             practice_editable_from?: string | null;
             previous_practice?: components["schemas"]["PreviousBookingPractice"];
+            /**
+             * @description 予約した生徒が知らせた「遅れの知らせ」（glossary の booking_lateness）。知らせていない・取り消した・キャンセル済みの予約は
+             *     null（載らないこともある）。開始後もキャンセル済みでなければ載る。知らせられる境目の時刻は返さない（読むだけの項目）。
+             *     この一覧は移行期間の `x-deprecated-roles` の操作で、項目を足すだけで操作は足さない。coach-app へ移すときに同じ形で写す
+             *     （ADR 0026）。`Booking`・本部の一覧（`listBookings`・`getBooking`）には載せない
+             */
+            lateness?: components["schemas"]["BookingLateness"] | null;
         };
         /**
          * @description 予約 1 件にコーチが残した「次までの練習」（glossary の booking_practice）。student-app の `BookingPractice` と同じ形。
@@ -3062,6 +3075,22 @@ export interface components {
              *     （Unicode のスカラー値で数える）かを確かめる
              */
             body: string;
+        };
+        /**
+         * @description 予約 1 件に生徒が知らせた「遅れの知らせ」（glossary の booking_lateness）。student-app の `BookingLateness` と同じ形
+         *     （共有せず別々に定義する）。その予約の生徒が知らせていて、予約がキャンセル済みでないときだけ `CoachBooking.lateness` に載る
+         */
+        BookingLateness: {
+            /**
+             * @description 遅れの見込み（分）
+             * @enum {integer}
+             */
+            minutes: 5 | 10 | 15 | 20 | 30;
+            /**
+             * Format: date-time
+             * @description 最後に知らせた（知らせ直した）時刻
+             */
+            notified_at: string;
         };
         /**
          * @description 予約 1 件に生徒が付けた「やりたいこと」（glossary の booking_lesson_goal）。student-app の `BookingLessonGoal` と同じ形。

@@ -747,6 +747,9 @@ void main() {
       'lesson_goal_editable_until',
       'practice',
       'previous_practice',
+      'lateness',
+      'lateness_notifiable_from',
+      'lateness_notifiable_until',
     ]);
     final myBooking =
         (schemas['MyBooking'] as YamlMap)['properties'] as YamlMap;
@@ -763,6 +766,17 @@ void main() {
     // 「次までの練習」も任意の項目
     expect(requiredOf('MyBooking'), isNot(contains('practice')));
     expect(requiredOf('MyBooking'), isNot(contains('previous_practice')));
+    // 「遅れの知らせ」と知らせられる境目も任意の項目
+    for (final k in [
+      'lateness',
+      'lateness_notifiable_from',
+      'lateness_notifiable_until',
+    ]) {
+      expect(requiredOf('MyBooking'), isNot(contains(k)));
+    }
+    // BookingLateness.fromJson が読む項目（admin-web の契約と同じ形）
+    expect(propertiesOf('BookingLateness'), ['minutes', 'notified_at']);
+    expect(requiredOf('BookingLateness'), ['minutes', 'notified_at']);
     // BookingPractice・PreviousBookingPractice の項目（admin-web の契約と同じ形）
     expect(propertiesOf('BookingPractice'), ['body', 'updated_at', 'done_at']);
     expect(requiredOf('BookingPractice'), ['body', 'updated_at', 'done_at']);
