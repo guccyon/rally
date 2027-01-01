@@ -31,11 +31,16 @@ where
         let now = self.clock.now();
         self.practices
             .save_done(booking_id, move |booking, practice| {
+                // 練習が無くても、先に本人の予約か・キャンセル済みでないかを確かめる（契約の判定順）
+                BookingPractice::ensure_markable(booking, student_id)
+                    .map_err(MarkBookingPracticeError::Rejected)?;
+                let practice = practice.ok_or(MarkBookingPracticeError::PracticeNotFound)?;
                 if done {
                     practice.mark_done(booking, student_id, now)
                 } else {
                     practice.unmark_done(booking, student_id)
                 }
+                .map_err(MarkBookingPracticeError::Rejected)
             })
             .await
     }
@@ -139,18 +144,17 @@ mod tests {
             change: F,
         ) -> Result<BookingPractice, MarkBookingPracticeError>
         where
-            F: FnOnce(&Booking, &BookingPractice) -> Result<BookingPractice, BookingPracticeError>
+            F: FnOnce(
+                    &Booking,
+                    Option<&BookingPractice>,
+                ) -> Result<BookingPractice, MarkBookingPracticeError>
                 + Send,
         {
             if self.booking.id() != booking_id {
                 return Err(MarkBookingPracticeError::BookingNotFound);
             }
             let mut slot = self.practice.lock().unwrap();
-            let current = slot
-                .as_ref()
-                .ok_or(MarkBookingPracticeError::PracticeNotFound)?;
-            let changed =
-                change(&self.booking, current).map_err(MarkBookingPracticeError::Rejected)?;
+            let changed = change(&self.booking, slot.as_ref())?;
             *slot = Some(changed.clone());
             Ok(changed)
         }
@@ -253,6 +257,45 @@ mod tests {
                 "done={done}: {result:?}"
             );
             assert_eq!(saved(&u), Some(before.clone()));
+        }
+    }
+
+    #[tokio::test]
+    async fn without_a_practice_the_booking_is_checked_first_then_practice_not_found() {
+        for done in [true, false] {
+            // 練習の無いキャンセル済み予約 → BookingCancelled
+            let u = use_case(BookingStatus::Cancelled, None, 40);
+            let result = u.execute(STUDENT, BOOKING, done).await;
+            assert!(
+                matches!(
+                    result,
+                    Err(MarkBookingPracticeError::Rejected(
+                        BookingPracticeError::BookingCancelled
+                    ))
+                ),
+                "done={done}: {result:?}"
+            );
+            // 練習の無いほかの生徒の予約 → NotOwnBooking（キャンセル済みでも本人確認が先）
+            for status in [BookingStatus::Confirmed, BookingStatus::Cancelled] {
+                let u = use_case(status, None, 40);
+                let result = u.execute(OTHER_STUDENT, BOOKING, done).await;
+                assert!(
+                    matches!(
+                        result,
+                        Err(MarkBookingPracticeError::Rejected(
+                            BookingPracticeError::NotOwnBooking
+                        ))
+                    ),
+                    "done={done} {status:?}: {result:?}"
+                );
+            }
+            // 練習の無い本人のキャンセル済みでない予約 → PracticeNotFound
+            let u = use_case(BookingStatus::Confirmed, None, 40);
+            assert!(matches!(
+                u.execute(STUDENT, BOOKING, done).await,
+                Err(MarkBookingPracticeError::PracticeNotFound)
+            ));
+            assert!(saved(&u).is_none());
         }
     }
 

@@ -33,14 +33,19 @@ pub trait BookingPracticeRepository: Send + Sync {
             ) -> Result<BookingPractice, BookingPracticeError>
             + Send;
 
-    /// `booking_id` の予約（無ければ [`MarkBookingPracticeError::BookingNotFound`]）と練習（無ければ
-    /// [`MarkBookingPracticeError::PracticeNotFound`]）を `change` に渡す。`Ok` なら `done_at` だけを更新して返す（本文には触れない）。
+    /// `booking_id` の予約（無ければ `change` を呼ばず [`MarkBookingPracticeError::BookingNotFound`]）と今の練習（無ければ `None`）を
+    /// `change` に渡す。断る順は 予約が無い → 本人の予約でない → キャンセル済み → 練習が無い
+    /// （[`MarkBookingPracticeError::PracticeNotFound`]）。練習が無くても先に予約への確かめ（[`BookingPractice::ensure_markable`]）を
+    /// 行うのは `change` の側で、保存先は判定しない。`Ok` なら `done_at` だけを更新して返す（本文には触れない。練習の行は作らない）。
     fn save_done<F>(
         &self,
         booking_id: BookingId,
         change: F,
     ) -> impl Future<Output = Result<BookingPractice, MarkBookingPracticeError>> + Send
     where
-        F: FnOnce(&Booking, &BookingPractice) -> Result<BookingPractice, BookingPracticeError>
+        F: FnOnce(
+                &Booking,
+                Option<&BookingPractice>,
+            ) -> Result<BookingPractice, MarkBookingPracticeError>
             + Send;
 }

@@ -144,7 +144,10 @@ mod tests {
             _change: F,
         ) -> Result<BookingPractice, MarkBookingPracticeError>
         where
-            F: FnOnce(&Booking, &BookingPractice) -> Result<BookingPractice, BookingPracticeError>
+            F: FnOnce(
+                    &Booking,
+                    Option<&BookingPractice>,
+                ) -> Result<BookingPractice, MarkBookingPracticeError>
                 + Send,
         {
             unreachable!("本文の保存では記録を触らない")

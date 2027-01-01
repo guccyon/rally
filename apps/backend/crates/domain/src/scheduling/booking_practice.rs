@@ -65,7 +65,7 @@ impl BookingPractice {
         student_id: AccountId,
         now: SystemTime,
     ) -> Result<Self, BookingPracticeError> {
-        Self::check_student(booking, student_id)?;
+        Self::ensure_markable(booking, student_id)?;
         Ok(Self {
             done_at: self.done_at.or(Some(now)),
             ..self.clone()
@@ -78,14 +78,20 @@ impl BookingPractice {
         booking: &Booking,
         student_id: AccountId,
     ) -> Result<Self, BookingPracticeError> {
-        Self::check_student(booking, student_id)?;
+        Self::ensure_markable(booking, student_id)?;
         Ok(Self {
             done_at: None,
             ..self.clone()
         })
     }
 
-    fn check_student(booking: &Booking, student_id: AccountId) -> Result<(), BookingPracticeError> {
+    /// 生徒 `student_id` が `booking` の練習に記録・取り消しできる予約か。練習の有無は見ない（練習が無い予約でも、
+    /// 先に本人の予約か・キャンセル済みでないかを確かめるために公開する）。断る順は
+    /// [`BookingPracticeError::NotOwnBooking`] → [`BookingPracticeError::BookingCancelled`]。
+    pub fn ensure_markable(
+        booking: &Booking,
+        student_id: AccountId,
+    ) -> Result<(), BookingPracticeError> {
         if booking.student_id() != student_id {
             return Err(BookingPracticeError::NotOwnBooking);
         }

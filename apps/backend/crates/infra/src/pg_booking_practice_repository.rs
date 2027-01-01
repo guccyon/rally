@@ -168,12 +168,13 @@ impl BookingPracticeRepository for PgBookingPracticeRepository {
         change: F,
     ) -> Result<BookingPractice, MarkBookingPracticeError>
     where
-        F: FnOnce(&Booking, &BookingPractice) -> Result<BookingPractice, BookingPracticeError>
+        F: FnOnce(
+                &Booking,
+                Option<&BookingPractice>,
+            ) -> Result<BookingPractice, MarkBookingPracticeError>
             + Send,
     {
-        use MarkBookingPracticeError::{
-            BookingNotFound, PracticeNotFound, Rejected, Unavailable as Down,
-        };
+        use MarkBookingPracticeError::{BookingNotFound, Unavailable as Down};
         let id = booking_id_uuid::to_uuid(booking_id);
         let mut tx = self
             .pool
@@ -184,12 +185,9 @@ impl BookingPracticeRepository for PgBookingPracticeRepository {
             .await
             .map_err(Down)?
             .ok_or(BookingNotFound)?;
-        let current = read_practice(&mut tx, id)
-            .await
-            .map_err(Down)?
-            .ok_or(PracticeNotFound)?;
+        let current = read_practice(&mut tx, id).await.map_err(Down)?;
 
-        let changed = change(&booking, &current).map_err(Rejected)?;
+        let changed = change(&booking, current.as_ref())?;
 
         sqlx::query("UPDATE scheduling.booking_practices SET done_at = $2 WHERE booking_id = $1")
             .bind(id)

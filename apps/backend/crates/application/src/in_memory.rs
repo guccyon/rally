@@ -520,7 +520,10 @@ impl BookingPracticeRepository for InMemoryBookingPracticeRepository {
         change: F,
     ) -> Result<BookingPractice, MarkBookingPracticeError>
     where
-        F: FnOnce(&Booking, &BookingPractice) -> Result<BookingPractice, BookingPracticeError>
+        F: FnOnce(
+                &Booking,
+                Option<&BookingPractice>,
+            ) -> Result<BookingPractice, MarkBookingPracticeError>
             + Send,
     {
         let booking = self
@@ -530,10 +533,7 @@ impl BookingPracticeRepository for InMemoryBookingPracticeRepository {
             .map_err(MarkBookingPracticeError::Unavailable)?
             .ok_or(MarkBookingPracticeError::BookingNotFound)?;
         let mut practices = self.practices.lock().unwrap();
-        let current = practices
-            .get(&booking_id)
-            .ok_or(MarkBookingPracticeError::PracticeNotFound)?;
-        let changed = change(&booking, current).map_err(MarkBookingPracticeError::Rejected)?;
+        let changed = change(&booking, practices.get(&booking_id))?;
         practices.insert(booking_id, changed.clone());
         Ok(changed)
     }

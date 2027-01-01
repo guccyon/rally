@@ -45,7 +45,10 @@ impl BookingPracticeRepository for NoBookingPractices {
         _change: F,
     ) -> impl Future<Output = Result<BookingPractice, MarkBookingPracticeError>> + Send
     where
-        F: FnOnce(&Booking, &BookingPractice) -> Result<BookingPractice, BookingPracticeError>
+        F: FnOnce(
+                &Booking,
+                Option<&BookingPractice>,
+            ) -> Result<BookingPractice, MarkBookingPracticeError>
             + Send,
     {
         ready(Err(MarkBookingPracticeError::Unavailable(

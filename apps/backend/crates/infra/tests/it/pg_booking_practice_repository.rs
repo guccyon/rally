@@ -51,11 +51,15 @@ async fn mark(
     now_hour: u64,
 ) -> Result<BookingPractice, MarkBookingPracticeError> {
     repo.save_done(booking.id(), move |booking, current| {
+        BookingPractice::ensure_markable(booking, student)
+            .map_err(MarkBookingPracticeError::Rejected)?;
+        let current = current.ok_or(MarkBookingPracticeError::PracticeNotFound)?;
         if done {
             current.mark_done(booking, student, at(now_hour))
         } else {
             current.unmark_done(booking, student)
         }
+        .map_err(MarkBookingPracticeError::Rejected)
     })
     .await
 }
@@ -262,8 +266,9 @@ async fn save_done_without_a_practice_is_practice_not_found_and_a_missing_bookin
 
     for done in [true, false] {
         let result = repo
-            .save_done(booking.id(), |_, _| {
-                panic!("練習が無いとき change は呼ばない")
+            .save_done(booking.id(), |_, current| {
+                assert!(current.is_none(), "練習が無いときは None を渡す");
+                Err(MarkBookingPracticeError::PracticeNotFound)
             })
             .await;
         assert!(
@@ -363,4 +368,48 @@ async fn cancelled_booking_cannot_be_written_or_marked_but_keeps_its_practice(po
         Some(saved),
         "練習は消えず、変わらない"
     );
+}
+
+#[ignore = "Postgres が要る（DATABASE_URL）"]
+#[sqlx::test(migrator = "infra::MIGRATOR")]
+async fn marking_without_a_practice_checks_the_booking_before_practice_not_found(pool: PgPool) {
+    let repo = PgBookingPracticeRepository::new(pool.clone());
+    let bookings = PgBookingRepository::new(pool.clone());
+    let (booking, student, _coach) = booking_with_coach(&pool).await;
+    let other = AccountId::from_u128(987_654);
+
+    // 練習の無いほかの生徒の予約 → NotOwnBooking
+    for done in [true, false] {
+        assert!(matches!(
+            mark(&repo, &booking, other, done, 20).await,
+            Err(MarkBookingPracticeError::Rejected(
+                BookingPracticeError::NotOwnBooking
+            ))
+        ));
+    }
+
+    bookings
+        .update(booking.id(), |booking, slot| {
+            booking.cancel(student, slot, at(3), true, None).map(|_| ())
+        })
+        .await
+        .unwrap();
+
+    // 練習の無いキャンセル済み → BookingCancelled（PracticeNotFound ではない）
+    for done in [true, false] {
+        assert!(matches!(
+            mark(&repo, &booking, student, done, 20).await,
+            Err(MarkBookingPracticeError::Rejected(
+                BookingPracticeError::BookingCancelled
+            ))
+        ));
+        // ほかの生徒ならキャンセル済みでも NotOwnBooking が先
+        assert!(matches!(
+            mark(&repo, &booking, other, done, 20).await,
+            Err(MarkBookingPracticeError::Rejected(
+                BookingPracticeError::NotOwnBooking
+            ))
+        ));
+    }
+    assert_eq!(rows(&pool, &booking).await, 0, "記録は練習の行を作らない");
 }
