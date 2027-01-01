@@ -200,6 +200,13 @@ domain は列挙型と値（`AccountId` は `u128`）だけを持ち、外部の
 - 保存先: 表 `scheduling.booking_lesson_goals`（移行 `20270102000001_expand_booking_lesson_goals.sql`。expand だけ）。`infra::PgBookingLessonGoalRepository::save` は予約の行を `PgBookingRepository::update` と同じ `FOR UPDATE OF b` で読み、1 つのトランザクションで upsert する。メモリは `InMemoryBookingLessonGoalRepository`。本文はログに出さない
 - テスト: `crates/domain/src/scheduling/booking_lesson_goal*.rs`・`application::scheduling::{list_my_bookings,list_coach_bookings,save_my_booking_lesson_goal}`、`crates/infra/tests/it/pg_booking_lesson_goal_repository.rs`・`schema.rs`（Postgres が要るので既定では走らない。`DATABASE_URL` を設定して `cargo test -p infra -- --include-ignored` で流す）
 
+## scheduling: 予約の「次までの練習」（t-746 の t2・tk-148）
+
+- コーチがレッスンのあとに予約 1 件へ任意で残す本文（1〜300 文字）と、生徒が付ける「やった」の印（`done_at`）。domain `BookingPractice`（「残せるか」の規則は `editable_from` / `is_writable` の 1 か所で、キャンセル済みでなく開始時刻ちょうど以降。`write` の断る順は 自分のスロットでない → キャンセル済み → 開始前。直しても `created_at`・`done_at` は残る。`mark_done`・`unmark_done` は冪等で、本人の予約でなければ `NotOwnBooking`）。本文は `BookingPracticeBody`（`BookingPracticeBodyError`）、断る理由は `BookingPracticeError`。前回の回の決め方は `PreviousPracticeLessons::pick` の 1 か所（(生徒, コーチ) ごとに、次の回 = キャンセル済みでない開始前の一番早い 1 件、前回の回 = キャンセル済みでない開始後の一番遅い 1 件。練習の有無は見ない）。`RecentStudentBookings`・`CoachBookedStudents` は流用しない
+- application は `SaveMyCoachBookingPractice`（検査済みの `BookingPracticeBody` を受ける）・`MarkMyBookingPracticeDone`（`done: bool`）と、保存先のポート `BookingPracticeRepository`（`find_many`・`save_body`・`save_done`）、失敗の `SaveBookingPracticeError`・`MarkBookingPracticeError`（`PracticeNotFound` は記録だけ）。読むだけの既定は空の `NoBookingPractices`、メモリは `InMemoryBookingPracticeRepository`。一覧への項目と経路・server の組み立ては tk-149
+- 保存先: 表 `scheduling.booking_practices`（移行 `20270103000001_expand_booking_practices.sql`。expand だけ）。`infra::PgBookingPracticeRepository` は予約の行を `PgBookingRepository::update` と同じ `FOR UPDATE OF b` で読み、1 つのトランザクションで保存する。本文の保存は `INSERT … ON CONFLICT DO UPDATE SET body, updated_at`（`done_at` に触れない）、記録は `UPDATE … SET done_at`（本文に触れない）。本文はログに出さない
+- テスト: `crates/domain/src/scheduling/{booking_practice,booking_practice_body,previous_practice_lessons}.rs`・`application::scheduling::{save_my_coach_booking_practice,mark_my_booking_practice_done}`、`crates/infra/tests/it/pg_booking_practice_repository.rs`・`schema.rs`（Postgres が要るので既定では走らない。`DATABASE_URL` を設定して `cargo test -p infra -- --include-ignored` で流す）
+
 ## messaging: コーチの定型文（t-658 の t2・tk-134）
 
 - コーチが返信に呼び出せる自分用の定型文。コーチ 1 人に最大 30 件（`CoachReplyPhrase::MAX_PER_COACH`）。domain・application・in_memory・保存先（Postgres。下の「保存先」）・API（下の「API」）まで入っている

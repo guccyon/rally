@@ -1,12 +1,137 @@
-// 受け入れの試験（実装より先に書いた。本体の `BookingPractice` は実装の担当が、倣う先の `booking_lesson_goal.rs` の向きを
-// 逆にした形でこの試験の上に足す。設計書 §4.3）。期待する振る舞い:
-// - `editable_from`: キャンセル済みは `None`、ほかは予約の開始時刻。`is_writable` は `now >= editable_from`（開始ちょうどは書ける）
-// - `write` の判定順は NotOwnSlot → BookingCancelled → NotStarted
-// - 直しても `created_at`・`done_at` は残り、`body`・`updated_at` だけ変わる
-// - `mark_done` は記録済みなら `done_at` を変えない、`unmark_done` は未記録なら何も変えない（冪等）。
-//   本人の予約でなければ NotOwnBooking、キャンセル済みは BookingCancelled（本人確認が先）
-// - 想定する形: `BookingPractice::restore(booking_id, body, created_at, updated_at, done_at: Option<SystemTime>)`、
-//   読む口 `booking_id()`・`body()`・`created_at()`・`updated_at()`・`done_at()`。
+use std::time::SystemTime;
+
+use crate::identity::AccountId;
+
+use super::{Booking, BookingId, BookingPracticeBody, BookingPracticeError, BookingStatus};
+
+/// 予約 1 件に、コーチがレッスンのあとに残す「次までの練習」（用語 `booking_practice`）。予約（[`Booking`]）とは別の集約で、
+/// 予約に 0 か 1 つ。直しは本文を置き換える（後勝ち。`created_at` と `done_at` は残す）。生徒が「やった」を記録した時刻が `done_at`。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookingPractice {
+    booking_id: BookingId,
+    body: BookingPracticeBody,
+    created_at: SystemTime,
+    updated_at: SystemTime,
+    done_at: Option<SystemTime>,
+}
+
+impl BookingPractice {
+    /// 残せる境目（予約の開始時刻。ちょうどから残せる）。キャンセル済みなら `None`。「残せるか」の規則はこれと [`Self::is_writable`] の 1 か所だけに置く。
+    /// 確定待ちのまま開始を過ぎた予約も残せる。
+    pub fn editable_from(booking: &Booking) -> Option<SystemTime> {
+        match booking.status() {
+            BookingStatus::Cancelled => None,
+            _ => Some(booking.starts_at()),
+        }
+    }
+
+    /// [`Self::editable_from`] があり、`now` がそれ以降（開始時刻ちょうどから書ける）。
+    pub fn is_writable(booking: &Booking, now: SystemTime) -> bool {
+        Self::editable_from(booking).is_some_and(|from| now >= from)
+    }
+
+    /// コーチ `coach_id` が `booking` に本文を残す。前の分 `previous` があれば `created_at` と `done_at` を引き継いで本文を置き換える。
+    /// 断る順は [`BookingPracticeError::NotOwnSlot`] → [`BookingPracticeError::BookingCancelled`] → [`BookingPracticeError::NotStarted`]。
+    pub fn write(
+        booking: &Booking,
+        coach_id: AccountId,
+        previous: Option<&Self>,
+        body: BookingPracticeBody,
+        now: SystemTime,
+    ) -> Result<Self, BookingPracticeError> {
+        if booking.coach_id() != coach_id {
+            return Err(BookingPracticeError::NotOwnSlot);
+        }
+        if booking.status() == BookingStatus::Cancelled {
+            return Err(BookingPracticeError::BookingCancelled);
+        }
+        if !Self::is_writable(booking, now) {
+            return Err(BookingPracticeError::NotStarted);
+        }
+        Ok(Self {
+            booking_id: booking.id(),
+            body,
+            created_at: previous.map_or(now, |p| p.created_at),
+            updated_at: now,
+            done_at: previous.and_then(|p| p.done_at),
+        })
+    }
+
+    /// 生徒 `student_id` が「やった」を記録する。記録済みなら `done_at` を変えない（冪等）。`body`・`updated_at` には触れない。
+    /// 断る順は [`BookingPracticeError::NotOwnBooking`] → [`BookingPracticeError::BookingCancelled`]。
+    pub fn mark_done(
+        &self,
+        booking: &Booking,
+        student_id: AccountId,
+        now: SystemTime,
+    ) -> Result<Self, BookingPracticeError> {
+        Self::check_student(booking, student_id)?;
+        Ok(Self {
+            done_at: self.done_at.or(Some(now)),
+            ..self.clone()
+        })
+    }
+
+    /// 生徒 `student_id` が「やった」を取り消す。未記録なら何も変えない（冪等）。断る順は [`Self::mark_done`] と同じ。
+    pub fn unmark_done(
+        &self,
+        booking: &Booking,
+        student_id: AccountId,
+    ) -> Result<Self, BookingPracticeError> {
+        Self::check_student(booking, student_id)?;
+        Ok(Self {
+            done_at: None,
+            ..self.clone()
+        })
+    }
+
+    fn check_student(booking: &Booking, student_id: AccountId) -> Result<(), BookingPracticeError> {
+        if booking.student_id() != student_id {
+            return Err(BookingPracticeError::NotOwnBooking);
+        }
+        if booking.status() == BookingStatus::Cancelled {
+            return Err(BookingPracticeError::BookingCancelled);
+        }
+        Ok(())
+    }
+
+    /// 保存先から戻す（規則は確かめない）。
+    pub const fn restore(
+        booking_id: BookingId,
+        body: BookingPracticeBody,
+        created_at: SystemTime,
+        updated_at: SystemTime,
+        done_at: Option<SystemTime>,
+    ) -> Self {
+        Self {
+            booking_id,
+            body,
+            created_at,
+            updated_at,
+            done_at,
+        }
+    }
+
+    pub const fn booking_id(&self) -> BookingId {
+        self.booking_id
+    }
+
+    pub const fn body(&self) -> &BookingPracticeBody {
+        &self.body
+    }
+
+    pub const fn created_at(&self) -> SystemTime {
+        self.created_at
+    }
+
+    pub const fn updated_at(&self) -> SystemTime {
+        self.updated_at
+    }
+
+    pub const fn done_at(&self) -> Option<SystemTime> {
+        self.done_at
+    }
+}
 
 #[cfg(test)]
 mod tests {

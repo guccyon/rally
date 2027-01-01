@@ -1,11 +1,51 @@
-// 受け入れの試験（実装より先に書いた。本体の `PreviousPracticeLessons::pick` は実装の担当がこの試験の上に足す。設計書 §4.3）。
-// 期待する振る舞い — `pick(bookings, now) -> BTreeMap<BookingId /*次の回*/, BookingId /*前回の回*/>`:
-// - (student, coach) ごとに分ける。次の回 = キャンセル済みでなく `now < starts_at` の一番早い 1 件（2 件目以降には付けない）
-// - 前回の回 = 同じ (student, coach) の、キャンセル済みでなく `now >= starts_at` で、次の回より前に始まる一番遅い 1 件
-//   （同じ開始時刻は作成の新しい方、次に予約 ID 順）
-// - キャンセル済みは開始の前後を問わず、次の回にも前回の回にもならない
-// - 別のコーチの回を挟んでも同じコーチの直前の回。確定待ちのまま開始を過ぎた回も前回の候補
-// - 前回の回が無ければ載せない。練習の有無は見ない
+use std::{collections::BTreeMap, time::SystemTime};
+
+use crate::identity::AccountId;
+
+use super::{Booking, BookingId, BookingStatus};
+
+/// コーチの一覧と生徒の一覧が「前回の練習を出す次の回」と「その前回の回」を決める 1 か所（ADR 0024 決定 3）。練習の有無は見ない。
+///
+/// (生徒, コーチ) ごとに、次の回 = キャンセル済みでなく開始前（`now < starts_at`）の一番早い 1 件、
+/// 前回の回 = キャンセル済みでなく開始後（`now >= starts_at`）で次の回より前に始まる一番遅い 1 件。
+/// キャンセル済みは開始の前後を問わずどちらにもならない。確定待ちのまま開始を過ぎた回は前回の候補になる。
+/// 同じ開始時刻は、作成の新しい方、次に予約 ID の大きい方を前回にする。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PreviousPracticeLessons;
+
+impl PreviousPracticeLessons {
+    /// `bookings` から、次の回の予約 ID → 前回の回の予約 ID を返す。前回の回が無い次の回は載せない。
+    pub fn pick(bookings: &[Booking], now: SystemTime) -> BTreeMap<BookingId, BookingId> {
+        let mut pairs: BTreeMap<(AccountId, AccountId), Vec<&Booking>> = BTreeMap::new();
+        for booking in bookings
+            .iter()
+            .filter(|b| b.status() != BookingStatus::Cancelled)
+        {
+            pairs
+                .entry((booking.student_id(), booking.coach_id()))
+                .or_default()
+                .push(booking);
+        }
+        fn key(b: &&&Booking) -> (SystemTime, SystemTime, BookingId) {
+            (b.starts_at(), b.created_at(), b.id())
+        }
+        pairs
+            .into_values()
+            .filter_map(|group| {
+                let next = group
+                    .iter()
+                    .filter(|b| now < b.starts_at())
+                    .min_by_key(key)?;
+                // 開始後の回は必ず次の回（開始前）より前に始まるので、次の回との前後は比べない
+                let previous = group
+                    .iter()
+                    .filter(|b| now >= b.starts_at())
+                    .max_by_key(key)?;
+                Some((next.id(), previous.id()))
+            })
+            .collect()
+    }
+}
 
 #[cfg(test)]
 mod tests {

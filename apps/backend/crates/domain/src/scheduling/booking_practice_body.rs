@@ -1,7 +1,33 @@
-// 受け入れの試験（実装より先に書いた。本体の `BookingPracticeBody`・`BookingPracticeBodyError` は実装の担当が、
-// 倣う先の `booking_lesson_goal_body.rs` と同じ形でこの試験の上に足す）。
-// 期待: `parse` は前後の空白を除いて持ち、改行は中に残す。Unicode のスカラー値で 1〜300（`MAX_CHARS` = 300）。
-// 空白と改行だけは `Empty`、301 以上は `TooLong { max: 300 }`。
+use super::BookingPracticeBodyError;
+
+/// コーチが残す「次までの練習」の本文。前後の空白を除いて持ち、改行は残す。
+/// 1 文字以上 [`BookingPracticeBody::MAX_CHARS`] 文字まで（Unicode のスカラー値で数える。DB の CHECK と契約の `maxLength` と同じ上限）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookingPracticeBody(String);
+
+impl BookingPracticeBody {
+    /// 本文の上限（文字数）。
+    pub const MAX_CHARS: usize = 300;
+
+    /// 書いた本文 `raw` から作る。前後の空白を除いて空なら [`BookingPracticeBodyError::Empty`]、
+    /// 上限を超えたら [`BookingPracticeBodyError::TooLong`]。
+    pub fn parse(raw: &str) -> Result<Self, BookingPracticeBodyError> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err(BookingPracticeBodyError::Empty);
+        }
+        if trimmed.chars().count() > Self::MAX_CHARS {
+            return Err(BookingPracticeBodyError::TooLong {
+                max: Self::MAX_CHARS,
+            });
+        }
+        Ok(Self(trimmed.to_string()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
 
 #[cfg(test)]
 mod tests {

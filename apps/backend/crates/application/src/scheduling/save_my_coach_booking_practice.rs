@@ -1,9 +1,41 @@
-// 受け入れの試験（実装より先に書いた。本体の `SaveMyCoachBookingPractice<R, C>` は実装の担当がこの試験の上に足す。
-// 倣う先は `save_my_booking_lesson_goal.rs`）。期待する振る舞い:
-// `execute(coach_id, booking_id, body)` は、保存先の `save_body` に「予約と今の練習を `BookingPractice::write` に渡す」
-// クロージャを渡し、時刻は `Clock` から取る。断りは `SaveBookingPracticeError::Rejected(..)`（domain の順 NotOwnSlot →
-// BookingCancelled → NotStarted）・予約が無ければ `BookingNotFound`。断られたら保存済みの練習は変わらない。
-// 直しても `done_at` は残る。
+use domain::{
+    identity::AccountId,
+    scheduling::{BookingId, BookingPractice, BookingPracticeBody},
+};
+
+use super::{BookingPracticeRepository, SaveBookingPracticeError};
+use crate::clock::Clock;
+
+/// コーチが自分のスロットの予約に「次までの練習」を残す（直す）ユースケース。`coach_id` は認証したコーチのアカウント
+/// （役割の確認は境界が行う）。残せるかの規則は domain の [`BookingPractice::write`] の 1 か所。本文は検査済みの [`BookingPracticeBody`]。
+pub struct SaveMyCoachBookingPractice<R, C> {
+    practices: R,
+    clock: C,
+}
+
+impl<R, C> SaveMyCoachBookingPractice<R, C>
+where
+    R: BookingPracticeRepository,
+    C: Clock,
+{
+    pub fn new(practices: R, clock: C) -> Self {
+        Self { practices, clock }
+    }
+
+    pub async fn execute(
+        &self,
+        coach_id: AccountId,
+        booking_id: BookingId,
+        body: BookingPracticeBody,
+    ) -> Result<BookingPractice, SaveBookingPracticeError> {
+        let now = self.clock.now();
+        self.practices
+            .save_body(booking_id, move |booking, previous| {
+                BookingPractice::write(booking, coach_id, previous, body, now)
+            })
+            .await
+    }
+}
 
 #[cfg(test)]
 mod tests {

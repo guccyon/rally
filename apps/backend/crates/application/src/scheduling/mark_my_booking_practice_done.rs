@@ -1,8 +1,45 @@
-// 受け入れの試験（実装より先に書いた。本体の `MarkMyBookingPracticeDone<R, C>` は実装の担当がこの試験の上に足す）。
-// 期待する振る舞い: `execute(student_id, booking_id, done: bool)` は `save_done` のクロージャで
-// `done` なら `BookingPractice::mark_done`、そうでなければ `unmark_done` を呼ぶ（反転の操作は持たない）。
-// 練習が無ければ `PracticeNotFound`、予約が無ければ `BookingNotFound`、本人でない生徒は `Rejected(NotOwnBooking)`、
-// キャンセル済みは `Rejected(BookingCancelled)`。何度呼んでも結果は同じ（冪等）で、本文と updated_at には触れない。
+use domain::{
+    identity::AccountId,
+    scheduling::{BookingId, BookingPractice},
+};
+
+use super::{BookingPracticeRepository, MarkBookingPracticeError};
+use crate::clock::Clock;
+
+/// 生徒が自分の予約の「次までの練習」に「やった」を記録する（`done: true`）・取り消す（`done: false`）ユースケース。
+/// どちらも冪等で、反転の操作は持たない。規則は domain の [`BookingPractice::mark_done`]・[`BookingPractice::unmark_done`]。
+pub struct MarkMyBookingPracticeDone<R, C> {
+    practices: R,
+    clock: C,
+}
+
+impl<R, C> MarkMyBookingPracticeDone<R, C>
+where
+    R: BookingPracticeRepository,
+    C: Clock,
+{
+    pub fn new(practices: R, clock: C) -> Self {
+        Self { practices, clock }
+    }
+
+    pub async fn execute(
+        &self,
+        student_id: AccountId,
+        booking_id: BookingId,
+        done: bool,
+    ) -> Result<BookingPractice, MarkBookingPracticeError> {
+        let now = self.clock.now();
+        self.practices
+            .save_done(booking_id, move |booking, practice| {
+                if done {
+                    practice.mark_done(booking, student_id, now)
+                } else {
+                    practice.unmark_done(booking, student_id)
+                }
+            })
+            .await
+    }
+}
 
 #[cfg(test)]
 mod tests {
