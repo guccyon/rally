@@ -64,6 +64,12 @@ void main() {
         ))
           (tile.title! as Text).data,
       ], labels);
+      expect(
+        tester.widgetList<SwitchListTile>(find.byType(SwitchListTile)),
+        hasLength(6),
+      );
+      // レッスン後のフォローのスイッチは、保存の後続の子が出すまで出さない
+      expect(find.text('レッスン後のフォロー'), findsNothing);
       expect(switchOf(tester, 'レッスンの前日と開始 1 時間前'), isTrue);
       expect(switchOf(tester, '予約が確定したとき'), isTrue);
       expect(switchOf(tester, '動画の添削が返ってきたとき'), isTrue);

@@ -142,7 +142,9 @@ class NotificationsNotifier extends Notifier<NotificationsState> {
     NotificationKind.videoReviewReturned ||
     NotificationKind.messageReceived ||
     NotificationKind.lessonReminder => true,
-    NotificationKind.announcement || null => false,
+    NotificationKind.announcement ||
+    NotificationKind.firstLessonFollowup ||
+    null => false,
   };
 
   /// 行を押したとき。レッスンのリマインドは結び付く予約（`booking_id`）の入口を開く（予約の画面。サーバーの記録から読み直し、
@@ -165,7 +167,9 @@ class NotificationsNotifier extends Notifier<NotificationsState> {
         await _flow.openMyVideos();
       case NotificationKind.messageReceived:
         await ref.read(chatProvider.notifier).openChat();
-      case NotificationKind.announcement || null:
+      case NotificationKind.announcement ||
+          NotificationKind.firstLessonFollowup ||
+          null:
         return;
     }
   }

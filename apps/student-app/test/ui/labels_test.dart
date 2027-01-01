@@ -68,7 +68,12 @@ void main() {
       '担当コーチからメッセージが届いたとき',
       '本部からのお知らせが届いたとき',
       'レッスンの前日と開始 1 時間前',
+      'レッスン後のフォロー',
     ]);
+    expect(
+      notificationKindLabel(NotificationKind.firstLessonFollowup),
+      'レッスン後のフォロー',
+    );
   });
 
   test('スロットの日時は曜日付きの 1 行にし、別の日に終わるときだけ終わりにも日付を付ける', () {

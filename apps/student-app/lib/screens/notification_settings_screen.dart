@@ -12,6 +12,13 @@ import '../ui/labels.dart';
 class NotificationSettingsScreen extends ConsumerWidget {
   const NotificationSettingsScreen({super.key});
 
+  /// スイッチに並べる種類。レッスン後のフォロー（[NotificationKind.firstLessonFollowup]）は、backend が設定を保存するようになる
+  /// 後続（#1473・#1474）までスイッチを出さない（今出すと、切っても読み直しでオンに戻る）。後続でここの除外を外す。
+  static final shownKinds = [
+    for (final kind in NotificationKind.values)
+      if (kind != NotificationKind.firstLessonFollowup) kind,
+  ];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(studentFlowProvider);
@@ -29,7 +36,7 @@ class NotificationSettingsScreen extends ConsumerWidget {
         const Text('オフにしている間に届くはずだった通知は、あとでオンに戻しても届きません。'),
         const SizedBox(height: 8),
         if (settings != null)
-          for (final kind in NotificationKind.values)
+          for (final kind in shownKinds)
             SwitchListTile(
               title: Text(notificationKindLabel(kind)),
               value: settings.receives(kind),
