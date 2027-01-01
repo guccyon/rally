@@ -36,6 +36,7 @@ mod low_rated_review_handlings;
 mod low_rated_reviews;
 mod me;
 mod messaging;
+mod my_booking_lesson_goals;
 mod my_bookings;
 mod my_lesson_completions;
 mod my_profile;
@@ -101,6 +102,7 @@ pub(crate) fn router<P: Ports>(ports: &P) -> Router {
         .merge(low_rated_reviews::router(ports))
         .merge(me::router(ports))
         .merge(messaging::router(ports))
+        .merge(my_booking_lesson_goals::router(ports))
         .merge(my_bookings::router(ports))
         .merge(my_lesson_completions::router(ports))
         .merge(my_profile::router(ports))

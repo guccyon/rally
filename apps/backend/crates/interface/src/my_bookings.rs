@@ -6,7 +6,10 @@ use application::{
     clock::Clock,
     entitlement::TrialUsageLookup,
     identity::TokenVerifier,
-    scheduling::{BookingRepository, CoachIntroductionLookup, ListMyBookings, QuotaGate},
+    scheduling::{
+        BookingLessonGoalRepository, BookingRepository, CoachIntroductionLookup, ListMyBookings,
+        QuotaGate,
+    },
 };
 use axum::{Json, Router, extract::State, routing::get};
 use domain::identity::Role;
@@ -17,16 +20,17 @@ use crate::{
     bookings::{BookingBody, student_app_booking_body},
     contract::date_time_to_contract,
     error::ApiError,
+    my_booking_lesson_goals::{BookingLessonGoalResponse, lesson_goal_body},
     slots::{StudentAppSlotBody, student_app_slot_body},
 };
 
 /// `/bookings/me` のハンドラーが使うユースケース。
-pub struct MyBookingsState<B, I, G, R, C> {
-    pub list_my_bookings: ListMyBookings<B, I, G, R, C>,
+pub struct MyBookingsState<B, I, G, R, C, L> {
+    pub list_my_bookings: ListMyBookings<B, I, G, R, C, L>,
 }
 
 /// ハンドラーが共有する [`MyBookingsState`]。
-type Shared<B, I, G, R, C> = Arc<MyBookingsState<B, I, G, R, C>>;
+type Shared<B, I, G, R, C, L> = Arc<MyBookingsState<B, I, G, R, C, L>>;
 
 /// student-app の `MyBookingList`。
 #[derive(Serialize)]
@@ -45,11 +49,15 @@ pub struct MyBookingBody {
     cancel_consumes_quota: Option<bool>,
     /// この時刻より前のキャンセルなら枠を使わない境目（開始の 24 時間前）。境目のない予約は null
     free_cancel_until: Option<String>,
+    /// 生徒が書いた「やりたいこと」。書いていない・キャンセル済みの予約は null
+    lesson_goal: Option<BookingLessonGoalResponse>,
+    /// 「やりたいこと」を書ける境目（開始時刻）。書けない予約（キャンセル済み・開始後）は null
+    lesson_goal_editable_until: Option<String>,
 }
 
 /// `GET /bookings/me`。生徒だけが呼べる（役割は `require_role` の層が確かめる）。照会するのはトークンのアカウントの予約。
-pub async fn list_my_bookings<B, I, G, R, C>(
-    State(state): State<Shared<B, I, G, R, C>>,
+pub async fn list_my_bookings<B, I, G, R, C, L>(
+    State(state): State<Shared<B, I, G, R, C, L>>,
     account: AuthenticatedAccount,
 ) -> Result<Json<MyBookingListBody>, ApiError>
 where
@@ -58,6 +66,7 @@ where
     G: QuotaGate,
     R: TrialUsageLookup,
     C: Clock,
+    L: BookingLessonGoalRepository,
 {
     let list = state
         .list_my_bookings
@@ -70,6 +79,7 @@ where
             .iter()
             .map(|(booking, slot)| {
                 let cancellation = list.cancellations.get(&booking.id());
+                let editable_until = list.lesson_goal_editable_until.get(&booking.id());
                 let coach = list.coaches.get(&slot.coach_id());
                 Ok(MyBookingBody {
                     booking: student_app_booking_body(
@@ -83,6 +93,15 @@ where
                         .and_then(|preview| preview.free_cancel_until())
                         .map(date_time_to_contract)
                         .transpose()?,
+                    // 書ける予約（境目がある予約）だけ載せる。開始後は書いてあっても null（チケット・契約の読み）
+                    lesson_goal: editable_until
+                        .and(list.lesson_goals.get(&booking.id()))
+                        .map(lesson_goal_body)
+                        .transpose()?,
+                    lesson_goal_editable_until: editable_until
+                        .copied()
+                        .map(date_time_to_contract)
+                        .transpose()?,
                 })
             })
             .collect::<Result<_, ApiError>>()?,
@@ -94,8 +113,8 @@ where
 /// `merge` する（同じ検証器を渡す）。
 ///
 /// `GET /bookings/me` は生徒だけ。
-pub fn my_bookings_router<B, I, G, R, C, T>(
-    list_my_bookings: ListMyBookings<B, I, G, R, C>,
+pub fn my_bookings_router<B, I, G, R, C, L, T>(
+    list_my_bookings: ListMyBookings<B, I, G, R, C, L>,
     tokens: T,
 ) -> Router
 where
@@ -104,11 +123,15 @@ where
     G: QuotaGate + 'static,
     R: TrialUsageLookup + 'static,
     C: Clock + 'static,
+    L: BookingLessonGoalRepository + 'static,
     T: TokenVerifier + 'static,
 {
     let tokens: Arc<dyn TokenVerifier> = Arc::new(tokens);
     Router::new()
-        .route("/bookings/me", get(self::list_my_bookings::<B, I, G, R, C>))
+        .route(
+            "/bookings/me",
+            get(self::list_my_bookings::<B, I, G, R, C, L>),
+        )
         .route_layer(require_role(&[Role::Student]))
         .with_state(Arc::new(MyBookingsState { list_my_bookings }))
         .layer(TokenVerification::layer(tokens))
