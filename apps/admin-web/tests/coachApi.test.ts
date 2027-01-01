@@ -683,4 +683,26 @@ describe("coachApi", () => {
       expect(await request.text()).toBe("");
     });
   });
+
+  describe("次までの練習（tk-150）", () => {
+    const BOOKING_ID = "a0000000-0000-4000-8000-000000000001";
+    const PRACTICE = { body: "壁打ちでフォアを 50 球", updated_at: "2026-11-01T01:00:00Z", done_at: null };
+
+    test("saveMyCoachBookingPractice は PUT /coaches/me/bookings/{booking_id}/practice に body を送り、練習を返す", async () => {
+      const { api, fetchMock } = setup(json(200, PRACTICE));
+      const result = await api.saveMyCoachBookingPractice(BOOKING_ID, { body: "壁打ちでフォアを 50 球" });
+      expect(result).toEqual({ ok: true, data: PRACTICE });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("PUT");
+      expect(new URL(request.url).pathname).toBe(`/api/coaches/me/bookings/${BOOKING_ID}/practice`);
+      expect(request.headers.get("Authorization")).toBe("Bearer mock.coach.abc");
+      expect(await request.json()).toEqual({ body: "壁打ちでフォアを 50 球" });
+    });
+
+    test("saveMyCoachBookingPractice の失敗は ok: false で返す", async () => {
+      const { api } = setup(json(409, { code: "practice_not_editable", message: "not editable" }));
+      const result = await api.saveMyCoachBookingPractice(BOOKING_ID, { body: "x" });
+      expect(result.ok).toBe(false);
+    });
+  });
 });

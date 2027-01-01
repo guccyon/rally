@@ -106,7 +106,8 @@ async function open(now: number, bookings: Schemas["CoachBooking"][]) {
 }
 
 function bodyRows(table: HTMLElement) {
-  return within(table).getAllByRole("row").slice(1);
+  // 「やりたいこと」の段（colspan のセル 1 つだけの行）は、予約の行に数えない
+  return within(table).getAllByRole("row").slice(1).filter((row) => !row.querySelector("td[colspan]"));
 }
 
 function rowAt(rows: HTMLElement[], index: number): HTMLElement {

@@ -8,6 +8,7 @@ mod announcement_drafts;
 mod announcements;
 mod bookings;
 mod coach_acceptances;
+mod coach_booking_practices;
 mod coach_bookings;
 mod coach_leaves;
 mod coach_overviews;
@@ -36,6 +37,8 @@ mod low_rated_review_handlings;
 mod low_rated_reviews;
 mod me;
 mod messaging;
+mod my_booking_lesson_goals;
+mod my_booking_practices;
 mod my_bookings;
 mod my_lesson_completions;
 mod my_profile;
@@ -73,6 +76,7 @@ pub(crate) fn router<P: Ports>(ports: &P) -> Router {
         .merge(announcements::router(ports))
         .merge(bookings::router(ports))
         .merge(coach_acceptances::router(ports))
+        .merge(coach_booking_practices::router(ports))
         .merge(coach_bookings::router(ports))
         .merge(coach_leaves::router(ports))
         .merge(coach_overviews::router(ports))
@@ -101,6 +105,8 @@ pub(crate) fn router<P: Ports>(ports: &P) -> Router {
         .merge(low_rated_reviews::router(ports))
         .merge(me::router(ports))
         .merge(messaging::router(ports))
+        .merge(my_booking_lesson_goals::router(ports))
+        .merge(my_booking_practices::router(ports))
         .merge(my_bookings::router(ports))
         .merge(my_lesson_completions::router(ports))
         .merge(my_profile::router(ports))

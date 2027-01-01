@@ -1,8 +1,10 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, time::SystemTime};
 
 use domain::{
     identity::AccountId,
-    scheduling::{Booking, BookingId, CancellationPreview, Slot},
+    scheduling::{
+        Booking, BookingId, BookingLessonGoal, BookingPractice, CancellationPreview, Slot,
+    },
 };
 
 use super::CoachIntroduction;
@@ -21,4 +23,17 @@ pub struct MyBookingList {
     /// 生徒が今体験予約できるか（キャンセルされていない予約がなく、完了したレッスンもないときだけ true。
     /// [`Booking::is_trial_available`]）
     pub trial_available: bool,
+    /// `items` の予約の「やりたいこと」（予約の ID ごと）。キャンセル済みの予約と、書いていない予約は含まない
+    pub lesson_goals: BTreeMap<BookingId, BookingLessonGoal>,
+    /// `items` の予約のうち、今「やりたいこと」を書ける予約の書ける境目（予約の ID ごと。開始時刻）。
+    /// 開始後・開始ちょうど・キャンセル済みの予約は含まない（規則は [`BookingLessonGoal::editable_until`] の 1 か所）
+    pub lesson_goal_editable_until: BTreeMap<BookingId, SystemTime>,
+    /// `items` の予約に付いた「次までの練習」（予約の ID ごと）。キャンセル済みの予約と、残していない予約は含まない
+    pub practices: BTreeMap<BookingId, BookingPractice>,
+    /// 「次の回」の予約に載せる前回の回の練習（次の回の予約 ID → 前回の回の予約 ID と練習）。選び方は
+    /// [`domain::scheduling::PreviousPracticeLessons::pick`] の 1 か所。前回の回に練習が無いときは含まない
+    pub previous_practices: BTreeMap<BookingId, (BookingId, BookingPractice)>,
+    /// `previous_practices` の前回の回の開始時刻（前回の回の予約 ID ごと）。前回の回は期間の外にあって `items` に
+    /// 無いことがあるので、ここに持つ
+    pub previous_practice_starts_at: BTreeMap<BookingId, SystemTime>,
 }

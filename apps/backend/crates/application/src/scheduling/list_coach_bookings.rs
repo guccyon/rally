@@ -7,14 +7,24 @@ use std::{
 use domain::{
     identity::AccountId,
     live_lesson::{LiveLessonSession, SessionStatus},
-    scheduling::{Booking, BookingId, BookingStatus, Slot},
+    scheduling::{
+        Booking, BookingId, BookingPractice, BookingStatus, PreviousPracticeLessons, Slot,
+    },
 };
 use time::Date;
 
 use super::{
-    BookingRepository, CoachBookingList, ListBookingsError, StudentDisplayNameLookup, calendar_day,
+    BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository, CoachBookingList,
+    ListBookingsError, NoBookingLessonGoals, NoBookingPractices, StudentDisplayNameLookup,
+    calendar_day,
 };
 use crate::{Unavailable, clock::Clock, live_lesson::LiveLessonSessionRepository};
+
+/// 一覧の練習（予約ごとの練習と、次の回ごとの前回の練習）。
+type PracticesOfList = (
+    BTreeMap<BookingId, BookingPractice>,
+    BTreeMap<BookingId, (BookingId, BookingPractice)>,
+);
 
 /// コーチの自分の予約の一覧のユースケース（admin-web の `listMyCoachBookings`。コーチだけが呼ぶ）。
 ///
@@ -25,12 +35,16 @@ use crate::{Unavailable, clock::Clock, live_lesson::LiveLessonSessionRepository}
 /// （[`StudentDisplayNameLookup`]）添える。予約が結び付いた通話中のセッションを live-lesson の保存先から読んで添える
 /// （[`LiveLessonSessionRepository::find_by_booking`]。グループレッスンでは結び付いた予約のどれからでも引ける）。
 /// セッションを読むのは、確定済みで枠の開始時刻を過ぎた予約だけ（セッションは確定した予約の枠の開始からしか始められない）。
-/// 終了したセッション（本部が終わらせたものを含む）は添えない。読むだけで何も変えない。
-pub struct ListCoachBookings<B, L, D, C> {
+/// 終了したセッション（本部が終わらせたものを含む）は添えない。予約の「やりたいこと」は [`BookingLessonGoalRepository`] から
+/// 予約の ID をまとめて 1 回だけ引いて添える（キャンセル済みの予約の分は添えない）。保存先は [`Self::with_lesson_goals`] で
+/// 差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。読むだけで何も変えない。
+pub struct ListCoachBookings<B, L, D, C, G = NoBookingLessonGoals, P = NoBookingPractices> {
     bookings: B,
     sessions: L,
     students: D,
     clock: C,
+    lesson_goals: G,
+    practices: P,
 }
 
 /// コーチの自分の予約の一覧の条件。どれも省ける。
@@ -55,9 +69,47 @@ where
             sessions,
             students,
             clock,
+            lesson_goals: NoBookingLessonGoals,
+            practices: NoBookingPractices,
+        }
+    }
+}
+
+impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P> {
+    /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
+    pub fn with_lesson_goals<G2>(self, lesson_goals: G2) -> ListCoachBookings<B, L, D, C, G2, P> {
+        ListCoachBookings {
+            bookings: self.bookings,
+            sessions: self.sessions,
+            students: self.students,
+            clock: self.clock,
+            lesson_goals,
+            practices: self.practices,
         }
     }
 
+    /// 「次までの練習」の保存先を `practices` に差し替える。
+    pub fn with_practices<P2>(self, practices: P2) -> ListCoachBookings<B, L, D, C, G, P2> {
+        ListCoachBookings {
+            bookings: self.bookings,
+            sessions: self.sessions,
+            students: self.students,
+            clock: self.clock,
+            lesson_goals: self.lesson_goals,
+            practices,
+        }
+    }
+}
+
+impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P>
+where
+    B: BookingRepository,
+    L: LiveLessonSessionRepository,
+    D: StudentDisplayNameLookup,
+    C: Clock,
+    G: BookingLessonGoalRepository,
+    P: BookingPracticeRepository,
+{
     pub async fn execute(
         &self,
         coach_id: AccountId,
@@ -69,20 +121,15 @@ where
         } else {
             Some(calendar_day::period(query.from, query.to, now)?)
         };
+        // 前回の回は期間の外にありうるので、期間で絞っても全予約を読んで「前回の回」を選ぶ（items の絞り方は変えない）
+        let all = self.bookings.bookings_of_coach(coach_id).await?;
         let mut items = match dates {
-            None => self.bookings.bookings_of_coach(coach_id).await?,
-            Some((_, _, period)) => {
-                let mut items = self
-                    .bookings
-                    .bookings_of_coach_starting_between(
-                        coach_id,
-                        period.starts_at(),
-                        period.ends_at(),
-                    )
-                    .await?;
-                items.retain(|(_, slot)| period.includes(slot.starts_at()));
-                items
-            }
+            None => all.clone(),
+            Some((_, _, period)) => all
+                .iter()
+                .filter(|(_, slot)| period.includes(slot.starts_at()))
+                .cloned()
+                .collect(),
         };
         items.sort_by_key(|(booking, slot)| {
             (
@@ -103,13 +150,87 @@ where
                 .await?
         };
         let sessions = self.sessions_in_progress(&items, now).await?;
+        let lesson_goal_ids: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        let lesson_goals = if lesson_goal_ids.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.lesson_goals.find_many(&lesson_goal_ids).await?
+        };
+        let (practices, previous_practices) = self.practices_of(&items, &all, now).await?;
+        // 前回の回は期間の外にありうるので、開始時刻は全予約から引く
+        let previous_practice_starts_at = previous_practices
+            .values()
+            .filter_map(|(previous, _)| {
+                all.iter()
+                    .find(|(booking, _)| booking.id() == *previous)
+                    .map(|(booking, _)| (*previous, booking.starts_at()))
+            })
+            .collect();
+        let practice_editable_from = items
+            .iter()
+            .filter_map(|(booking, _)| {
+                BookingPractice::editable_from(booking).map(|from| (booking.id(), from))
+            })
+            .collect();
         Ok(CoachBookingList {
             from: dates.map(|(from, _, _)| from),
             to: dates.map(|(_, to, _)| to),
             items,
             students,
             sessions,
+            lesson_goals,
+            practices,
+            practice_editable_from,
+            previous_practices,
+            previous_practice_starts_at,
         })
+    }
+
+    /// 練習を 1 回の読みで引く。読む予約は、`items` のキャンセル済みでない予約と、`items` に入った次の回の前回の回。
+    async fn practices_of(
+        &self,
+        items: &[(Booking, Slot)],
+        all: &[(Booking, Slot)],
+        now: SystemTime,
+    ) -> Result<PracticesOfList, Unavailable> {
+        let bookings: Vec<Booking> = all.iter().map(|(booking, _)| booking.clone()).collect();
+        let listed: BTreeSet<BookingId> = items.iter().map(|(booking, _)| booking.id()).collect();
+        let picked: BTreeMap<BookingId, BookingId> = PreviousPracticeLessons::pick(&bookings, now)
+            .into_iter()
+            .filter(|(next, _)| listed.contains(next))
+            .collect();
+        let own: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        let ids: BTreeSet<BookingId> = own
+            .iter()
+            .copied()
+            .chain(picked.values().copied())
+            .collect();
+        if ids.is_empty() {
+            return Ok(Default::default());
+        }
+        let found = self.practices.find_many(&ids).await?;
+        let practices = found
+            .iter()
+            .filter(|(id, _)| own.contains(id))
+            .map(|(id, practice)| (*id, practice.clone()))
+            .collect();
+        let previous_practices = picked
+            .into_iter()
+            .filter_map(|(next, previous)| {
+                found
+                    .get(&previous)
+                    .map(|practice| (next, (previous, practice.clone())))
+            })
+            .collect();
+        Ok((practices, previous_practices))
     }
 
     /// `items` の予約のうち、確定済みで枠の開始時刻（`now` まで）を過ぎた予約が結び付いた通話中のセッション（予約 ID
@@ -166,7 +287,11 @@ mod tests {
         catalog::Sport,
         live_lesson::{SessionBooking, SessionId},
         profile::DisplayName,
-        scheduling::{SchedulingError, SlotCapacity, SlotId, SlotSeats, SlotStatus},
+        scheduling::{
+            BookingLessonGoal, BookingLessonGoalBody, BookingLessonGoalError, BookingPractice,
+            BookingPracticeBody, BookingPracticeError, SchedulingError, SlotCapacity, SlotId,
+            SlotSeats, SlotStatus,
+        },
     };
     use time::Month;
 
@@ -177,7 +302,10 @@ mod tests {
             FixedClock, InMemoryBookingRepository, InMemoryLiveLessonSessionRepository,
             InMemorySlotRepository,
         },
-        scheduling::BookingRepository,
+        scheduling::{
+            BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
+            MarkBookingPracticeError, SaveBookingLessonGoalError, SaveBookingPracticeError,
+        },
     };
 
     const STUDENT: AccountId = AccountId::from_u128(1);
@@ -717,5 +845,375 @@ mod tests {
             [starting_now.id()],
             "確定済みで枠の開始時刻（ちょうどを含む）を過ぎた予約だけ問い合わせる"
         );
+    }
+
+    /// 「やりたいこと」の保存先の代わり。持っている分から、渡された ID の分だけ返し、`find_many` の呼び出しを記録する。
+    #[derive(Clone, Default)]
+    struct RecordingGoals {
+        goals: BTreeMap<BookingId, BookingLessonGoal>,
+        asked: Arc<Mutex<Vec<BTreeSet<BookingId>>>>,
+    }
+
+    impl BookingLessonGoalRepository for RecordingGoals {
+        async fn find_many(
+            &self,
+            booking_ids: &BTreeSet<BookingId>,
+        ) -> Result<BTreeMap<BookingId, BookingLessonGoal>, Unavailable> {
+            self.asked.lock().unwrap().push(booking_ids.clone());
+            Ok(self
+                .goals
+                .iter()
+                .filter(|(id, _)| booking_ids.contains(id))
+                .map(|(id, goal)| (*id, goal.clone()))
+                .collect())
+        }
+
+        async fn save<F>(
+            &self,
+            _booking_id: BookingId,
+            _write: F,
+        ) -> Result<BookingLessonGoal, SaveBookingLessonGoalError>
+        where
+            F: FnOnce(
+                    &Booking,
+                    Option<&BookingLessonGoal>,
+                ) -> Result<BookingLessonGoal, BookingLessonGoalError>
+                + Send,
+        {
+            unreachable!("一覧は保存しない")
+        }
+    }
+
+    fn goal_of(booking: &Booking, text: &str) -> BookingLessonGoal {
+        BookingLessonGoal::restore(
+            booking.id(),
+            BookingLessonGoalBody::parse(text).unwrap(),
+            at(1),
+            at(1),
+        )
+    }
+
+    #[tokio::test]
+    async fn lesson_goals_carry_own_bookings_only_skipping_cancelled_ones_and_read_once() {
+        let now = hour_of(2, 12);
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, now + 10),
+            slot(2, COACH, now + 20),
+            slot(3, COACH, now - 5),
+            slot(4, COACH, now + 30),
+            slot(5, OTHER_COACH, now + 10),
+        ]));
+        let upcoming = book(&bookings, STUDENT, 1, 0).await;
+        let cancelled = book(&bookings, STUDENT, 2, 0).await;
+        bookings
+            .update(cancelled.id(), |booking, slot| {
+                booking
+                    .cancel(STUDENT, slot, at(now), true, None)
+                    .map(|_| ())
+            })
+            .await
+            .unwrap();
+        // 開始後の予約も読める
+        let started = book(&bookings, OTHER_STUDENT, 3, 0).await;
+        let without_goal = book(&bookings, OTHER_STUDENT, 4, 0).await;
+        // 別のコーチの予約の分は一覧に出ない
+        let of_other_coach = book(&bookings, STUDENT, 5, 0).await;
+        let goals = RecordingGoals {
+            goals: [&upcoming, &cancelled, &started, &of_other_coach]
+                .into_iter()
+                .map(|b| (b.id(), goal_of(b, "バックハンドを直したい")))
+                .collect(),
+            ..Default::default()
+        };
+        let asked = goals.asked.clone();
+
+        let list = ListCoachBookings::new(
+            bookings,
+            InMemoryLiveLessonSessionRepository::default(),
+            RecordingLookup::default(),
+            clock(),
+        )
+        .with_lesson_goals(goals)
+        .execute(COACH, ListCoachBookingsQuery::default())
+        .await
+        .unwrap();
+
+        assert_eq!(
+            list.lesson_goals.keys().copied().collect::<BTreeSet<_>>(),
+            BTreeSet::from([upcoming.id(), started.id()]),
+            "キャンセル済み・別のコーチの予約・未記入の予約は入らない"
+        );
+        assert!(!list.lesson_goals.contains_key(&without_goal.id()));
+        assert_eq!(
+            list.lesson_goals[&upcoming.id()].body().as_str(),
+            "バックハンドを直したい"
+        );
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1, "find_many は 1 回だけ");
+        assert!(!asked[0].contains(&of_other_coach.id()));
+    }
+
+    #[tokio::test]
+    async fn coach_without_bookings_gets_no_lesson_goals() {
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([slot(
+            1, COACH, 10,
+        )]));
+        let list = ListCoachBookings::new(
+            bookings,
+            InMemoryLiveLessonSessionRepository::default(),
+            RecordingLookup::default(),
+            clock(),
+        )
+        .with_lesson_goals(RecordingGoals::default())
+        .execute(COACH, ListCoachBookingsQuery::default())
+        .await
+        .unwrap();
+        assert!(list.lesson_goals.is_empty());
+    }
+    /// 「次までの練習」の保存先の代わり。持っている分から、渡された ID の分だけ返し、`find_many` の呼び出しを記録する。
+    #[derive(Clone, Default)]
+    struct RecordingPractices {
+        practices: BTreeMap<BookingId, BookingPractice>,
+        asked: Arc<Mutex<Vec<BTreeSet<BookingId>>>>,
+    }
+
+    impl BookingPracticeRepository for RecordingPractices {
+        async fn find_many(
+            &self,
+            booking_ids: &BTreeSet<BookingId>,
+        ) -> Result<BTreeMap<BookingId, BookingPractice>, Unavailable> {
+            self.asked.lock().unwrap().push(booking_ids.clone());
+            Ok(self
+                .practices
+                .iter()
+                .filter(|(id, _)| booking_ids.contains(id))
+                .map(|(id, practice)| (*id, practice.clone()))
+                .collect())
+        }
+
+        async fn save_body<F>(
+            &self,
+            _booking_id: BookingId,
+            _write: F,
+        ) -> Result<BookingPractice, SaveBookingPracticeError>
+        where
+            F: FnOnce(
+                    &Booking,
+                    Option<&BookingPractice>,
+                ) -> Result<BookingPractice, BookingPracticeError>
+                + Send,
+        {
+            unreachable!("一覧は保存しない")
+        }
+
+        async fn save_done<F>(
+            &self,
+            _booking_id: BookingId,
+            _change: F,
+        ) -> Result<BookingPractice, MarkBookingPracticeError>
+        where
+            F: FnOnce(
+                    &Booking,
+                    Option<&BookingPractice>,
+                ) -> Result<BookingPractice, MarkBookingPracticeError>
+                + Send,
+        {
+            unreachable!("一覧は保存しない")
+        }
+    }
+
+    fn practice_of(booking: &Booking, text: &str) -> BookingPractice {
+        BookingPractice::restore(
+            booking.id(),
+            BookingPracticeBody::parse(text).unwrap(),
+            at(1),
+            at(2),
+            None,
+        )
+    }
+
+    fn practices_of(items: &[(&Booking, &str)]) -> RecordingPractices {
+        RecordingPractices {
+            practices: items
+                .iter()
+                .map(|(b, text)| (b.id(), practice_of(b, text)))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// `now` 時（`hour_of(2, 12)`）に、`bookings` を `practices` つきでコーチ `COACH` が読む。
+    async fn list_with_practices(
+        bookings: InMemoryBookingRepository,
+        practices: RecordingPractices,
+        query: ListCoachBookingsQuery,
+    ) -> CoachBookingList {
+        ListCoachBookings::new(
+            bookings,
+            InMemoryLiveLessonSessionRepository::default(),
+            RecordingLookup::default(),
+            clock(),
+        )
+        .with_practices(practices)
+        .execute(COACH, query)
+        .await
+        .unwrap()
+    }
+
+    async fn cancel(bookings: &InMemoryBookingRepository, booking: &Booking, hour: u64) {
+        bookings
+            .update(booking.id(), |booking, slot| {
+                booking
+                    .cancel(booking.student_id(), slot, at(hour), true, None)
+                    .map(|_| ())
+            })
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn practices_and_editable_from_skip_cancelled_bookings_and_the_previous_practice_goes_to_the_next_lesson()
+     {
+        let now = hour_of(2, 12);
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, now - 30),
+            slot(2, COACH, now + 20),
+            slot(3, COACH, now + 30),
+            slot(4, COACH, now + 40),
+            slot(5, OTHER_COACH, now - 10),
+        ]));
+        let previous = book(&bookings, STUDENT, 1, 0).await;
+        let next = book(&bookings, STUDENT, 2, 0).await;
+        let later = book(&bookings, STUDENT, 3, 0).await;
+        let cancelled = book(&bookings, STUDENT, 4, 0).await;
+        cancel(&bookings, &cancelled, now).await;
+        // 別のコーチの予約の練習は、この一覧のどこにも出ない
+        let of_other_coach = book(&bookings, STUDENT, 5, 0).await;
+        let practices = practices_of(&[
+            (&previous, "ラリーを 20 回続ける"),
+            (&cancelled, "消えた予約の練習"),
+            (&of_other_coach, "別のコーチの練習"),
+        ]);
+        let asked = practices.asked.clone();
+
+        let list =
+            list_with_practices(bookings, practices, ListCoachBookingsQuery::default()).await;
+
+        assert_eq!(
+            list.practices.keys().copied().collect::<BTreeSet<_>>(),
+            BTreeSet::from([previous.id()]),
+            "キャンセル済み・別のコーチの予約の練習は載せない"
+        );
+        let (previous_id, practice) = &list.previous_practices[&next.id()];
+        assert_eq!(*previous_id, previous.id());
+        assert_eq!(practice.body().as_str(), "ラリーを 20 回続ける");
+        assert_eq!(list.previous_practices.len(), 1, "その先の回には載らない");
+        assert!(!list.previous_practices.contains_key(&later.id()));
+        assert_eq!(
+            list.practice_editable_from,
+            BTreeMap::from([
+                (previous.id(), at(now - 30)),
+                (next.id(), at(now + 20)),
+                (later.id(), at(now + 30)),
+            ]),
+            "残せる境目は開始時刻。キャンセル済みは入らない。練習が無くても入る"
+        );
+        assert_eq!(asked.lock().unwrap().len(), 1, "find_many は 1 回だけ");
+    }
+
+    #[tokio::test]
+    async fn previous_practice_is_not_shown_when_the_previous_lesson_has_none() {
+        let now = hour_of(2, 12);
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, now - 50),
+            slot(2, COACH, now - 10),
+            slot(3, COACH, now + 20),
+        ]));
+        let older = book(&bookings, STUDENT, 1, 0).await;
+        let _previous = book(&bookings, STUDENT, 2, 0).await;
+        let _next = book(&bookings, STUDENT, 3, 0).await;
+
+        let list = list_with_practices(
+            bookings,
+            practices_of(&[(&older, "古い練習")]),
+            ListCoachBookingsQuery::default(),
+        )
+        .await;
+
+        assert!(list.previous_practices.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_lesson_cancelled_after_its_start_is_skipped_for_the_previous_practice() {
+        let now = hour_of(2, 12);
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, now - 50),
+            slot(2, COACH, now - 10),
+            slot(3, COACH, now + 20),
+        ]));
+        let earlier = book(&bookings, STUDENT, 1, 0).await;
+        let cancelled_after_start = book(&bookings, STUDENT, 2, 0).await;
+        let next = book(&bookings, STUDENT, 3, 0).await;
+        cancel(&bookings, &cancelled_after_start, now - 5).await;
+
+        let list = list_with_practices(
+            bookings,
+            practices_of(&[
+                (&earlier, "先々回の練習"),
+                (&cancelled_after_start, "消えた回"),
+            ]),
+            ListCoachBookingsQuery::default(),
+        )
+        .await;
+
+        assert_eq!(list.previous_practices[&next.id()].0, earlier.id());
+        assert!(!list.practices.contains_key(&cancelled_after_start.id()));
+    }
+
+    #[tokio::test]
+    async fn the_previous_lesson_outside_the_period_is_still_used_but_items_stay_narrowed() {
+        // 今は 11/2 日本時間 12 時。前回の回は 11/1 の 10 時、次の回は 11/9 の 10 時。期間は 11/9 だけ
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, hour_of(1, 10)),
+            slot(2, COACH, hour_of(9, 10)),
+        ]));
+        let previous = book(&bookings, STUDENT, 1, 0).await;
+        let next = book(&bookings, STUDENT, 2, 0).await;
+        let query = ListCoachBookingsQuery {
+            from: Some(date(9)),
+            to: Some(date(9)),
+        };
+
+        let list = list_with_practices(
+            bookings,
+            practices_of(&[(&previous, "期間の外の練習")]),
+            query,
+        )
+        .await;
+
+        assert_eq!(
+            ids(&list),
+            [(2, BookingStatus::Pending)],
+            "items は期間で絞ったまま"
+        );
+        let (previous_id, practice) = &list.previous_practices[&next.id()];
+        assert_eq!(*previous_id, previous.id());
+        assert_eq!(practice.body().as_str(), "期間の外の練習");
+    }
+
+    #[tokio::test]
+    async fn coach_without_bookings_gets_no_practices() {
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([slot(
+            1, COACH, 10,
+        )]));
+        let list = list_with_practices(
+            bookings,
+            RecordingPractices::default(),
+            ListCoachBookingsQuery::default(),
+        )
+        .await;
+        assert!(list.practices.is_empty());
+        assert!(list.previous_practices.is_empty());
+        assert!(list.practice_editable_from.is_empty());
     }
 }

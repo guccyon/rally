@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/models.dart';
 import '../api/student_cancel_answer.dart';
 import '../state/student_flow.dart';
+import '../ui/booking_practice_section.dart';
 import '../ui/cancel_booking_dialog.dart';
 import '../ui/components/empty_state.dart';
 import '../ui/components/notice.dart';
@@ -36,6 +37,10 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
 
   static const _refreshing = '__refresh__';
 
+  /// 「次までの練習」のボタンを押したカード（`my-booking-<ID>` の ID）と、その結果の知らせ（次の操作で消す。画面の見た目だけの値）
+  String? _practiceBlock;
+  ({bool success, String message})? _practiceNotice;
+
   /// 送信に失敗したキャンセルの理由の答え（予約の ID ごと。開き直したときの初期値。「やめる」・成功で捨てる）
   final Map<String, StudentCancelAnswer> _answers = {};
 
@@ -64,6 +69,14 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
             child: Notice(
               status: RallyStatus.danger,
               message: _loadFailedMessage,
+            ),
+          ),
+        if (state.lessonGoalSaved)
+          const Padding(
+            padding: EdgeInsets.only(bottom: RallySpacing.md),
+            child: Notice(
+              status: RallyStatus.success,
+              message: 'やりたいことを保存しました。コーチはレッスンの前に読めます。',
             ),
           ),
         if (loadingFirst) const _DelayedSectionLoading(),
@@ -103,7 +116,13 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
               Padding(
                 key: ValueKey('my-booking-${item.booking.bookingId}'),
                 padding: const EdgeInsets.only(bottom: RallySpacing.sm),
-                child: MyBookingCard(item),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    MyBookingCard(item),
+                    ..._practice(state, pending, item),
+                  ],
+                ),
               ),
           ],
         ],
@@ -135,6 +154,8 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MyBookingCard(item, next: next),
+          ..._lessonGoal(state, notifier, item),
+          ..._practice(state, pending, item),
           if (notifier.canConfirm(item.booking)) ...[
             const SizedBox(height: RallySpacing.sm),
             RallyButton(
@@ -162,8 +183,97 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     );
   }
 
+  /// 「やりたいこと」の段（ラベル・抜粋・入口）。ラベルと抜粋（未記入は「—」）はこれからの予約にいつも出し、
+  /// 入口だけ、サーバーが決めた境目より前（[StudentFlowNotifier.canWriteLessonGoal]）のときに出す
+  List<Widget> _lessonGoal(
+    StudentFlowState state,
+    StudentFlowNotifier notifier,
+    MyBooking item,
+  ) {
+    final goal = item.lessonGoal;
+    return [
+      const SizedBox(height: RallySpacing.sm),
+      Text(
+        'やりたいこと',
+        style: RallyTypography.caption.copyWith(color: RallyColors.textMuted),
+      ),
+      const SizedBox(height: RallySpacing.xs),
+      if (goal == null)
+        const Text('—', style: TextStyle(color: RallyColors.textMuted))
+      else
+        Text(
+          goal.body.replaceAll(RegExp(r'\s*[\r\n]+\s*'), ' '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      if (notifier.canWriteLessonGoal(item)) ...[
+        const SizedBox(height: RallySpacing.xs),
+        RallyButton(
+          label: goal == null ? 'やりたいことを書く' : '書き直す',
+          variant: RallyButtonVariant.text,
+          onPressed: state.busy ? null : () => notifier.openLessonGoal(item),
+        ),
+      ],
+    ];
+  }
+
+  /// 「次までの練習」の段。これまでのカードは自分の `practice`、これからのカードは前の回の `previous_practice` を出す
+  /// （記録の宛先はどちらも練習を残した回の予約の ID）。練習が無い・載っていないカードには何も出さない
+  List<Widget> _practice(
+    StudentFlowState state,
+    String? pending,
+    MyBooking item,
+  ) {
+    final previous = item.previousPractice;
+    final practice = previous?.practice ?? item.practice;
+    if (practice == null) return const [];
+    final blockId = item.booking.bookingId;
+    final targetId = previous?.bookingId ?? blockId;
+    final mine = _practiceBlock == blockId;
+    return [
+      BookingPracticeSection(
+        practice: practice,
+        fromStartsAt: previous?.startsAt,
+        busy: state.busy,
+        loading: state.busy && mine && pending == _practiceKey,
+        notice: mine ? _practiceNotice : null,
+        onPressed: () =>
+            _setPractice(blockId, targetId, practice.doneAt == null),
+      ),
+    ];
+  }
+
+  static const _practiceKey = '__practice__';
+
+  /// 記録（[done] が true）・取り消し。押した所のボタンだけを読み込み中にし、結果の知らせを押した所のボタンの下に出す
+  Future<void> _setPractice(String blockId, String targetId, bool done) async {
+    setState(() {
+      _pending = _practiceKey;
+      _practiceBlock = blockId;
+      _practiceNotice = null;
+    });
+    final ok = await ref
+        .read(studentFlowProvider.notifier)
+        .setPracticeDone(targetId, done: done);
+    if (!mounted) return;
+    setState(() {
+      _pending = null;
+      _practiceNotice = ok
+          ? (success: true, message: done ? 'やったと記録しました' : '記録を取り消しました')
+          : (
+              success: false,
+              message: done
+                  ? '記録できませんでした。「やったと記録する」をもう一度押してください。'
+                  : '記録を取り消せませんでした。「記録を取り消す」をもう一度押してください。',
+            );
+    });
+  }
+
   Future<void> _refresh() async {
-    setState(() => _pending = _refreshing);
+    setState(() {
+      _pending = _refreshing;
+      _practiceNotice = null;
+    });
     await ref.read(studentFlowProvider.notifier).refreshMyBookings();
     if (mounted) setState(() => _pending = null);
   }
@@ -199,7 +309,10 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     } else {
       _answers[bookingId] = answer;
     }
-    setState(() => _pending = bookingId);
+    setState(() {
+      _pending = bookingId;
+      _practiceNotice = null;
+    });
     await notifier.cancelBooking(item.booking, answer: answer);
     final cancelled =
         ref

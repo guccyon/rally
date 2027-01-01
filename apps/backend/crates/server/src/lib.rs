@@ -27,7 +27,8 @@ use application::{
     },
     in_memory::{
         InMemoryAccountRepository, InMemoryAnnouncementDraftRepository,
-        InMemoryAnnouncementRepository, InMemoryBookingRepository,
+        InMemoryAnnouncementRepository, InMemoryBookingLessonGoalRepository,
+        InMemoryBookingPracticeRepository, InMemoryBookingRepository,
         InMemoryCoachAcceptanceRepository, InMemoryCoachReplyPhraseRepository,
         InMemoryCoachStudentLookup, InMemoryCoachStudentNoteRepository,
         InMemoryEntitlementRepository, InMemoryFavoriteCoachRepository,
@@ -49,19 +50,21 @@ use application::{
     profile::CoachProfileRepository,
     review::LessonReviewRepository,
     scheduling::{
-        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository,
-        SchedulingLessonReminderTargetLookup, SlotRepository,
+        BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
+        CoachAcceptanceRepository, CoachLeaveRepository, SchedulingLessonReminderTargetLookup,
+        SlotRepository,
     },
 };
 use axum::Router;
 use infra::{
     InMemoryDomainEventBus, MockLoginCodeMailer, MockPushSender, PgAccountRepository,
-    PgAnnouncementDraftRepository, PgAnnouncementRepository, PgBookingRepository,
-    PgCoachAcceptanceRepository, PgCoachReplyPhraseRepository, PgCoachStudentLookup,
-    PgCoachStudentNoteRepository, PgEntitlementRepository, PgFavoriteCoachRepository,
-    PgLessonCompletionRepository, PgLessonMenuRepository, PgLessonReviewRepository,
-    PgLiveLessonSessionRepository, PgMessageThreadRepository, PgNotificationRepository,
-    PgNotificationSettingsRepository, PgSlotRepository, PgVideoRepository,
+    PgAnnouncementDraftRepository, PgAnnouncementRepository, PgBookingLessonGoalRepository,
+    PgBookingPracticeRepository, PgBookingRepository, PgCoachAcceptanceRepository,
+    PgCoachReplyPhraseRepository, PgCoachStudentLookup, PgCoachStudentNoteRepository,
+    PgEntitlementRepository, PgFavoriteCoachRepository, PgLessonCompletionRepository,
+    PgLessonMenuRepository, PgLessonReviewRepository, PgLiveLessonSessionRepository,
+    PgMessageThreadRepository, PgNotificationRepository, PgNotificationSettingsRepository,
+    PgSlotRepository, PgVideoRepository,
 };
 use sqlx::PgPool;
 
@@ -291,12 +294,17 @@ fn in_memory_repositories() -> Repositories<
     InMemoryCoachStudentNoteRepository,
     InMemoryCoachStudentLookup,
     InMemoryCoachReplyPhraseRepository,
+    InMemoryBookingLessonGoalRepository,
+    InMemoryBookingPracticeRepository,
 > {
     let slots = InMemorySlotRepository::default();
+    let bookings = InMemoryBookingRepository::new(slots.clone());
     Repositories {
         coach_acceptances: slots.coach_acceptances(),
         accounts: InMemoryAccountRepository::default(),
-        bookings: InMemoryBookingRepository::new(slots.clone()),
+        booking_lesson_goals: InMemoryBookingLessonGoalRepository::new(bookings.clone()),
+        booking_practices: InMemoryBookingPracticeRepository::new(bookings.clone()),
+        bookings,
         slots,
         entitlements: InMemoryEntitlementRepository::default(),
         sessions: InMemoryLiveLessonSessionRepository::default(),
@@ -401,7 +409,9 @@ where
             announcement_drafts: PgAnnouncementDraftRepository::new(pool.clone()),
             coach_student_notes: PgCoachStudentNoteRepository::new(pool.clone()),
             coach_students: PgCoachStudentLookup::new(pool.clone()),
-            coach_reply_phrases: PgCoachReplyPhraseRepository::new(pool),
+            coach_reply_phrases: PgCoachReplyPhraseRepository::new(pool.clone()),
+            booking_lesson_goals: PgBookingLessonGoalRepository::new(pool.clone()),
+            booking_practices: PgBookingPracticeRepository::new(pool),
         },
         clock,
         analytics,
@@ -432,7 +442,7 @@ where
 
 /// 集約ごとの保存先。予約の保存先はスロットの保存先と同じ中身を読み書きする。コーチの受付の保存先も、スロットの検索と
 /// 予約の作成が読むのと同じ中身を読み書きする。
-struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I> {
+struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP> {
     accounts: R,
     slots: S,
     bookings: B,
@@ -452,14 +462,16 @@ struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I> {
     coach_student_notes: Y,
     coach_students: U,
     coach_reply_phrases: I,
+    booking_lesson_goals: GL,
+    booking_practices: GP,
 }
 
 /// 保存先のほかの組み立て（インメモリと Postgres で共通）。境界間イベントのバスを作り、機能ごとの組み立て（[`features`]）に
 /// ポートの実装をまとめて渡す。アクセストークンは本部・コーチ・生徒のどの機能にも同じ `tokens` を渡す。レッスンのリマインドの
 /// 定期の処理も同じ保存先・時計・送り先で組み立てる。
 #[allow(clippy::type_complexity)]
-fn compose<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, C, A, P, V, T, O>(
-    repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I>,
+fn compose<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, C, A, P, V, T, O>(
+    repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP>,
     clock: C,
     analytics: A,
     push: P,
@@ -487,6 +499,8 @@ where
     Y: CoachStudentNoteRepository + Clone + 'static,
     U: CoachStudentLookup + Clone + 'static,
     I: CoachReplyPhraseRepository + Clone + 'static,
+    GL: BookingLessonGoalRepository + Clone + 'static,
+    GP: BookingPracticeRepository + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     P: PushSender + Clone + 'static,

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
+import '../screens/lesson_goal_screen.dart';
 import '../screens/live_lesson_screen.dart';
 import '../state/chat.dart';
 import '../state/coach_profile.dart';
@@ -167,6 +168,14 @@ class StudentRouterDelegate extends RouterDelegate<StudentRoutePath>
         notifier.closeProfile();
       case FlowStep.myBookings:
         notifier.closeMyBookings();
+      case FlowStep.lessonGoal:
+        // 書きかけなら、画面の戻るボタンと同じく確認を通す
+        final context = navigatorKey.currentContext;
+        if (context != null) {
+          leaveLessonGoal(context, notifier);
+        } else {
+          notifier.closeLessonGoal();
+        }
       case FlowStep.myVideos:
         notifier.closeMyVideos();
       case FlowStep.myVideoReview:

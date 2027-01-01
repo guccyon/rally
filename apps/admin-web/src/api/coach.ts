@@ -106,6 +106,13 @@ export function coachApi(client: ApiClient) {
           body,
         }),
       ),
+    saveMyCoachBookingPractice: (bookingId: string, body: Schemas["SaveBookingPracticeRequest"]) =>
+      call(() =>
+        client.PUT("/coaches/me/bookings/{booking_id}/practice", {
+          params: { path: { booking_id: bookingId } },
+          body,
+        }),
+      ),
     deleteMyStudentNote: (studentId: string, expectedRevision: number) =>
       call(() =>
         client.DELETE("/coaches/me/students/{student_id}/note", {
