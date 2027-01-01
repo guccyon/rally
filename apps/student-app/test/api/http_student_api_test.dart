@@ -1308,4 +1308,140 @@ void main() {
       expect(list.bookings[1].lessonGoalEditableUntil, isNull);
     });
   });
+
+  group('markMyBookingPracticeDone・unmarkMyBookingPracticeDone（PUT・DELETE /bookings/{booking_id}/practice/done。tk-151）', () {
+    final practiceJson = {
+      'body': 'サーブのトスを 20 回\nフォアの素振り 50 回',
+      'updated_at': '2026-10-26T03:00:00Z',
+      'done_at': '2026-10-30T09:00:00Z',
+    };
+
+    test(
+      'PUT は本文なしで Bearer を付け、応答の BookingPractice（body・updated_at・done_at）を読む',
+      () async {
+        final api = apiReplying(200, practiceJson);
+
+        final practice = await api.markMyBookingPracticeDone('b1');
+
+        expect(sent.single.method, 'PUT');
+        expect(
+          sent.single.url.toString(),
+          'http://api.test/bookings/b1/practice/done',
+        );
+        expect(sent.single.headers['Authorization'], 'Bearer mock.student.x');
+        expect(sent.single.body, isEmpty);
+        expect(practice.body, 'サーブのトスを 20 回\nフォアの素振り 50 回');
+        expect(practice.updatedAt, DateTime.utc(2026, 10, 26, 3));
+        expect(practice.doneAt, DateTime.utc(2026, 10, 30, 9));
+      },
+    );
+
+    test('DELETE は本文なしで Bearer を付け、done_at が null の応答を読む', () async {
+      final api = apiReplying(200, {...practiceJson, 'done_at': null});
+
+      final practice = await api.unmarkMyBookingPracticeDone('b1');
+
+      expect(sent.single.method, 'DELETE');
+      expect(
+        sent.single.url.toString(),
+        'http://api.test/bookings/b1/practice/done',
+      );
+      expect(sent.single.headers['Authorization'], 'Bearer mock.student.x');
+      expect(sent.single.body, isEmpty);
+      expect(practice.doneAt, isNull);
+      expect(practice.body, 'サーブのトスを 20 回\nフォアの素振り 50 回');
+    });
+
+    test('予約の ID は URL の 1 区切りとして送る（記録の宛先を取り違えない）', () async {
+      final api = apiReplying(200, practiceJson);
+
+      await api.markMyBookingPracticeDone('booking-with-id');
+
+      expect(sent.single.url.path, '/bookings/booking-with-id/practice/done');
+    });
+
+    for (final (status, code, expected) in [
+      (404, 'not_found', ErrorCode.notFound),
+      (401, 'unauthorized', ErrorCode.unauthorized),
+    ]) {
+      for (final unmark in [false, true]) {
+        test(
+          '$status $code は StudentApiException にする（${unmark ? 'DELETE' : 'PUT'}）',
+          () async {
+            final api = apiReplying(status, {'code': code, 'message': code});
+
+            final error =
+                await (unmark
+                        ? api.unmarkMyBookingPracticeDone('b1')
+                        : api.markMyBookingPracticeDone('b1'))
+                    .then<Object?>((_) => null, onError: (Object e) => e);
+
+            expect(error, isA<StudentApiException>());
+            expect((error as StudentApiException).statusCode, status);
+            expect(error.error!.code, expected);
+          },
+        );
+      }
+    }
+
+    test('listMyBookings は practice と previous_practice（booking_id・starts_at・practice）を読み、キーが無い・null の予約は null（D7）', () async {
+      final booking = {
+        'booking_id': 'b1',
+        'slot_id': 'sl1',
+        'student_id': 's1',
+        'coach_id': 'c1',
+        'is_trial': false,
+        'status': 'confirmed',
+        'starts_at': '2026-10-28T03:00:00Z',
+        'created_at': '2026-10-26T03:00:00Z',
+        'confirmed_at': '2026-10-26T03:00:00Z',
+        'cancelled_at': null,
+      };
+      final slot = {
+        'slot_id': 'sl1',
+        'coach_id': 'c1',
+        'sport': 'tennis',
+        'starts_at': '2026-10-28T03:00:00Z',
+        'ends_at': '2026-10-28T04:00:00Z',
+        'capacity': 1,
+        'remaining_seats': 1,
+      };
+      final list = await apiReplying(200, {
+        'bookings': [
+          {'booking': booking, 'slot': slot, 'practice': practiceJson},
+          {
+            'booking': booking,
+            'slot': slot,
+            'previous_practice': {
+              'booking_id': 'b0',
+              'starts_at': '2026-10-21T03:00:00Z',
+              'practice': {...practiceJson, 'done_at': null},
+            },
+          },
+          {
+            'booking': booking,
+            'slot': slot,
+            'practice': null,
+            'previous_practice': null,
+          },
+          {'booking': booking, 'slot': slot},
+        ],
+      }).listMyBookings();
+
+      expect(list.bookings[0].practice!.body, contains('フォアの素振り'));
+      expect(list.bookings[0].practice!.doneAt, DateTime.utc(2026, 10, 30, 9));
+      expect(list.bookings[0].previousPractice, isNull);
+      expect(list.bookings[1].practice, isNull);
+      expect(list.bookings[1].previousPractice!.bookingId, 'b0');
+      expect(
+        list.bookings[1].previousPractice!.startsAt,
+        DateTime.utc(2026, 10, 21, 3),
+      );
+      expect(list.bookings[1].previousPractice!.practice.doneAt, isNull);
+      for (final i in [2, 3]) {
+        expect(list.bookings[i].practice, isNull, reason: '$i');
+        expect(list.bookings[i].previousPractice, isNull, reason: '$i');
+      }
+    });
+  });
 }
