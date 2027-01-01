@@ -194,6 +194,12 @@ domain は列挙型と値（`AccountId` は `u128`）だけを持ち、外部の
 - API（c3。`interface::coach_student_notes_router`。コーチだけで本部・生徒は 403、トークンなしは 401）: `GET /coaches/me/student-notes`（`listMyStudentNotes`。`note=with|without`・ほかの値は 422。各生徒に冒頭 `excerpt` と `updated_at`）、`GET`・`PUT`・`DELETE /coaches/me/students/{student_id}/note`（`getMyStudentNote`・`saveMyStudentNote`・`deleteMyStudentNote`。詳細に `next_lesson`・`previous_lesson`）。UUID でない・自分の生徒でない・いない・ほかのコーチの生徒は本文のない 404 `not_found`。2000 文字（コードポイント）まで、2001 文字・`expected_revision` の欠け・型違い・値違い（`DELETE` は必須の整数）は 422 `validation_failed`、古い版（同時の 2 つ目の保存を含む）は 409 `note_revision_conflict` で変えない。本文はログにも誤りの文にも出さない。ハンドラーは `crates/interface/src/coach_student_notes.rs`、組み立ては `crates/server/src/features/coach_student_notes.rs`（インメモリは `InMemoryCoachStudentNoteRepository`・`InMemoryCoachStudentLookup`、Postgres は上の 2 つの実装）
 - API のテスト: `crates/interface/tests/it/coach_student_notes.rs`（インメモリの偽物で組み、応答を admin-web の契約で検査。`cargo test -p interface --test it coach_student_notes`）、`crates/server/tests/it/coach_student_notes.rs`（`server::router_with_postgres` を通す結合。作る・直す・消す・一覧・詳細・403 / 404・409・同時の 2 つの保存・2000 / 2001 文字。Postgres が要るので既定では走らない。`DATABASE_URL` を設定して `cargo test -p server -- --include-ignored` で流す）
 
+## scheduling: 予約の「やりたいこと」（t-700・tk-142）
+
+- 生徒が予約 1 件に任意で付ける本文（1〜300 文字）。domain `BookingLessonGoal`（「書けるか」の規則は `editable_until` / `is_writable` の 1 か所。`write` の断る順は本人でない → キャンセル済み → 開始後。開始ちょうどは書けない）。application は `SaveMyBookingLessonGoal` と一覧（`ListMyBookings`・`ListCoachBookings`）への `lesson_goals`（キャンセル済みは入れない）・生徒側の `lesson_goal_editable_until`。一覧の `new` の引数は変えず、`with_lesson_goals(保存先)` で差し替える（既定は空の `NoBookingLessonGoals`。server の組み立てと応答は tk-143）
+- 保存先: 表 `scheduling.booking_lesson_goals`（移行 `20270102000001_expand_booking_lesson_goals.sql`。expand だけ）。`infra::PgBookingLessonGoalRepository::save` は予約の行を `PgBookingRepository::update` と同じ `FOR UPDATE OF b` で読み、1 つのトランザクションで upsert する。メモリは `InMemoryBookingLessonGoalRepository`。本文はログに出さない
+- テスト: `crates/domain/src/scheduling/booking_lesson_goal*.rs`・`application::scheduling::{list_my_bookings,list_coach_bookings,save_my_booking_lesson_goal}`、`crates/infra/tests/it/pg_booking_lesson_goal_repository.rs`・`schema.rs`（Postgres が要るので既定では走らない。`DATABASE_URL` を設定して `cargo test -p infra -- --include-ignored` で流す）
+
 ## messaging: コーチの定型文（t-658 の t2・tk-134）
 
 - コーチが返信に呼び出せる自分用の定型文。コーチ 1 人に最大 30 件（`CoachReplyPhrase::MAX_PER_COACH`）。domain・application・in_memory・保存先（Postgres。下の「保存先」）・API（下の「API」）まで入っている

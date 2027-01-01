@@ -66,6 +66,14 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
               message: _loadFailedMessage,
             ),
           ),
+        if (state.lessonGoalSaved)
+          const Padding(
+            padding: EdgeInsets.only(bottom: RallySpacing.md),
+            child: Notice(
+              status: RallyStatus.success,
+              message: 'やりたいことを保存しました。コーチはレッスンの前に読めます。',
+            ),
+          ),
         if (loadingFirst) const _DelayedSectionLoading(),
         if (bookings != null && bookings.isEmpty)
           EmptyState(
@@ -135,6 +143,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MyBookingCard(item, next: next),
+          ..._lessonGoal(state, notifier, item),
           if (notifier.canConfirm(item.booking)) ...[
             const SizedBox(height: RallySpacing.sm),
             RallyButton(
@@ -160,6 +169,40 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
         ],
       ),
     );
+  }
+
+  /// 「やりたいこと」の段（ラベル・抜粋・入口）。ラベルと抜粋（未記入は「—」）はこれからの予約にいつも出し、
+  /// 入口だけ、サーバーが決めた境目より前（[StudentFlowNotifier.canWriteLessonGoal]）のときに出す
+  List<Widget> _lessonGoal(
+    StudentFlowState state,
+    StudentFlowNotifier notifier,
+    MyBooking item,
+  ) {
+    final goal = item.lessonGoal;
+    return [
+      const SizedBox(height: RallySpacing.sm),
+      Text(
+        'やりたいこと',
+        style: RallyTypography.caption.copyWith(color: RallyColors.textMuted),
+      ),
+      const SizedBox(height: RallySpacing.xs),
+      if (goal == null)
+        const Text('—', style: TextStyle(color: RallyColors.textMuted))
+      else
+        Text(
+          goal.body.replaceAll(RegExp(r'\s*[\r\n]+\s*'), ' '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      if (notifier.canWriteLessonGoal(item)) ...[
+        const SizedBox(height: RallySpacing.xs),
+        RallyButton(
+          label: goal == null ? 'やりたいことを書く' : '書き直す',
+          variant: RallyButtonVariant.text,
+          onPressed: state.busy ? null : () => notifier.openLessonGoal(item),
+        ),
+      ],
+    ];
   }
 
   Future<void> _refresh() async {

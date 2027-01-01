@@ -77,7 +77,11 @@ enum FlowStep {
   lessonCompletions,
 
   /// 受けたレッスンのまだ評価していない行から開いた、そのレッスンの評価（評価するレッスンは [LessonCompletionsState.reviewing]）
-  lessonCompletionReview;
+  lessonCompletionReview,
+
+  /// 自分の予約の 1 件の「やりたいこと」を書く画面（自分の予約から開き、保存か閉じるで自分の予約に戻る。
+  /// 開いた予約は [StudentFlowState.lessonGoalBookingId]、書きかけは [StudentFlowState.lessonGoalDraft]）
+  lessonGoal;
 
   bool get isChat => this == messageThreads || this == messages;
 
@@ -91,6 +95,21 @@ enum FlowStep {
       this == myBookings ||
       this == myVideos ||
       this == myVideoReview;
+}
+
+/// 「やりたいこと」の保存に失敗した理由（書く画面が出す文を分ける）。409 の 2 つは書けなくなった（入れた文は残して読むだけ）
+enum LessonGoalFailure {
+  /// 409 `booking_already_started`（レッスンが始まった）
+  started,
+
+  /// 409 `invalid_booking_state`（予約がキャンセルされた）
+  cancelled,
+
+  /// ほか（通信の失敗など。入れた文を残してもう一度保存できる）
+  other;
+
+  /// 書けなくなった（「保存する」を出さず、欄は読むだけ）
+  bool get locked => this != other;
 }
 
 /// ホームの欄（API ごとに読み、どれかが失敗しても他の欄は出す）
@@ -183,10 +202,26 @@ class StudentFlowState {
     List<MyVideo>? myVideos,
     this.myVideoReview,
     this.videoReviewReturnStep,
+    this.lessonGoalBookingId,
+    this.lessonGoalDraft = '',
+    this.lessonGoalFailure,
+    this.lessonGoalSaved = false,
     // 渡した元のリストを後で変えても状態が変わらないよう、読み取り専用の写しを持つ
   }) : myVideos = myVideos == null ? null : List.unmodifiable(myVideos);
 
   final FlowStep step;
+
+  /// 「やりたいこと」を書く画面で開いている予約の ID（[FlowStep.lessonGoal] のとき）
+  final String? lessonGoalBookingId;
+
+  /// 書く画面の欄の今の文（保存していない書きかけを含む。端末の戻るで確認を出すか決めるのに使う）
+  final String lessonGoalDraft;
+
+  /// 直前の保存の失敗（なければ null。開き直す・保存し直すと消える）
+  final LessonGoalFailure? lessonGoalFailure;
+
+  /// 保存した直後か（自分の予約の先頭に成功の知らせを出す。次の操作＝更新・別の画面へ移るで消える）
+  final bool lessonGoalSaved;
 
   /// API を呼んでいる間は true（ボタンを押せなくする）
   final bool busy;
@@ -367,8 +402,24 @@ class StudentFlowState {
     List<MyVideo>? myVideos,
     VideoReview? myVideoReview,
     FlowStep? videoReviewReturnStep,
+    String? lessonGoalBookingId,
+    String? lessonGoalDraft,
+    LessonGoalFailure? lessonGoalFailure,
+    bool clearLessonGoalFailure = false,
+    bool? lessonGoalSaved,
   }) => StudentFlowState(
     step: step ?? this.step,
+    lessonGoalBookingId: lessonGoalBookingId ?? this.lessonGoalBookingId,
+    lessonGoalDraft: lessonGoalDraft ?? this.lessonGoalDraft,
+    lessonGoalFailure: clearLessonGoalFailure
+        ? null
+        : lessonGoalFailure ?? this.lessonGoalFailure,
+    // 知らせは次の操作（別の画面へ移る・一覧を読み直す）まで残す
+    lessonGoalSaved:
+        lessonGoalSaved ??
+        (step != null && step != FlowStep.myBookings
+            ? false
+            : this.lessonGoalSaved),
     busy: busy ?? this.busy,
     errorMessage: errorMessage,
     accessToken: accessToken ?? this.accessToken,
@@ -1393,6 +1444,84 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
       booking.status != BookingStatus.cancelled &&
       booking.startsAt.isAfter(_now());
 
+  /// 「やりたいこと」の入口を出すか。サーバーが決めた境目 `lesson_goal_editable_until` より、補正済みの時計が前のときだけ
+  /// （境目ちょうどは書けない。境目がない・古い backend の応答は書けない。状態・開始時刻から数え直さない。ADR 0023）
+  bool canWriteLessonGoal(MyBooking item) =>
+      switch (item.lessonGoalEditableUntil) {
+        final until? => _now().isBefore(until),
+        null => false,
+      };
+
+  /// 自分の予約の [item] の「やりたいこと」を書く画面を開く（API は呼ばない。書き直しは保存済みの文を欄に入れて開く）
+  void openLessonGoal(MyBooking item) => state = state.copyWith(
+    step: FlowStep.lessonGoal,
+    lessonGoalBookingId: item.booking.bookingId,
+    lessonGoalDraft: item.lessonGoal?.body ?? '',
+    clearLessonGoalFailure: true,
+  );
+
+  /// 書く画面の欄の今の文を覚える（[lessonGoalNeedsConfirm] のため）
+  void editLessonGoal(String text) {
+    if (text != state.lessonGoalDraft) {
+      state = state.copyWith(lessonGoalDraft: text);
+    }
+  }
+
+  /// 書く画面を閉じて自分の予約に戻る。書けなくなっていた（409）ときは、予約が動いているので一覧を読み直す
+  void closeLessonGoal() {
+    final reload = state.lessonGoalFailure?.locked ?? false;
+    state = state.copyWith(
+      step: FlowStep.myBookings,
+      clearLessonGoalFailure: true,
+    );
+    if (reload) unawaited(refreshMyBookings());
+  }
+
+  /// 書く画面から離れるとき、確認を出すか。保存した文（未記入は空）から変わっていて、まだ書ける状態のときだけ
+  bool get lessonGoalNeedsConfirm {
+    if (state.lessonGoalFailure?.locked ?? false) return false;
+    final saved = state.myBookings
+        ?.where((b) => b.booking.bookingId == state.lessonGoalBookingId)
+        .firstOrNull
+        ?.lessonGoal
+        ?.body;
+    return state.lessonGoalDraft.trim() != (saved ?? '').trim();
+  }
+
+  /// `saveMyBookingLessonGoal`。前後の空白を除いた本文を送る（空・空白だけは送らない）。
+  /// 保存できたら一覧のその予約を置き換えて自分の予約に戻る。失敗は段も一覧も動かさず、[StudentFlowState.lessonGoalFailure] に残す
+  /// （401 だけは共通の帯に任せる）
+  Future<void> saveLessonGoal(String text) async {
+    final body = text.trim();
+    final bookingId = state.lessonGoalBookingId;
+    if (body.isEmpty || bookingId == null) return;
+    await run(() async {
+      state = state.copyWith(clearLessonGoalFailure: true);
+      try {
+        final goal = await _api.saveMyBookingLessonGoal(bookingId, body);
+        state = state.copyWith(
+          step: FlowStep.myBookings,
+          lessonGoalSaved: true,
+          myBookings: [
+            for (final item in state.myBookings ?? const <MyBooking>[])
+              item.booking.bookingId == bookingId
+                  ? item.copyWith(lessonGoal: goal)
+                  : item,
+          ],
+        );
+      } on StudentApiException catch (e) {
+        if (e.statusCode == 401) rethrow;
+        state = state.copyWith(
+          lessonGoalFailure: switch (e.error?.code) {
+            ErrorCode.bookingAlreadyStarted => LessonGoalFailure.started,
+            ErrorCode.invalidBookingState => LessonGoalFailure.cancelled,
+            _ => LessonGoalFailure.other,
+          },
+        );
+      }
+    });
+  }
+
   /// 今キャンセルすると今月のビデオ通話の枠を使うか（行の案内と確認の文言を添えるかの目安）。
   /// 決めるのはサーバー（scheduling のキャンセル規定）で、ここは `listMyBookings` の見込みを読むだけ。
   /// 境目 `free_cancel_until` があれば今の時刻と比べ（一覧を読んだあとで境目を過ぎても合うように。境目ちょうどからを含む）、
@@ -1416,7 +1545,7 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
           myBookings: [
             for (final item in state.myBookings ?? const <MyBooking>[])
               item.booking.bookingId == cancelled.bookingId
-                  ? MyBooking(booking: cancelled, slot: item.slot)
+                  ? item.copyWith(booking: cancelled)
                   : item,
           ],
         );
@@ -1431,6 +1560,7 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
       myBookings: list.bookings,
       canBookTrial: list.trialAvailable ?? false,
       myBookingsLoadFailed: false,
+      lessonGoalSaved: false,
     );
   }
 
