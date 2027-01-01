@@ -47,6 +47,7 @@ String errorMessageOf(Object error) {
     ErrorCode.tooManyRequests => '試した回数が多すぎます。しばらく待ってからやり直してください。',
     ErrorCode.liveLessonNotEntitled => liveLessonNotEntitledMessage,
     ErrorCode.videoReviewNotEntitled => videoReviewNotEntitledMessage,
+    ErrorCode.bookingAlreadyStarted => 'レッスンが始まったため、この操作はできません。',
     ErrorCode.unknown => 'エラーが起きました。時間をおいてやり直してください。',
   };
 }

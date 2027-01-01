@@ -732,6 +732,8 @@ void main() {
       'slot',
       'cancel_consumes_quota',
       'free_cancel_until',
+      'lesson_goal',
+      'lesson_goal_editable_until',
     ]);
     final myBooking =
         (schemas['MyBooking'] as YamlMap)['properties'] as YamlMap;
@@ -739,6 +741,15 @@ void main() {
       refOf(myBooking['booking'] as YamlMap),
       '#/components/schemas/Booking',
     );
+    // 後から足した「やりたいこと」と書ける境目は任意の項目
+    expect(requiredOf('MyBooking'), isNot(contains('lesson_goal')));
+    expect(
+      requiredOf('MyBooking'),
+      isNot(contains('lesson_goal_editable_until')),
+    );
+    // BookingLessonGoal.fromJson が読む項目
+    expect(propertiesOf('BookingLessonGoal'), ['body', 'updated_at']);
+    expect(requiredOf('BookingLessonGoal'), ['body', 'updated_at']);
     expect(refOf(myBooking['slot'] as YamlMap), '#/components/schemas/Slot');
     expect(propertiesOf('MyBookingList'), ['bookings', 'trial_available']);
     // 後から足した体験予約の可否は任意の項目

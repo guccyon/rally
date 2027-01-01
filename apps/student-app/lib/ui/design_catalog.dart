@@ -57,6 +57,8 @@ const notInStudentCatalog = <String, String>{
       '語の意味を表の下の説明（table_note）で書く部品で、student-app には API が注記の印を返す画面がまだない',
   'kpi_figure':
       'components.yaml の use に admin-web で事業の指標を出すとある（student-app の主役の数字は score_panel）',
+  'admin_schedule_preview_row':
+      'components.yaml の use と ja に admin-web で使う行とある（毎週のまとめ公開の確かめ。student-app には画面がない）',
   'notice / toast':
       'toast はテーマ（SnackBarThemeData）の SnackBar で出す。画面の下に重ねて出るのでカタログには置けない',
 };

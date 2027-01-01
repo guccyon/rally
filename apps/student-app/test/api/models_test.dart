@@ -435,6 +435,57 @@ void main() {
     expect(list.trialAvailable, isNull);
   });
 
+  group('MyBooking の「やりたいこと」と書ける境目（booking_lesson_goal）', () {
+    final item = {
+      'booking': {
+        'booking_id': 'b1',
+        'slot_id': 's1',
+        'student_id': 'st1',
+        'coach_id': 'c1',
+        'is_trial': false,
+        'status': 'confirmed',
+        'starts_at': '2026-11-01T10:00:00Z',
+        'created_at': '2026-10-26T00:00:00Z',
+      },
+      'slot': {
+        'slot_id': 's1',
+        'coach_id': 'c1',
+        'sport': 'tennis',
+        'starts_at': '2026-11-01T10:00:00Z',
+        'ends_at': '2026-11-01T11:00:00Z',
+        'capacity': 1,
+        'remaining_seats': 0,
+      },
+    };
+
+    test('載っていれば本文・書いた時刻・書ける境目を読む', () {
+      final read = MyBooking.fromJson({
+        ...item,
+        'lesson_goal': {
+          'body': 'バックハンドの打点を見てほしい\n腰の回し方も',
+          'updated_at': '2026-10-30T09:00:00Z',
+        },
+        'lesson_goal_editable_until': '2026-11-01T10:00:00Z',
+      });
+      expect(read.lessonGoal?.body, 'バックハンドの打点を見てほしい\n腰の回し方も');
+      expect(read.lessonGoal?.updatedAt, DateTime.utc(2026, 10, 30, 9));
+      expect(read.lessonGoalEditableUntil, DateTime.utc(2026, 11, 1, 10));
+    });
+
+    test('null の項目と、載っていない応答（後から足した項目）は null', () {
+      final nulls = MyBooking.fromJson({
+        ...item,
+        'lesson_goal': null,
+        'lesson_goal_editable_until': null,
+      });
+      expect(nulls.lessonGoal, isNull);
+      expect(nulls.lessonGoalEditableUntil, isNull);
+      final absent = MyBooking.fromJson(item);
+      expect(absent.lessonGoal, isNull);
+      expect(absent.lessonGoalEditableUntil, isNull);
+    });
+  });
+
   test('MyBookingList.fromJson はサーバーが判定した体験予約の可否 trial_available を読む', () {
     expect(
       MyBookingList.fromJson({'bookings': <dynamic>[], 'trial_available': true})

@@ -1905,6 +1905,10 @@ paths:
           `live_lesson_session`（`session_id`・`status`・`started_at`）を載せる。終了したセッションしかない・セッションがないときは載せない。
           再読み込みのあとでも、通話中の予約を一覧から見つけて通話に戻れるようにするため。グループレッスンの枠では、セッションに
           結び付いた予約（`LiveLessonSession` の `bookings`）のどの項目にも同じセッションを載せる
+        - 予約した生徒が書いた「やりたいこと」（glossary の booking_lesson_goal）があれば、その項目に `lesson_goal`
+          （`body`・`updated_at`。`BookingLessonGoal`）を載せる。書いていない予約・キャンセル済みの予約には載せない。
+          開始後・終わった予約でも載る（書いた時点の文）。コーチが読むだけで、書く操作はない。本部の画面・API（`Booking`・
+          `getBooking`・`listBookings`）には載せない
         - 期間: 任意の `from`・`to`（予約されたスロットが開始する日付。日本時間。両端を含む）で絞れる（「来週の予約」だけを見る）。
           どちらも省けば今までどおり期間で絞らず、応答に `from` / `to` を載せない。どちらかを付けたときの日付の扱いと 422 の条件は
           `listBookings` と同じ: `from` の日本時間 0 時（含む）から `to` の翌日の日本時間 0 時（含まない）までに開始する予約。
@@ -4808,6 +4812,25 @@ components:
           description: 予約した生徒のアカウントの表示名。生徒のアカウントが引けないときは載らない
         live_lesson_session:
           $ref: "#/components/schemas/CoachBookingLiveLessonSession"
+        lesson_goal:
+          $ref: "#/components/schemas/BookingLessonGoal"
+
+    BookingLessonGoal:
+      type: object
+      description: |
+        予約 1 件に生徒が付けた「やりたいこと」（glossary の booking_lesson_goal）。student-app の `BookingLessonGoal` と同じ形。
+        その予約の生徒が書いていて、予約がキャンセル済みでないときだけ `CoachBooking.lesson_goal` に載る
+      required: [body, updated_at]
+      properties:
+        body:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: 本文（改行を含みうる）
+        updated_at:
+          type: string
+          format: date-time
+          description: 最後に書いた（直した）時刻
 
     CoachBookingLiveLessonSession:
       type: object
