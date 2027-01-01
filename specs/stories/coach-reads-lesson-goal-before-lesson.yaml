@@ -39,7 +39,4 @@ touches:
 origin:
   issues: ["guccyon/rally#1920"]
   note: "レッスンの前に、生徒がやりたいことを書いておき、コーチが読めるようにする（tk-140 / t-692 の設計書 §10。決定は docs/adr/0023-booking-lesson-goal.md）"
-known_gaps:
-  - step: 1
-    note: "契約・用語集・ADR と admin-web の画面（「通話への参加」の行の下の段）が入っている。backend（tk-143）が 2 つの一覧に lesson_goal を載せるまで、段は本番ではいつも「—」になる。tk-143 が入ったら消す"
 status: active
