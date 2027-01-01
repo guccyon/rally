@@ -18,6 +18,7 @@ import 'lesson_review.dart';
 import 'next_actions.dart';
 import 'notifications.dart';
 import 'prejoin_check.dart';
+import 'apply_booking_practice.dart';
 import 'subscription.dart';
 
 /// 一周シナリオ（体験予約 → 初回レッスン → 完了記録 → 評価 → 月額契約）とホーム・自分の予約・自分の動画・チャット・通知の受け取り設定・お知らせ・プロフィールの画面の段。
@@ -1520,6 +1521,32 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
         );
       }
     });
+  }
+
+  /// 「次までの練習」にやったと記録する（[done] が true）・記録を取り消す（false）。[bookingId] は練習を残した回の予約の ID
+  /// （これからのカードからも `previous_practice.booking_id`）。応答は一覧の 2 か所へ [applyBookingPractice] で置く。
+  /// 成功で true、失敗は一覧を動かさず false（401 だけは共通の帯に任せる）。busy の間は押せないので何もせず false
+  Future<bool> setPracticeDone(String bookingId, {required bool done}) async {
+    if (state.busy) return false;
+    var ok = false;
+    await run(() async {
+      try {
+        final practice = done
+            ? await _api.markMyBookingPracticeDone(bookingId)
+            : await _api.unmarkMyBookingPracticeDone(bookingId);
+        state = state.copyWith(
+          myBookings: applyBookingPractice(
+            state.myBookings ?? const <MyBooking>[],
+            bookingId,
+            practice,
+          ),
+        );
+        ok = true;
+      } on StudentApiException catch (e) {
+        if (e.statusCode == 401) rethrow;
+      }
+    });
+    return ok;
   }
 
   /// 今キャンセルすると今月のビデオ通話の枠を使うか（行の案内と確認の文言を添えるかの目安）。

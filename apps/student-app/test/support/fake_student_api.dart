@@ -107,6 +107,23 @@ class FakeStudentApi implements StudentApi {
   /// 409 の 2 種（[Fixtures.bookingAlreadyStarted]・[Fixtures.invalidBookingState]）を別々の予約で確かめるときに使う
   final Map<String, StudentApiException> lessonGoalFailures = {};
 
+  /// true にすると、`listMyBookings` の予約 1 件ごとの `practice`・`previous_practice` を載せない
+  /// （古い backend の応答。[omitLessonGoal] と同じ流儀）。記録・取り消しの書き込みは残る（tk-151）
+  bool omitPractice = false;
+
+  /// `markMyBookingPracticeDone` が受けた宛先（練習を持つ予約の ID）を呼ばれた順に残す（失敗させた呼び出しも残る）。
+  /// これからのカードから押したとき、次の回の ID でなく `previous_practice.booking_id` で呼ばれることを確かめる
+  final List<String> practiceMarkedBookingIds = [];
+
+  /// `unmarkMyBookingPracticeDone` が受けた宛先を呼ばれた順に残す（失敗させた呼び出しも残る）
+  final List<String> practiceUnmarkedBookingIds = [];
+
+  /// 記録・取り消しを、宛先の予約の ID ごとに失敗させる。[failures] の `markMyBookingPracticeDone`・`unmarkMyBookingPracticeDone` より先に見る
+  final Map<String, StudentApiException> practiceFailures = {};
+
+  /// 入れておくと、記録・取り消しの応答は、この門が開くまで返らない（送信中の表示を確かめる）。呼び出しの記録は先に残る
+  Completer<void>? practiceGate;
+
   /// 通話セッションの今の状態（`startLiveLessonSession` と `getLiveLessonSession` が返す）。既定はコーチが入室済みの通話中。
   /// コーチの入室待ちから始めるなら [Fixtures.sessionAwaitingCoach] を入れ、あとで [Fixtures.sessionInProgress] に替えると
   /// 取り直しでコーチの入室を知る
@@ -311,10 +328,7 @@ class FakeStudentApi implements StudentApi {
     Future<MyBookingList> answer() => _answer(
       'listMyBookings',
       () => MyBookingList(
-        bookings: [
-          for (final item in myBookings)
-            omitLessonGoal ? _withoutLessonGoal(item) : item,
-        ],
+        bookings: [for (final item in myBookings) _served(item)],
         trialAvailable: omitTrialAvailable ? null : trialAvailable,
         clockOffset: clockOffset,
       ),
@@ -324,12 +338,81 @@ class FakeStudentApi implements StudentApi {
     return gate == null ? answer() : gate.future.then((_) => answer());
   }
 
-  MyBooking _withoutLessonGoal(MyBooking item) => MyBooking(
+  /// 応答に載せる 1 件（[omitLessonGoal]・[omitPractice] のときは、その項目を落とす）
+  MyBooking _served(MyBooking item) => MyBooking(
     booking: item.booking,
     slot: item.slot,
     cancelConsumesQuota: item.cancelConsumesQuota,
     freeCancelUntil: item.freeCancelUntil,
+    lessonGoal: omitLessonGoal ? null : item.lessonGoal,
+    lessonGoalEditableUntil: omitLessonGoal
+        ? null
+        : item.lessonGoalEditableUntil,
+    practice: omitPractice ? null : item.practice,
+    previousPractice: omitPractice ? null : item.previousPractice,
   );
+
+  /// `PUT /bookings/{booking_id}/practice/done`（`markMyBookingPracticeDone`）。宛先の練習の `done_at` を [Fixtures.now] にする。
+  /// 冪等（すでに記録済みなら、そのときの内容を返す）。練習が無い予約は 404
+  @override
+  Future<BookingPractice> markMyBookingPracticeDone(String bookingId) {
+    practiceMarkedBookingIds.add(bookingId);
+    return _setPractice('markMyBookingPracticeDone', bookingId, true);
+  }
+
+  /// `DELETE /bookings/{booking_id}/practice/done`（`unmarkMyBookingPracticeDone`）。宛先の練習の `done_at` を null に戻す。冪等
+  @override
+  Future<BookingPractice> unmarkMyBookingPracticeDone(String bookingId) {
+    practiceUnmarkedBookingIds.add(bookingId);
+    return _setPractice('unmarkMyBookingPracticeDone', bookingId, false);
+  }
+
+  Future<BookingPractice> _setPractice(
+    String operationId,
+    String bookingId,
+    bool done,
+  ) {
+    final byBooking = practiceFailures[bookingId];
+    Future<BookingPractice> respond() =>
+        _answer<BookingPractice>(operationId, () {
+          if (byBooking != null) throw byBooking;
+          BookingPractice? updated;
+          for (final (i, item) in myBookings.indexed) {
+            final own = item.booking.bookingId == bookingId
+                ? item.practice
+                : null;
+            final prev = item.previousPractice?.bookingId == bookingId
+                ? item.previousPractice
+                : null;
+            final source = own ?? prev?.practice;
+            if (source == null) continue;
+            updated = BookingPractice(
+              body: source.body,
+              updatedAt: source.updatedAt,
+              doneAt: done ? Fixtures.now : null,
+            );
+            myBookings[i] = MyBooking(
+              booking: item.booking,
+              slot: item.slot,
+              cancelConsumesQuota: item.cancelConsumesQuota,
+              freeCancelUntil: item.freeCancelUntil,
+              lessonGoal: item.lessonGoal,
+              lessonGoalEditableUntil: item.lessonGoalEditableUntil,
+              practice: own == null ? item.practice : updated,
+              previousPractice: prev == null
+                  ? item.previousPractice
+                  : PreviousBookingPractice(
+                      bookingId: prev.bookingId,
+                      startsAt: prev.startsAt,
+                      practice: updated,
+                    ),
+            );
+          }
+          return updated ?? (throw Fixtures.entitlementNotFound);
+        }, bookingId);
+    final gate = practiceGate;
+    return gate == null ? respond() : gate.future.then((_) => respond());
+  }
 
   /// `PUT /bookings/{booking_id}/lesson-goal`（`saveMyBookingLessonGoal`）。
   /// 本文を [lessonGoalBodies] に残し、書けた予約の `lessonGoal` を置き換えて（次の `listMyBookings` に出る）、書いた内容を返す。
@@ -369,6 +452,8 @@ class FakeStudentApi implements StudentApi {
         freeCancelUntil: item.freeCancelUntil,
         lessonGoal: goal,
         lessonGoalEditableUntil: item.lessonGoalEditableUntil,
+        practice: item.practice,
+        previousPractice: item.previousPractice,
       );
       return goal;
     }, bookingId);
@@ -953,6 +1038,8 @@ abstract final class Fixtures {
     bool subscribed = true,
     BookingLessonGoal? lessonGoal,
     DateTime? lessonGoalEditableUntil,
+    BookingPractice? practice,
+    PreviousBookingPractice? previousPractice,
   }) {
     final startsAt = now.add(startsIn);
     final cancelled = status == BookingStatus.cancelled;
@@ -966,6 +1053,8 @@ abstract final class Fixtures {
       freeCancelUntil: freeCancelUntil,
       lessonGoal: lessonGoal,
       lessonGoalEditableUntil: lessonGoalEditableUntil,
+      practice: practice,
+      previousPractice: previousPractice,
       booking: Booking(
         bookingId: bookingId,
         slotId: 'slot-$bookingId',
@@ -992,6 +1081,29 @@ abstract final class Fixtures {
       ),
     );
   }
+
+  /// コーチが残した「次までの練習」（glossary の booking_practice）の見本。[done] なら [doneAt]（既定は [now]）に記録済み。
+  /// 既定の本文は改行を含む（改行のまま全文を出すことを確かめる）
+  static BookingPractice practice({
+    String body = 'サーブのトスを 20 回\nフォアの素振り 50 回',
+    bool done = false,
+    DateTime? doneAt,
+  }) => BookingPractice(
+    body: body,
+    updatedAt: now.subtract(const Duration(days: 1)),
+    doneAt: done ? (doneAt ?? now) : null,
+  );
+
+  /// 次のカードに付く、前の回の練習。[bookingId] は練習を残した回の予約の ID（記録の宛先）、[startsIn] はその回の開始（[now] から）
+  static PreviousBookingPractice previousPractice({
+    required String bookingId,
+    Duration startsIn = const Duration(days: -2),
+    BookingPractice? practice,
+  }) => PreviousBookingPractice(
+    bookingId: bookingId,
+    startsAt: now.add(startsIn),
+    practice: practice ?? Fixtures.practice(),
+  );
 
   /// 3 日後（確定済み）・12 時間後（確定待ち）・6 時間後（キャンセル済み）・2 日前（確定済みで終わったもの）の 4 件（開始時刻の新しい順）
   static final myBookings = [
