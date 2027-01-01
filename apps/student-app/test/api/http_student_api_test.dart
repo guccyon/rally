@@ -934,7 +934,7 @@ void main() {
       'body': 'レッスンはいかがでしたか。',
       'created_at': '2026-10-26T03:00:00Z',
       'is_read': false,
-      if (destination != null) 'destination': destination,
+      'destination': ?destination,
     };
     final list = await apiReplying(200, {
       'notifications': [
