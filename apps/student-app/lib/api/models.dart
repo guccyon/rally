@@ -545,6 +545,8 @@ class MyBooking {
     this.freeCancelUntil,
     this.lessonGoal,
     this.lessonGoalEditableUntil,
+    this.practice,
+    this.previousPractice,
   });
 
   final Booking booking;
@@ -565,6 +567,12 @@ class MyBooking {
   /// 書けない予約と、載っていない応答（後から足した項目）は null
   final DateTime? lessonGoalEditableUntil;
 
+  /// コーチがこのレッスンの次までに残した練習（glossary の booking_practice）。残していない・載っていない応答は null
+  final BookingPractice? practice;
+
+  /// 直前の回でコーチが残した練習（この予約は「次のレッスン」）。無い・載っていない応答は null
+  final PreviousBookingPractice? previousPractice;
+
   /// 一部だけ差し替えた写し。[lessonGoal] の null は「差し替えない」（書いた文を消す操作は無い）
   MyBooking copyWith({
     Booking? booking,
@@ -573,6 +581,8 @@ class MyBooking {
     DateTime? freeCancelUntil,
     BookingLessonGoal? lessonGoal,
     DateTime? lessonGoalEditableUntil,
+    BookingPractice? practice,
+    PreviousBookingPractice? previousPractice,
   }) => MyBooking(
     booking: booking ?? this.booking,
     slot: slot ?? this.slot,
@@ -581,6 +591,8 @@ class MyBooking {
     lessonGoal: lessonGoal ?? this.lessonGoal,
     lessonGoalEditableUntil:
         lessonGoalEditableUntil ?? this.lessonGoalEditableUntil,
+    practice: practice ?? this.practice,
+    previousPractice: previousPractice ?? this.previousPractice,
   );
 
   factory MyBooking.fromJson(Map<String, dynamic> json) => MyBooking(
@@ -596,7 +608,66 @@ class MyBooking {
     lessonGoalEditableUntil: _dateTimeOrNull(
       json['lesson_goal_editable_until'],
     ),
+    practice: json['practice'] == null
+        ? null
+        : BookingPractice.fromJson(json['practice'] as Map<String, dynamic>),
+    previousPractice: json['previous_practice'] == null
+        ? null
+        : PreviousBookingPractice.fromJson(
+            json['previous_practice'] as Map<String, dynamic>,
+          ),
   );
+}
+
+/// `BookingPractice`（コーチが残した次までの練習。`doneAt` が生徒が「やった」と記録した時刻）
+class BookingPractice {
+  const BookingPractice({
+    required this.body,
+    required this.updatedAt,
+    this.doneAt,
+  });
+
+  /// 本文（改行を含みうる）
+  final String body;
+
+  /// コーチが最後に書いた（直した）時刻
+  final DateTime updatedAt;
+
+  /// やったと記録した時刻。記録していなければ null
+  final DateTime? doneAt;
+
+  factory BookingPractice.fromJson(Map<String, dynamic> json) =>
+      BookingPractice(
+        body: json['body'] as String,
+        updatedAt: _dateTime(json['updated_at']),
+        doneAt: _dateTimeOrNull(json['done_at']),
+      );
+}
+
+/// `PreviousBookingPractice`（次のカードに付く、前の回の練習。記録の宛先は [bookingId]）
+class PreviousBookingPractice {
+  const PreviousBookingPractice({
+    required this.bookingId,
+    required this.startsAt,
+    required this.practice,
+  });
+
+  /// 練習を残した回の予約の ID
+  final String bookingId;
+
+  /// その回の開始時刻
+  final DateTime startsAt;
+
+  final BookingPractice practice;
+
+  factory PreviousBookingPractice.fromJson(Map<String, dynamic> json) =>
+      PreviousBookingPractice(
+        bookingId: json['booking_id'] as String,
+        startsAt: _dateTime(json['starts_at']),
+        practice: BookingPractice.fromJson(
+          json['practice'] as Map<String, dynamic>,
+        ),
+      );
 }
 
 /// `BookingLessonGoal`（予約 1 件に生徒が付けた「やりたいこと」）
