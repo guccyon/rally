@@ -752,6 +752,19 @@ void main() {
     // 「次までの練習」も任意の項目
     expect(requiredOf('MyBooking'), isNot(contains('practice')));
     expect(requiredOf('MyBooking'), isNot(contains('previous_practice')));
+    // BookingPractice・PreviousBookingPractice の項目（admin-web の契約と同じ形）
+    expect(propertiesOf('BookingPractice'), ['body', 'updated_at', 'done_at']);
+    expect(requiredOf('BookingPractice'), ['body', 'updated_at', 'done_at']);
+    expect(propertiesOf('PreviousBookingPractice'), [
+      'booking_id',
+      'starts_at',
+      'practice',
+    ]);
+    expect(requiredOf('PreviousBookingPractice'), [
+      'booking_id',
+      'starts_at',
+      'practice',
+    ]);
     // BookingLessonGoal.fromJson が読む項目
     expect(propertiesOf('BookingLessonGoal'), ['body', 'updated_at']);
     expect(requiredOf('BookingLessonGoal'), ['body', 'updated_at']);
