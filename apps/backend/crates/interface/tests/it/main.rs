@@ -6,6 +6,7 @@ mod accounts;
 mod announcement_drafts;
 mod announcements;
 mod auth;
+mod booking_practices;
 mod bookings;
 mod coach_acceptances;
 mod coach_leaves;

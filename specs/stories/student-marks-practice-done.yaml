@@ -42,7 +42,4 @@ touches:
 origin:
   issues: ["guccyon/rally#1931"]
   note: "コーチが次のレッスンまでの練習を残し、生徒がやったら印を付けられるようにする（tk-146 / t-746 の設計書 §12。決定は docs/adr/0024-booking-practice.md）"
-known_gaps:
-  - step: 1
-    note: "契約・用語集・ADR と生徒アプリの画面が入っている。backend は tk-148・tk-149 で実装する。実装が入ったら消す"
 status: active
