@@ -4,7 +4,7 @@ use domain::{
     identity::AccountId,
     live_lesson::LiveLessonSession,
     profile::DisplayName,
-    scheduling::{Booking, BookingId, Slot},
+    scheduling::{Booking, BookingId, BookingLessonGoal, Slot},
 };
 use time::Date;
 
@@ -23,4 +23,6 @@ pub struct CoachBookingList {
     /// `items` の予約が結び付いた通話中のセッション（予約 ID ごと。グループレッスンでは結び付いた予約のどれにも同じ
     /// セッションが入る）。終了したセッション（本部が終わらせたものを含む）と、セッションのない予約は含まない
     pub sessions: BTreeMap<BookingId, LiveLessonSession>,
+    /// `items` の予約の「やりたいこと」（予約の ID ごと）。キャンセル済みの予約と、書いていない予約は含まない
+    pub lesson_goals: BTreeMap<BookingId, BookingLessonGoal>,
 }
