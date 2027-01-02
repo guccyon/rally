@@ -112,7 +112,8 @@ fn src() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
 
-fn events_yaml() -> Vec<Yaml> {
+/// events.yaml の全イベント（planned_by の付いたものを含む）。
+fn all_events_yaml() -> Vec<Yaml> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../../specs/analytics/events.yaml"
@@ -120,6 +121,15 @@ fn events_yaml() -> Vec<Yaml> {
     let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
     let root: Yaml = serde_yaml::from_str(&text).unwrap();
     root["events"].as_sequence().unwrap().clone()
+}
+
+/// 発火の網羅の対象のイベント。`planned_by` の付いたもの（発火するユースケースが後続にある）を除く。
+/// 除く判定はキーの有無（値が空でも文字列でなくても除く。値の形は別の試験が見る）。
+fn events_yaml() -> Vec<Yaml> {
+    all_events_yaml()
+        .into_iter()
+        .filter(|e| e.get("planned_by").is_none())
+        .collect()
 }
 
 /// 空白（改行を含む）を除いたテキスト。rustfmt の折り返しに左右されずに探すため。
@@ -164,6 +174,33 @@ fn every_event_of_events_yaml_has_exactly_one_row_in_the_table() {
         defined.iter().cloned().collect::<BTreeSet<_>>(),
         "表と events.yaml のイベント名が一致しない"
     );
+}
+
+#[test]
+fn planned_by_is_a_non_empty_string() {
+    for event in all_events_yaml() {
+        if let Some(value) = event.get("planned_by") {
+            let name = event["name"].as_str().unwrap();
+            let text = value
+                .as_str()
+                .unwrap_or_else(|| panic!("{name} の planned_by が文字列でない: {value:?}"));
+            assert!(!text.trim().is_empty(), "{name} の planned_by が空");
+        }
+    }
+}
+
+#[test]
+fn planned_events_are_not_in_the_table() {
+    let table: BTreeSet<&str> = EMITTERS.iter().map(|row| row.0).collect();
+    for event in all_events_yaml() {
+        if event.get("planned_by").is_some() {
+            let name = event["name"].as_str().unwrap();
+            assert!(
+                !table.contains(name),
+                "{name} は planned_by が付いている（発火するユースケースは後続）のに、発火の表にある。発火を足すなら planned_by を外す"
+            );
+        }
+    }
 }
 
 #[test]

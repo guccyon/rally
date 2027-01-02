@@ -1,0 +1,64 @@
+type: UserStory
+id: student-followed-up-after-first-lesson
+title: "生徒が初回レッスンのあと次の予約が無いとき、フォローのお知らせを開いて、次の予約の入口（スロット検索か担当コーチの紹介）に進める。フォローが要らなければ受け取り設定で切れる"
+actor: student
+goal: "初回レッスンのあと予約を忘れたままにせず、お知らせから次のレッスンの予約に進める。お知らせが次の予約につながったかを、開いた記録と予約の記録を結んで測れる（KPI first_lesson_retention_1m）"
+reader: [student]
+entry: "生徒が初回レッスンの完了を記録されていて、その 3 日後か 7 日後（初回レッスンの 72 時間後・168 時間後）になっても次の予約が無い。受け取り設定「レッスン後のフォロー」はオン（既定）で、サーバーがフォローのお知らせ（first_lesson_followup）を作っている（ADR 0025）"
+exit: "生徒がフォローのお知らせを開き、開く先（スロット検索か担当コーチの紹介）から次の予約に進めている。開いたことが行動イベント followup_notification.opened に 1 回だけ記録され、lesson_id・student_id で lesson.completed・booking.created と結べる。受け取り設定「レッスン後のフォロー」をオフにした生徒には、フォローのお知らせが作られない"
+preconditions:
+  - "生徒の完了したレッスン（lesson_completion）が 1 件あり、その後に確定した予約が無い"
+  - "受け取り設定の「レッスン後のフォロー」はオン（既定。載っていなければオンと読む）"
+time:
+  - "初回レッスンの完了から 72 時間後（3 日）と 168 時間後（7 日）をまたぐ（作る時点もサーバーの時刻で判断する）"
+steps:
+  - where: "student-app ホーム"
+    do: "初回レッスンの 3 日後か 7 日後にホームを開く"
+    sees: "アプリバーの「お知らせ」に未読のしるしが付いている"
+  - where: "student-app お知らせ"
+    do: "アプリバーの「お知らせ」を開く（listMyNotifications）"
+    sees: "「新着のお知らせ」の欄に、未読のフォローのお知らせ（first_lesson_followup）が出る。開く先があれば押せる印が付く。初回レッスンのあとに次の予約がすでにある生徒には出ない"
+  - where: "student-app お知らせ"
+    do: "フォローのお知らせの行を押す"
+    sees: "サーバーにお知らせを開いたことが記録され（openMyNotification）、そのお知らせは既読になる。初めて開いたときだけ行動イベント followup_notification.opened（student_id・notification_id・lesson_id・days_after・destination・occurred_at）が記録される。2 回目以降の開封では記録されない"
+  - where: "student-app 開く先"
+    do: "お知らせの開く先（destination）へ進む"
+    sees: "開く先がスロット検索（slot_search）なら、自分のスポーツのスロットを探す画面が開く。担当コーチの紹介（coach_profile）なら、そのコーチの紹介が開く。そこから次の予約（student-books-after-first-lesson のまま）に進める"
+  - where: "student-app 通知の設定"
+    do: "「レッスン後のフォロー」のスイッチを切る"
+    sees: "切るとすぐに保存され、閉じて開き直してもオフのまま。以後のフォローのお知らせは作られず、一覧にも載らない。ほかの種類のお知らせは設定にかかわらず残る"
+must_not:
+  - "受け取り設定「レッスン後のフォロー」がオフの生徒にフォローのお知らせを作る（設定 false では作らない。一覧にも載せない。ADR 0025 の決定 2。ADR 0013 の決定 5 と同じ扱い）"
+  - "初回レッスンのあとすでに次の予約がある生徒にフォローのお知らせを作る"
+  - "同じ生徒の同じ時点（3 日後・7 日後）のフォローを 2 件出す"
+  - "フォローのお知らせを開くたびに followup_notification.opened を記録する（初めて開いたときの 1 回だけ）。ほかの種類のお知らせを開いたことを、このイベントとして記録する"
+  - "お知らせを開いたことの記録（openMyNotification）に、全件を既読にする操作（markMyNotificationsRead）を使う（どのお知らせを開いたかが分からず、予約のイベントと結べない。ADR 0025 の決定 1）"
+  - "開く先へ進むために、端末に残っていた予約やスロットの状態を使う（開いた時点のサーバーの記録から決める。ADR 0010）"
+  - "切っていた間に作るはずだったフォローを、あとでオンに戻したときに作り直す"
+touches:
+  apps: [student-app]
+  contexts: [notification, scheduling, live-lesson]
+  terms: [notification, notification_settings, lesson_completion, booking, slot]
+  operations:
+    - student-app.listMyNotifications
+    - student-app.openMyNotification
+    - student-app.getMyNotificationSettings
+    - student-app.updateMyNotificationSettings
+  events:
+    - followup_notification.opened
+    - lesson.completed
+    - booking.created
+origin:
+  issues: ["guccyon/rally#1464", "guccyon/rally#1472", "guccyon/rally#1473", "guccyon/rally#1474"]
+  note: "初回レッスンのあと次の予約が無い生徒が、フォローのお知らせから次の予約に進めるようにする。お知らせが次の予約につながったかを測れるよう、開いた記録を予約の記録と結べる形で定義する。契約は tk-92（ADR 0025）、行動イベントとこのストーリーは tk-93"
+  retro: false
+known_gaps:
+  - step: 1
+    note: "フォローのお知らせを作る送信処理（初回レッスンの 72 時間後・168 時間後に、次の予約が無く設定がオンの生徒へ作る）はまだ無い。#1473 で作る"
+  - step: 3
+    note: "openMyNotification のルート（backend）と、followup_notification.opened の発火はまだ無い（events.yaml では planned_by の印で網羅の試験から外している）。開封のルートと発火は後続で作る"
+  - step: 4
+    note: "お知らせから開く先（スロット検索・担当コーチの紹介）へ進む動き（canOpen を true にする）はまだ無い。#1474 で作る"
+  - step: 5
+    note: "設定画面の「レッスン後のフォロー」のスイッチはまだ出ない（生徒アプリの shownKinds で除いている）。backend が設定を保存する後続で出す（ADR 0025 の決定 3）"
+status: draft
