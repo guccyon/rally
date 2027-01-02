@@ -16,7 +16,8 @@ pub(super) fn router<P: Ports>(ports: &P) -> Router {
             ports.clock(),
         )
         .with_lesson_goals(ports.booking_lesson_goals())
-        .with_practices(ports.booking_practices()),
+        .with_practices(ports.booking_practices())
+        .with_latenesses(ports.booking_latenesses()),
         ports.tokens(),
     )
 }

@@ -7,14 +7,15 @@ use domain::{
     entitlement::TrialUsage,
     identity::AccountId,
     scheduling::{
-        Booking, BookingId, BookingLessonGoal, BookingPractice, BookingStatus, CancellationPolicy,
-        PreviousPracticeLessons, Slot,
+        Booking, BookingId, BookingLateness, BookingLessonGoal, BookingPractice, BookingStatus,
+        CancellationPolicy, PreviousPracticeLessons, Slot,
     },
 };
 
 use super::{
-    BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
-    CoachIntroductionLookup, MyBookingList, NoBookingLessonGoals, NoBookingPractices, QuotaGate,
+    BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+    BookingRepository, CoachIntroductionLookup, MyBookingList, NoBookingLatenesses,
+    NoBookingLessonGoals, NoBookingPractices, QuotaGate,
 };
 use crate::{Unavailable, clock::Clock, entitlement::TrialUsageLookup};
 
@@ -37,7 +38,16 @@ type PracticesOfList = (
 /// （キャンセル済みの予約の分は添えない）。生徒には、今書ける予約の書ける境目（[`BookingLessonGoal::editable_until`]）も添える。
 /// 保存先は [`Self::with_lesson_goals`] で差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。
 /// 読むだけで何も変えない。
-pub struct ListMyBookings<B, I, G, T, C, L = NoBookingLessonGoals, P = NoBookingPractices> {
+pub struct ListMyBookings<
+    B,
+    I,
+    G,
+    T,
+    C,
+    L = NoBookingLessonGoals,
+    P = NoBookingPractices,
+    N = NoBookingLatenesses,
+> {
     bookings: B,
     coaches: I,
     quota: G,
@@ -45,6 +55,7 @@ pub struct ListMyBookings<B, I, G, T, C, L = NoBookingLessonGoals, P = NoBooking
     clock: C,
     lesson_goals: L,
     practices: P,
+    latenesses: N,
 }
 
 impl<B, I, G, T, C> ListMyBookings<B, I, G, T, C>
@@ -64,13 +75,17 @@ where
             clock,
             lesson_goals: NoBookingLessonGoals,
             practices: NoBookingPractices,
+            latenesses: NoBookingLatenesses,
         }
     }
 }
 
-impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P> {
+impl<B, I, G, T, C, L, P, N> ListMyBookings<B, I, G, T, C, L, P, N> {
     /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
-    pub fn with_lesson_goals<L2>(self, lesson_goals: L2) -> ListMyBookings<B, I, G, T, C, L2, P> {
+    pub fn with_lesson_goals<L2>(
+        self,
+        lesson_goals: L2,
+    ) -> ListMyBookings<B, I, G, T, C, L2, P, N> {
         ListMyBookings {
             bookings: self.bookings,
             coaches: self.coaches,
@@ -79,11 +94,12 @@ impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P> {
             clock: self.clock,
             lesson_goals,
             practices: self.practices,
+            latenesses: self.latenesses,
         }
     }
 
     /// 「次までの練習」の保存先を `practices` に差し替える。
-    pub fn with_practices<P2>(self, practices: P2) -> ListMyBookings<B, I, G, T, C, L, P2> {
+    pub fn with_practices<P2>(self, practices: P2) -> ListMyBookings<B, I, G, T, C, L, P2, N> {
         ListMyBookings {
             bookings: self.bookings,
             coaches: self.coaches,
@@ -92,11 +108,26 @@ impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P> {
             clock: self.clock,
             lesson_goals: self.lesson_goals,
             practices,
+            latenesses: self.latenesses,
+        }
+    }
+
+    /// 「遅れの知らせ」の保存先を `latenesses` に差し替える。
+    pub fn with_latenesses<N2>(self, latenesses: N2) -> ListMyBookings<B, I, G, T, C, L, P, N2> {
+        ListMyBookings {
+            bookings: self.bookings,
+            coaches: self.coaches,
+            quota: self.quota,
+            trial_usage: self.trial_usage,
+            clock: self.clock,
+            lesson_goals: self.lesson_goals,
+            practices: self.practices,
+            latenesses,
         }
     }
 }
 
-impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P>
+impl<B, I, G, T, C, L, P, N> ListMyBookings<B, I, G, T, C, L, P, N>
 where
     B: BookingRepository,
     I: CoachIntroductionLookup,
@@ -105,6 +136,7 @@ where
     C: Clock,
     L: BookingLessonGoalRepository,
     P: BookingPracticeRepository,
+    N: BookingLatenessRepository,
 {
     pub async fn execute(&self, student_id: AccountId) -> Result<MyBookingList, Unavailable> {
         let now = self.clock.now();
@@ -149,6 +181,15 @@ where
             .collect();
         let (practices, previous_practices) = self.practices_of(&items, now).await?;
         let previous_practice_starts_at = previous_starts_at(&items, &previous_practices);
+        let latenesses = self.latenesses_of(&items).await?;
+        let lateness_windows = items
+            .iter()
+            .filter_map(|(booking, _)| {
+                BookingLateness::notifiable_from(booking)
+                    .zip(BookingLateness::notifiable_until(booking))
+                    .map(|window| (booking.id(), window))
+            })
+            .collect();
         Ok(MyBookingList {
             items,
             coaches,
@@ -159,7 +200,25 @@ where
             practices,
             previous_practices,
             previous_practice_starts_at,
+            latenesses,
+            lateness_windows,
         })
+    }
+
+    /// `items` のキャンセル済みでない予約の「遅れの知らせ」を、保存先から 1 回だけ読む。
+    async fn latenesses_of(
+        &self,
+        items: &[(Booking, Slot)],
+    ) -> Result<BTreeMap<BookingId, BookingLateness>, Unavailable> {
+        let ids: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        self.latenesses.find_many(&ids).await
     }
 
     /// 練習を 1 回の読みで引く。読む予約は、キャンセル済みでない予約と、前回の回（[`PreviousPracticeLessons::pick`]）。
@@ -266,9 +325,9 @@ mod tests {
         live_lesson::SessionId,
         profile::{CoachBio, DisplayName},
         scheduling::{
-            Booking, BookingId, BookingLessonGoal, BookingLessonGoalBody, BookingLessonGoalError,
-            BookingPractice, BookingPracticeBody, BookingPracticeError, BookingStatus, Slot,
-            SlotId, SlotStatus,
+            Booking, BookingId, BookingLateness, BookingLatenessError, BookingLessonGoal,
+            BookingLessonGoalBody, BookingLessonGoalError, BookingPractice, BookingPracticeBody,
+            BookingPracticeError, BookingStatus, LatenessMinutes, Slot, SlotId, SlotStatus,
         },
     };
 
@@ -280,8 +339,9 @@ mod tests {
             InMemoryLessonCompletionRepository, InMemorySlotRepository, InMemoryVideoRepository,
         },
         scheduling::{
-            BookingLessonGoalRepository, BookingPracticeRepository, CoachIntroduction,
-            MarkBookingPracticeError, SaveBookingLessonGoalError, SaveBookingPracticeError,
+            BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+            ChangeBookingLatenessError, CoachIntroduction, MarkBookingPracticeError,
+            SaveBookingLessonGoalError, SaveBookingPracticeError,
         },
     };
 
@@ -1120,5 +1180,215 @@ mod tests {
         let list = list_with_practices(bookings, RecordingPractices::default(), 5).await;
         assert!(list.practices.is_empty());
         assert!(list.previous_practices.is_empty());
+    }
+
+    /// 「遅れの知らせ」の保存先の代わり。持っている分から、渡された ID の分だけ返し、`find_many` の呼び出しを記録する。
+    #[derive(Clone, Default)]
+    struct RecordingLatenesses {
+        latenesses: BTreeMap<BookingId, BookingLateness>,
+        asked: Arc<Mutex<Vec<BTreeSet<BookingId>>>>,
+    }
+
+    impl BookingLatenessRepository for RecordingLatenesses {
+        async fn find_many(
+            &self,
+            booking_ids: &BTreeSet<BookingId>,
+        ) -> Result<BTreeMap<BookingId, BookingLateness>, Unavailable> {
+            self.asked.lock().unwrap().push(booking_ids.clone());
+            Ok(self
+                .latenesses
+                .iter()
+                .filter(|(id, _)| booking_ids.contains(id))
+                .map(|(id, lateness)| (*id, lateness.clone()))
+                .collect())
+        }
+
+        async fn save<F>(
+            &self,
+            _booking_id: BookingId,
+            _notify: F,
+        ) -> Result<BookingLateness, ChangeBookingLatenessError>
+        where
+            F: FnOnce(&Booking) -> Result<BookingLateness, BookingLatenessError> + Send,
+        {
+            unreachable!("一覧は保存しない")
+        }
+
+        async fn withdraw<F>(
+            &self,
+            _booking_id: BookingId,
+            _check: F,
+        ) -> Result<(), ChangeBookingLatenessError>
+        where
+            F: FnOnce(&Booking) -> Result<(), BookingLatenessError> + Send,
+        {
+            unreachable!("一覧は保存しない")
+        }
+    }
+
+    fn lateness_of(booking: &Booking, minutes: u32, notified_hour: u64) -> BookingLateness {
+        BookingLateness::restore(
+            booking.id(),
+            LatenessMinutes::new(minutes).unwrap(),
+            at(notified_hour),
+        )
+    }
+
+    fn latenesses_of(items: &[(&Booking, u32)]) -> RecordingLatenesses {
+        RecordingLatenesses {
+            latenesses: items
+                .iter()
+                .map(|(b, minutes)| (b.id(), lateness_of(b, *minutes, 1)))
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// 予約を確定する（確定済みにするための試験の準備）。
+    async fn confirm(bookings: &InMemoryBookingRepository, booking: &Booking, hour: u64) {
+        bookings
+            .update(booking.id(), |booking, slot| {
+                booking.confirm(STUDENT, slot, at(hour))
+            })
+            .await
+            .unwrap();
+    }
+
+    /// 一覧に「遅れの知らせ」を添えるユースケースを `now_hour` 時に読む（受講権のない `STUDENT`）。
+    async fn list_with_latenesses(
+        bookings: InMemoryBookingRepository,
+        latenesses: RecordingLatenesses,
+        now_hour: u64,
+    ) -> MyBookingList {
+        let entitlements = InMemoryEntitlementRepository::with_entitlements([]);
+        ListMyBookings::new(
+            bookings,
+            RecordingLookup::default(),
+            EntitlementQuotaGate::new(entitlements.clone()),
+            EntitlementTrialUsageLookup::new(
+                entitlements,
+                InMemoryLessonCompletionRepository::default(),
+                InMemoryVideoRepository::default(),
+            ),
+            FixedClock(at(now_hour)),
+        )
+        .with_latenesses(latenesses)
+        .execute(STUDENT)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn latenesses_are_listed_for_active_bookings_only_and_cancelled_ones_are_skipped_even_with_a_row()
+     {
+        // 今は 10 時。20 時は確定済み・知らせあり、30 時は確定済み・知らせなし、40 時は確定待ち、50 時は確定してからキャンセル（知らせの行が残っている）
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, 20),
+            slot(2, COACH, 30),
+            slot(3, COACH, 40),
+            slot(4, COACH, 50),
+        ]));
+        let notified = book(&bookings, STUDENT, 1, 0).await;
+        let quiet = book(&bookings, STUDENT, 2, 0).await;
+        let pending = book(&bookings, STUDENT, 3, 0).await;
+        let cancelled = book(&bookings, STUDENT, 4, 0).await;
+        for booking in [&notified, &quiet, &cancelled] {
+            confirm(&bookings, booking, 1).await;
+        }
+        cancel(&bookings, &cancelled, 5).await;
+        let latenesses = latenesses_of(&[(&notified, 15), (&cancelled, 30)]);
+        let asked = latenesses.asked.clone();
+
+        let list = list_with_latenesses(bookings, latenesses, 10).await;
+
+        assert_eq!(
+            list.latenesses.keys().copied().collect::<Vec<_>>(),
+            [notified.id()],
+            "知らせた予約だけ。知らせの無い予約・確定待ち・キャンセル済み（行が残っていても）は載せない（I-9）"
+        );
+        assert_eq!(list.latenesses[&notified.id()].minutes().get(), 15);
+        assert_eq!(list.latenesses[&notified.id()].notified_at(), at(1));
+        assert!(!list.latenesses.contains_key(&pending.id()));
+        assert_eq!(asked.lock().unwrap().len(), 1, "find_many は 1 回だけ");
+    }
+
+    #[tokio::test]
+    async fn lateness_windows_are_two_hours_before_the_start_until_the_start_for_confirmed_bookings_only()
+     {
+        // 確定済み（20 時・30 時）だけに境目がある。確定待ち（40 時）・キャンセル済み（50 時）には無い。知らせの有無は問わない
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, 20),
+            slot(2, COACH, 30),
+            slot(3, COACH, 40),
+            slot(4, COACH, 50),
+        ]));
+        let notified = book(&bookings, STUDENT, 1, 0).await;
+        let quiet = book(&bookings, STUDENT, 2, 0).await;
+        let _pending = book(&bookings, STUDENT, 3, 0).await;
+        let cancelled = book(&bookings, STUDENT, 4, 0).await;
+        for booking in [&notified, &quiet, &cancelled] {
+            confirm(&bookings, booking, 1).await;
+        }
+        cancel(&bookings, &cancelled, 5).await;
+
+        let list = list_with_latenesses(bookings, latenesses_of(&[(&notified, 5)]), 10).await;
+
+        assert_eq!(
+            list.lateness_windows,
+            BTreeMap::from([
+                (notified.id(), (at(18), at(20))),
+                (quiet.id(), (at(28), at(30))),
+            ]),
+            "始まりは開始の 2 時間前、終わりは開始時刻。確定済みだけ"
+        );
+    }
+
+    #[tokio::test]
+    async fn the_window_is_kept_after_the_start_so_the_app_can_compare_it_with_the_server_time() {
+        // 今は 25 時で、20 時の確定済みの予約はもう始まっている。境目はサーバーが今で切らずに返す
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([slot(
+            1, COACH, 20,
+        )]));
+        let started = book(&bookings, STUDENT, 1, 0).await;
+        confirm(&bookings, &started, 1).await;
+
+        let list = list_with_latenesses(bookings, latenesses_of(&[(&started, 10)]), 25).await;
+
+        assert_eq!(
+            list.lateness_windows,
+            BTreeMap::from([(started.id(), (at(18), at(20)))])
+        );
+        assert!(list.latenesses.contains_key(&started.id()));
+    }
+
+    #[tokio::test]
+    async fn student_without_bookings_gets_no_latenesses() {
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([slot(
+            1, COACH, 10,
+        )]));
+        let list = list_with_latenesses(bookings, RecordingLatenesses::default(), 5).await;
+        assert!(list.latenesses.is_empty());
+        assert!(list.lateness_windows.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_default_repository_yields_no_latenesses_but_still_the_windows() {
+        // `with_latenesses` を呼ばない既定（`NoBookingLatenesses`）でも、一覧は読めて知らせは空。境目は保存先に依らない
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([slot(
+            1, COACH, 20,
+        )]));
+        let booking = book(&bookings, STUDENT, 1, 0).await;
+        confirm(&bookings, &booking, 1).await;
+
+        let list = use_case(bookings, RecordingLookup::default(), 10)
+            .execute(STUDENT)
+            .await
+            .unwrap();
+
+        assert!(list.latenesses.is_empty());
+        assert_eq!(
+            list.lateness_windows,
+            BTreeMap::from([(booking.id(), (at(18), at(20)))])
+        );
     }
 }

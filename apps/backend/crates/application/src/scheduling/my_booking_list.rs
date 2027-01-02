@@ -3,7 +3,8 @@ use std::{collections::BTreeMap, time::SystemTime};
 use domain::{
     identity::AccountId,
     scheduling::{
-        Booking, BookingId, BookingLessonGoal, BookingPractice, CancellationPreview, Slot,
+        Booking, BookingId, BookingLateness, BookingLessonGoal, BookingPractice,
+        CancellationPreview, Slot,
     },
 };
 
@@ -36,4 +37,9 @@ pub struct MyBookingList {
     /// `previous_practices` の前回の回の開始時刻（前回の回の予約 ID ごと）。前回の回は期間の外にあって `items` に
     /// 無いことがあるので、ここに持つ
     pub previous_practice_starts_at: BTreeMap<BookingId, SystemTime>,
+    /// `items` の予約の「遅れの知らせ」（予約の ID ごと）。キャンセル済みの予約と、知らせていない予約は含まない
+    pub latenesses: BTreeMap<BookingId, BookingLateness>,
+    /// `items` の確定済みの予約の、遅れを知らせられる時間（予約の ID ごと。始まり〔開始の 2 時間前〕と終わり〔開始時刻〕）。
+    /// 知らせの有無にかかわらず、開始後も含む。確定済みでない予約は含まない（規則は [`BookingLateness`] の 1 か所）
+    pub lateness_windows: BTreeMap<BookingId, (SystemTime, SystemTime)>,
 }
