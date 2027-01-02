@@ -48,7 +48,4 @@ touches:
 origin:
   issues: ["guccyon/rally#1937"]
   note: "生徒が、レッスンに遅れそうなときに、コーチに知らせられるようにする（tk-152 / t-781 の設計書 §10。決定は docs/adr/0026-booking-lateness.md）"
-known_gaps:
-  - step: 1
-    note: "backend は実装した（tk-157・tk-158）。生徒アプリの画面は続きの子で実装する。画面が入ったら消す"
 status: active

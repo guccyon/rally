@@ -124,6 +124,27 @@ class FakeStudentApi implements StudentApi {
   /// 入れておくと、記録・取り消しの応答は、この門が開くまで返らない（送信中の表示を確かめる）。呼び出しの記録は先に残る
   Completer<void>? practiceGate;
 
+  /// true にすると、`listMyBookings` の予約 1 件ごとの `lateness`・`lateness_notifiable_from`・`lateness_notifiable_until` を載せない
+  /// （古い backend の応答。[omitPractice] と同じ流儀）。知らせる・取り消すの書き込みは残る（tk-155）
+  bool omitLateness = false;
+
+  /// `notifyMyBookingLateness` が受けた宛先と分を呼ばれた順に残す（失敗させた呼び出しも残る）
+  final List<({String bookingId, int minutes})> latenessNotified = [];
+
+  /// `withdrawMyBookingLateness` が受けた宛先を呼ばれた順に残す（失敗させた呼び出しも残る）
+  final List<String> latenessWithdrawnBookingIds = [];
+
+  /// 知らせる・取り消すを、予約の ID ごとに失敗させる（例外はそのまま投げる。`code` と `clockOffset` は例外に入れて渡す）。
+  /// [failures] の `notifyMyBookingLateness`・`withdrawMyBookingLateness` より先に見る。
+  /// 一度投げても消えない（押し直しを通すときはテストで消す）
+  final Map<String, StudentApiException> latenessFailures = {};
+
+  /// 入れておくと、知らせる・取り消すの応答は、この門が開くまで返らない（送信中の表示を確かめる）。呼び出しの記録は先に残る
+  Completer<void>? latenessGate;
+
+  /// サーバーの今の時刻（知らせた時刻 `notified_at` と、境目の判定に使う）。既定は [Fixtures.now]
+  DateTime Function() latenessNow = () => Fixtures.now;
+
   /// 通話セッションの今の状態（`startLiveLessonSession` と `getLiveLessonSession` が返す）。既定はコーチが入室済みの通話中。
   /// コーチの入室待ちから始めるなら [Fixtures.sessionAwaitingCoach] を入れ、あとで [Fixtures.sessionInProgress] に替えると
   /// 取り直しでコーチの入室を知る
@@ -350,7 +371,76 @@ class FakeStudentApi implements StudentApi {
         : item.lessonGoalEditableUntil,
     practice: omitPractice ? null : item.practice,
     previousPractice: omitPractice ? null : item.previousPractice,
+    lateness: omitLateness ? null : item.lateness,
+    latenessNotifiableFrom: omitLateness ? null : item.latenessNotifiableFrom,
+    latenessNotifiableUntil: omitLateness ? null : item.latenessNotifiableUntil,
   );
+
+  /// `PUT /bookings/{booking_id}/lateness`（`notifyMyBookingLateness`）。サーバーと同じ順で断る:
+  /// 予約が無い → 404、キャンセル済み・確定待ち → 409 `invalid_booking_state`、[latenessNow] が `until` ちょうど以降 → 409
+  /// `booking_already_started`、`from` より前 → 409 `lateness_not_yet_notifiable`。通れば知らせを置き換え（後勝ち）、
+  /// `notified_at` を [latenessNow] にして返す（次の `listMyBookings` にも出る）。[latenessFailures] があればそれを先に投げる
+  @override
+  Future<BookingLateness> notifyMyBookingLateness(
+    String bookingId,
+    int minutes,
+  ) {
+    latenessNotified.add((bookingId: bookingId, minutes: minutes));
+    final byBooking = latenessFailures[bookingId];
+    Future<BookingLateness> respond() =>
+        _answer<BookingLateness>('notifyMyBookingLateness', () {
+          if (byBooking != null) throw byBooking;
+          final index = myBookings.indexWhere(
+            (b) => b.booking.bookingId == bookingId,
+          );
+          if (index < 0) throw Fixtures.entitlementNotFound;
+          final item = myBookings[index];
+          if (item.booking.status != BookingStatus.confirmed) {
+            throw Fixtures.invalidBookingState;
+          }
+          final now = latenessNow();
+          final until = item.latenessNotifiableUntil;
+          if (until != null && !now.isBefore(until)) {
+            throw Fixtures.bookingAlreadyStarted;
+          }
+          final from = item.latenessNotifiableFrom;
+          if (from != null && now.isBefore(from)) {
+            throw Fixtures.latenessNotYetNotifiable;
+          }
+          final lateness = BookingLateness(minutes: minutes, notifiedAt: now);
+          myBookings[index] = Fixtures.withLateness(item, lateness);
+          return lateness;
+        }, bookingId);
+    final gate = latenessGate;
+    return gate == null ? respond() : gate.future.then((_) => respond());
+  }
+
+  /// `DELETE /bookings/{booking_id}/lateness`（`withdrawMyBookingLateness`）。204（知らせが無くても・確定待ちでも 204。冪等）。
+  /// 予約が無い → 404、キャンセル済み → 409 `invalid_booking_state`、[latenessNow] が `until` ちょうど以降 → 409 `booking_already_started`。
+  /// 通れば知らせを消す（次の `listMyBookings` にも出ない）。[latenessFailures] があればそれを先に投げる
+  @override
+  Future<void> withdrawMyBookingLateness(String bookingId) {
+    latenessWithdrawnBookingIds.add(bookingId);
+    final byBooking = latenessFailures[bookingId];
+    Future<void> respond() => _answer<void>('withdrawMyBookingLateness', () {
+      if (byBooking != null) throw byBooking;
+      final index = myBookings.indexWhere(
+        (b) => b.booking.bookingId == bookingId,
+      );
+      if (index < 0) throw Fixtures.entitlementNotFound;
+      final item = myBookings[index];
+      if (item.booking.status == BookingStatus.cancelled) {
+        throw Fixtures.invalidBookingState;
+      }
+      final until = item.latenessNotifiableUntil;
+      if (until != null && !latenessNow().isBefore(until)) {
+        throw Fixtures.bookingAlreadyStarted;
+      }
+      myBookings[index] = Fixtures.withLateness(item, null);
+    }, bookingId);
+    final gate = latenessGate;
+    return gate == null ? respond() : gate.future.then((_) => respond());
+  }
 
   /// `PUT /bookings/{booking_id}/practice/done`（`markMyBookingPracticeDone`）。宛先の練習の `done_at` を [Fixtures.now] にする。
   /// 冪等（すでに記録済みなら、そのときの内容を返す）。練習が無い予約は 404
@@ -406,6 +496,9 @@ class FakeStudentApi implements StudentApi {
                       startsAt: prev.startsAt,
                       practice: updated,
                     ),
+              lateness: item.lateness,
+              latenessNotifiableFrom: item.latenessNotifiableFrom,
+              latenessNotifiableUntil: item.latenessNotifiableUntil,
             );
           }
           return updated ?? (throw Fixtures.entitlementNotFound);
@@ -454,6 +547,9 @@ class FakeStudentApi implements StudentApi {
         lessonGoalEditableUntil: item.lessonGoalEditableUntil,
         practice: item.practice,
         previousPractice: item.previousPractice,
+        lateness: item.lateness,
+        latenessNotifiableFrom: item.latenessNotifiableFrom,
+        latenessNotifiableUntil: item.latenessNotifiableUntil,
       );
       return goal;
     }, bookingId);
@@ -874,6 +970,15 @@ abstract final class Fixtures {
     ),
   );
 
+  /// 開始の 2 時間前より前に遅れを知らせた（`lateness_not_yet_notifiable`）の 409（tk-155）
+  static const latenessNotYetNotifiable = StudentApiException(
+    statusCode: 409,
+    error: ApiError(
+      code: ErrorCode.latenessNotYetNotifiable,
+      message: 'lateness not yet notifiable',
+    ),
+  );
+
   /// 入力の不備（`validation_failed`）の 422
   static const validationFailed = StudentApiException(
     statusCode: 422,
@@ -1027,7 +1132,9 @@ abstract final class Fixtures {
   /// 「やりたいこと」は既定で載せない（[lessonGoal]＝null、[lessonGoalEditableUntil]＝null は古い backend の応答と同じで、
   /// 書く入口が出ない）。書ける予約にするときは [lessonGoalEditableUntil]（サーバーが決める境目。既定の backend は開始時刻）を渡す。
   /// キャンセル規定の見込みはサーバーと同じ規則で [now] から出す（キャンセル済みは null と null、
-  /// 月額の受講権のない生徒（[subscribed] が false）は false と null、ほかは開始の 24 時間前を境目に）
+  /// 月額の受講権のない生徒（[subscribed] が false）は false と null、ほかは開始の 24 時間前を境目に）。
+  /// 「遅れの知らせ」の境目は既定で載せない。[latenessWindow] を true にすると、確定済みの予約にだけサーバーと同じ境目
+  /// （開始の [latenessNotifiableLead] 前から開始時刻まで）を載せる。知らせ済みにするときは [lateness] を渡す
   static MyBooking myBooking({
     required String bookingId,
     required Duration startsIn,
@@ -1040,8 +1147,12 @@ abstract final class Fixtures {
     DateTime? lessonGoalEditableUntil,
     BookingPractice? practice,
     PreviousBookingPractice? previousPractice,
+    bool latenessWindow = false,
+    BookingLateness? lateness,
   }) {
     final startsAt = now.add(startsIn);
+    // 遅れを知らせられる境目はサーバーと同じ規則（確定済みだけ。開始の 2 時間前から開始時刻まで）。既定は載せない（古い backend と同じ）
+    final window = latenessWindow && status == BookingStatus.confirmed;
     final cancelled = status == BookingStatus.cancelled;
     final freeCancelUntil = cancelled || !subscribed
         ? null
@@ -1055,6 +1166,11 @@ abstract final class Fixtures {
       lessonGoalEditableUntil: lessonGoalEditableUntil,
       practice: practice,
       previousPractice: previousPractice,
+      lateness: lateness,
+      latenessNotifiableFrom: window
+          ? startsAt.subtract(latenessNotifiableLead)
+          : null,
+      latenessNotifiableUntil: window ? startsAt : null,
       booking: Booking(
         bookingId: bookingId,
         slotId: 'slot-$bookingId',
@@ -1081,6 +1197,25 @@ abstract final class Fixtures {
       ),
     );
   }
+
+  /// 遅れを知らせられる時間の始まりが開始の何時間前か（サーバーの規則。テストの見本を作るときだけ使い、アプリは数えない）
+  static const latenessNotifiableLead = Duration(hours: 2);
+
+  /// [item] の遅れの知らせを [lateness] に替えたもの（null は知らせなし。ほかの項目はそのまま）
+  static MyBooking withLateness(MyBooking item, BookingLateness? lateness) =>
+      MyBooking(
+        booking: item.booking,
+        slot: item.slot,
+        cancelConsumesQuota: item.cancelConsumesQuota,
+        freeCancelUntil: item.freeCancelUntil,
+        lessonGoal: item.lessonGoal,
+        lessonGoalEditableUntil: item.lessonGoalEditableUntil,
+        practice: item.practice,
+        previousPractice: item.previousPractice,
+        lateness: lateness,
+        latenessNotifiableFrom: item.latenessNotifiableFrom,
+        latenessNotifiableUntil: item.latenessNotifiableUntil,
+      );
 
   /// コーチが残した「次までの練習」（glossary の booking_practice）の見本。[done] なら [doneAt]（既定は [now]）に記録済み。
   /// 既定の本文は改行を含む（改行のまま全文を出すことを確かめる）

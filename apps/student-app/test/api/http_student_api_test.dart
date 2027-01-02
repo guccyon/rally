@@ -919,9 +919,9 @@ void main() {
       {'first_lesson_followup': false},
     );
     expect(
-      const UpdateNotificationSettingsRequest(
-        lessonReminder: false,
-      ).toJson().containsKey('first_lesson_followup'),
+      const UpdateNotificationSettingsRequest(lessonReminder: false)
+          .toJson()
+          .containsKey('first_lesson_followup'),
       isFalse,
     );
     expect(const UpdateNotificationSettingsRequest().toJson(), isEmpty);
@@ -1525,6 +1525,190 @@ void main() {
         expect(list.bookings[i].practice, isNull, reason: '$i');
         expect(list.bookings[i].previousPractice, isNull, reason: '$i');
       }
+    });
+  });
+
+  group('notifyMyBookingLateness・withdrawMyBookingLateness（PUT・DELETE /bookings/{booking_id}/lateness。tk-155）', () {
+    Future<Object?> notify(HttpStudentApi api, String id, int minutes) =>
+        api.notifyMyBookingLateness(id, minutes).then<Object?>((v) => v);
+    Future<Object?> withdraw(HttpStudentApi api, String id) =>
+        api.withdrawMyBookingLateness(id).then<Object?>((v) => v);
+    Future<Object?> failureOf(Future<Object?> call) =>
+        call.then<Object?>((_) => null, onError: (Object e) => e);
+
+    final latenessJson = {'minutes': 10, 'notified_at': '2026-10-26T02:48:00Z'};
+
+    test('PUT は本文 {"minutes": N} を JSON で送り、Bearer を付け、応答の BookingLateness（minutes・notified_at）を読む', () async {
+      final api = apiReplying(200, latenessJson);
+
+      final lateness = await notify(api, 'b1', 10) as BookingLateness;
+
+      expect(sent.single.method, 'PUT');
+      expect(
+        sent.single.url.toString(),
+        'http://api.test/bookings/b1/lateness',
+      );
+      expect(sent.single.headers['Authorization'], 'Bearer mock.student.x');
+      expect(
+        sent.single.headers['Content-Type'],
+        startsWith('application/json'),
+      );
+      expect(jsonDecode(sent.single.body), {'minutes': 10});
+      expect(lateness.minutes, 10);
+      expect(lateness.notifiedAt, DateTime.utc(2026, 10, 26, 2, 48));
+    });
+
+    test('選んだ分（5・30 の端も）をそのまま minutes に載せ、宛先の予約の ID をパスに入れる', () async {
+      for (final minutes in [5, 30]) {
+        final api = apiReplying(200, {...latenessJson, 'minutes': minutes});
+        await notify(api, 'booking-with-id', minutes);
+        expect(sent.single.url.path, '/bookings/booking-with-id/lateness');
+        expect(jsonDecode(sent.single.body), {'minutes': minutes});
+      }
+    });
+
+    test('DELETE は本文なしで Bearer を付けて送り、204（本体なし）を失敗にせず終える', () async {
+      final api = apiReplying(204, null);
+
+      final error = await failureOf(withdraw(api, 'b1'));
+
+      expect(error, isNull);
+      expect(sent.single.method, 'DELETE');
+      expect(
+        sent.single.url.toString(),
+        'http://api.test/bookings/b1/lateness',
+      );
+      expect(sent.single.headers['Authorization'], 'Bearer mock.student.x');
+      expect(sent.single.body, isEmpty);
+    });
+
+    for (final (status, code, expected) in [
+      (409, 'booking_already_started', ErrorCode.bookingAlreadyStarted),
+      (409, 'lateness_not_yet_notifiable', ErrorCode.latenessNotYetNotifiable),
+      (409, 'invalid_booking_state', ErrorCode.invalidBookingState),
+      (422, 'validation_failed', ErrorCode.validationFailed),
+      (404, 'not_found', ErrorCode.notFound),
+      (401, 'unauthorized', ErrorCode.unauthorized),
+    ]) {
+      test(
+        '知らせるの $status $code は StudentApiException にし、契約のコードを取り違えない',
+        () async {
+          final api = apiReplying(status, {'code': code, 'message': code});
+
+          final error = await failureOf(notify(api, 'b1', 10));
+
+          expect(error, isA<StudentApiException>());
+          expect((error as StudentApiException).statusCode, status);
+          expect(error.error!.code, expected);
+        },
+      );
+    }
+
+    for (final (status, code, expected) in [
+      (409, 'booking_already_started', ErrorCode.bookingAlreadyStarted),
+      (409, 'invalid_booking_state', ErrorCode.invalidBookingState),
+      (404, 'not_found', ErrorCode.notFound),
+      (401, 'unauthorized', ErrorCode.unauthorized),
+    ]) {
+      test(
+        '取り消すの $status $code は StudentApiException にし、契約のコードを取り違えない',
+        () async {
+          final api = apiReplying(status, {'code': code, 'message': code});
+
+          final error = await failureOf(withdraw(api, 'b1'));
+
+          expect(error, isA<StudentApiException>());
+          expect((error as StudentApiException).statusCode, status);
+          expect(error.error!.code, expected);
+        },
+      );
+    }
+
+    test('通信の失敗は、契約の Error も状態コードも無い StudentApiException にする', () async {
+      final api = HttpStudentApi(
+        baseUrl: Uri.parse('http://api.test'),
+        accessToken: () => 'mock.student.x',
+        client: MockClient((_) async => throw http.ClientException('offline')),
+      );
+
+      for (final call in [notify(api, 'b1', 10), withdraw(api, 'b1')]) {
+        final error = await failureOf(call);
+        expect(error, isA<StudentApiException>());
+        expect((error as StudentApiException).statusCode, isNull);
+        expect(error.error, isNull);
+      }
+    });
+
+    group('失敗の応答の Date から出した時計のずれ（clockOffset）を添える', () {
+      /// 端末の時計は送った時刻が 10:00:00.000、受け取った時刻が 10:00:01.000（中間は 10:00:00.500）
+      HttpStudentApi apiWithDate(int status, Object body, String? date) {
+        final device = [
+          DateTime.utc(2026, 11, 10, 10),
+          DateTime.utc(2026, 11, 10, 10, 0, 1),
+        ];
+        return HttpStudentApi(
+          baseUrl: Uri.parse('http://api.test'),
+          accessToken: () => 'mock.student.x',
+          deviceNow: () => device.removeAt(0),
+          client: MockClient(
+            (request) async => http.Response(
+              jsonEncode(body),
+              status,
+              headers: {'content-type': 'application/json', 'date': ?date},
+            ),
+          ),
+        );
+      }
+
+      for (final code in [
+        'booking_already_started',
+        'lateness_not_yet_notifiable',
+      ]) {
+        test('知らせるの 409 $code に、その応答の Date から出したずれを添える（端末が 2 分遅れ）', () async {
+          final api = apiWithDate(409, {
+            'code': code,
+            'message': code,
+          }, 'Tue, 10 Nov 2026 10:02:00 GMT');
+
+          final error = await failureOf(notify(api, 'b1', 10));
+
+          final exception = error as StudentApiException;
+          expect(exception.error!.code.wire, code);
+          expect(
+            exception.clockOffset,
+            const Duration(minutes: 2) - const Duration(milliseconds: 500),
+          );
+        });
+      }
+
+      test(
+        '取り消すの 409 booking_already_started にも、ずれを添える（端末が 2 分進んでいれば負）',
+        () async {
+          final api = apiWithDate(409, {
+            'code': 'booking_already_started',
+            'message': 'started',
+          }, 'Tue, 10 Nov 2026 09:58:00 GMT');
+
+          final error = await failureOf(withdraw(api, 'b1'));
+
+          expect(
+            (error as StudentApiException).clockOffset,
+            const Duration(minutes: -2) - const Duration(milliseconds: 500),
+          );
+        },
+      );
+
+      test('Date が無い 409 は、ずれを null にする（呼ぶ側は時計を今のままにする）', () async {
+        final api = apiWithDate(409, {
+          'code': 'booking_already_started',
+          'message': 'started',
+        }, null);
+
+        final error = await failureOf(notify(api, 'b1', 10));
+
+        expect((error as StudentApiException).clockOffset, isNull);
+        expect(error.error!.code, ErrorCode.bookingAlreadyStarted);
+      });
     });
   });
 }
