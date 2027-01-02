@@ -18,6 +18,7 @@ mod coach_reply_phrases;
 mod coach_reviews;
 mod coach_slots;
 mod coach_student_notes;
+mod coach_time_off_notices;
 mod coach_videos;
 mod coaches;
 mod entitlements;

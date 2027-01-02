@@ -31,12 +31,13 @@ use application::{
         InMemoryBookingLessonGoalRepository, InMemoryBookingPracticeRepository,
         InMemoryBookingRepository, InMemoryCoachAcceptanceRepository,
         InMemoryCoachReplyPhraseRepository, InMemoryCoachStudentLookup,
-        InMemoryCoachStudentNoteRepository, InMemoryEntitlementRepository,
-        InMemoryFavoriteCoachRepository, InMemoryLessonCompletionRepository,
-        InMemoryLessonMenuRepository, InMemoryLessonReviewRepository,
-        InMemoryLiveLessonSessionRepository, InMemoryMessageThreadRepository,
-        InMemoryNotificationRepository, InMemoryNotificationSettingsRepository,
-        InMemorySlotRepository, InMemoryVideoRepository, RecordingAnalyticsSink,
+        InMemoryCoachStudentNoteRepository, InMemoryCoachTimeOffNoticeRepository,
+        InMemoryEntitlementRepository, InMemoryFavoriteCoachRepository,
+        InMemoryLessonCompletionRepository, InMemoryLessonMenuRepository,
+        InMemoryLessonReviewRepository, InMemoryLiveLessonSessionRepository,
+        InMemoryMessageThreadRepository, InMemoryNotificationRepository,
+        InMemoryNotificationSettingsRepository, InMemorySlotRepository, InMemoryVideoRepository,
+        RecordingAnalyticsSink,
     },
     lesson::LessonCompletionRepository,
     live_lesson::{LiveLessonSessionRepository, VideoCallProvider},
@@ -52,7 +53,7 @@ use application::{
     scheduling::{
         BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
         BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository,
-        SchedulingLessonReminderTargetLookup, SlotRepository,
+        CoachTimeOffNoticeRepository, SchedulingLessonReminderTargetLookup, SlotRepository,
     },
 };
 use axum::Router;
@@ -61,10 +62,11 @@ use infra::{
     PgAnnouncementDraftRepository, PgAnnouncementRepository, PgBookingLatenessRepository,
     PgBookingLessonGoalRepository, PgBookingPracticeRepository, PgBookingRepository,
     PgCoachAcceptanceRepository, PgCoachReplyPhraseRepository, PgCoachStudentLookup,
-    PgCoachStudentNoteRepository, PgEntitlementRepository, PgFavoriteCoachRepository,
-    PgLessonCompletionRepository, PgLessonMenuRepository, PgLessonReviewRepository,
-    PgLiveLessonSessionRepository, PgMessageThreadRepository, PgNotificationRepository,
-    PgNotificationSettingsRepository, PgSlotRepository, PgVideoRepository,
+    PgCoachStudentNoteRepository, PgCoachTimeOffNoticeRepository, PgEntitlementRepository,
+    PgFavoriteCoachRepository, PgLessonCompletionRepository, PgLessonMenuRepository,
+    PgLessonReviewRepository, PgLiveLessonSessionRepository, PgMessageThreadRepository,
+    PgNotificationRepository, PgNotificationSettingsRepository, PgSlotRepository,
+    PgVideoRepository,
 };
 use sqlx::PgPool;
 
@@ -297,6 +299,7 @@ fn in_memory_repositories() -> Repositories<
     InMemoryBookingLessonGoalRepository,
     InMemoryBookingPracticeRepository,
     InMemoryBookingLatenessRepository,
+    InMemoryCoachTimeOffNoticeRepository,
 > {
     let slots = InMemorySlotRepository::default();
     let bookings = InMemoryBookingRepository::new(slots.clone());
@@ -306,6 +309,7 @@ fn in_memory_repositories() -> Repositories<
         booking_lesson_goals: InMemoryBookingLessonGoalRepository::new(bookings.clone()),
         booking_practices: InMemoryBookingPracticeRepository::new(bookings.clone()),
         booking_latenesses: InMemoryBookingLatenessRepository::new(bookings.clone()),
+        coach_time_off_notices: InMemoryCoachTimeOffNoticeRepository::default(),
         bookings,
         slots,
         entitlements: InMemoryEntitlementRepository::default(),
@@ -414,7 +418,8 @@ where
             coach_reply_phrases: PgCoachReplyPhraseRepository::new(pool.clone()),
             booking_lesson_goals: PgBookingLessonGoalRepository::new(pool.clone()),
             booking_practices: PgBookingPracticeRepository::new(pool.clone()),
-            booking_latenesses: PgBookingLatenessRepository::new(pool),
+            booking_latenesses: PgBookingLatenessRepository::new(pool.clone()),
+            coach_time_off_notices: PgCoachTimeOffNoticeRepository::new(pool),
         },
         clock,
         analytics,
@@ -445,7 +450,7 @@ where
 
 /// 集約ごとの保存先。予約の保存先はスロットの保存先と同じ中身を読み書きする。コーチの受付の保存先も、スロットの検索と
 /// 予約の作成が読むのと同じ中身を読み書きする。
-struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT> {
+struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT, GN> {
     accounts: R,
     slots: S,
     bookings: B,
@@ -468,14 +473,69 @@ struct Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL,
     booking_lesson_goals: GL,
     booking_practices: GP,
     booking_latenesses: GT,
+    coach_time_off_notices: GN,
 }
 
 /// 保存先のほかの組み立て（インメモリと Postgres で共通）。境界間イベントのバスを作り、機能ごとの組み立て（[`features`]）に
 /// ポートの実装をまとめて渡す。アクセストークンは本部・コーチ・生徒のどの機能にも同じ `tokens` を渡す。レッスンのリマインドの
 /// 定期の処理も同じ保存先・時計・送り先で組み立てる。
 #[allow(clippy::type_complexity)]
-fn compose<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT, C, A, P, V, T, O>(
-    repositories: Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT>,
+fn compose<
+    R,
+    S,
+    B,
+    E,
+    L,
+    W,
+    M,
+    X,
+    N,
+    Z,
+    K,
+    J,
+    Q,
+    G,
+    H,
+    F,
+    Y,
+    U,
+    I,
+    GL,
+    GP,
+    GT,
+    GN,
+    C,
+    A,
+    P,
+    V,
+    T,
+    O,
+>(
+    repositories: Repositories<
+        R,
+        S,
+        B,
+        E,
+        L,
+        W,
+        M,
+        X,
+        N,
+        Z,
+        K,
+        J,
+        Q,
+        G,
+        H,
+        F,
+        Y,
+        U,
+        I,
+        GL,
+        GP,
+        GT,
+        GN,
+    >,
     clock: C,
     analytics: A,
     push: P,
@@ -506,6 +566,7 @@ where
     GL: BookingLessonGoalRepository + Clone + 'static,
     GP: BookingPracticeRepository + Clone + 'static,
     GT: BookingLatenessRepository + Clone + 'static,
+    GN: CoachTimeOffNoticeRepository + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     P: PushSender + Clone + 'static,
