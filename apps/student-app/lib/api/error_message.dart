@@ -48,6 +48,7 @@ String errorMessageOf(Object error) {
     ErrorCode.liveLessonNotEntitled => liveLessonNotEntitledMessage,
     ErrorCode.videoReviewNotEntitled => videoReviewNotEntitledMessage,
     ErrorCode.bookingAlreadyStarted => 'レッスンが始まったため、この操作はできません。',
+    ErrorCode.latenessNotYetNotifiable => 'まだ遅れを知らせられません。',
     ErrorCode.unknown => 'エラーが起きました。時間をおいてやり直してください。',
   };
 }

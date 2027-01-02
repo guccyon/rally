@@ -135,6 +135,7 @@ async fn migrations_create_core_tables(pool: PgPool) {
             "notification.announcements",
             "notification.notification_settings",
             "notification.notifications",
+            "scheduling.booking_latenesses",
             "scheduling.booking_lesson_goals",
             "scheduling.booking_practices",
             "scheduling.bookings",

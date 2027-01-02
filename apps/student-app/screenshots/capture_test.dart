@@ -522,6 +522,65 @@ final screens = <Screen>[
     await t.tap(button);
     await t.pumpAndSettle();
   }, api: () => _api(myBookings: _practiceBookings())),
+  // 「遅れの知らせ」の段（tk-155・デザイン t-782 S1）: 知らせられる時間の中の予約（状態 1 の入口）と、知らせ済みの予約（状態 5 のタグ・時刻・「取り消す」）
+  Screen('my-bookings-lateness', '自分の予約: 遅れの知らせの段', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+  }, api: () => _api(myBookings: _latenessBookings())),
+  // 入口を押して時間のチップを開いた（状態 2。未選択）
+  Screen('my-bookings-lateness-open', '自分の予約: 遅れの時間を選ぶ', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    await _tapLateness(t, '少し遅れると知らせる');
+  }, api: () => _api(myBookings: _latenessBookings())),
+  // 選ばずに「知らせる」を押した（状態 3。誤りの文）
+  Screen('my-bookings-lateness-error', '自分の予約: 遅れの時間が選ばれていない', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    await _tapLateness(t, '少し遅れると知らせる');
+    await _tapLateness(t, '知らせる');
+  }, api: () => _api(myBookings: _latenessBookings())),
+  // 10 分を選んで知らせた直後（状態 5。「コーチに知らせました」）
+  Screen('my-bookings-lateness-notified', '自分の予約: 遅れを知らせた後', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    await _tapLateness(t, '少し遅れると知らせる');
+    await _tapLateness(t, '10 分');
+    await _tapLateness(t, '知らせる');
+  }, api: () => _api(myBookings: _latenessBookings())),
+  // 知らせを取り消した直後（状態 9。通常の段と「遅れの知らせを取り消しました」）
+  Screen('my-bookings-lateness-withdrawn', '自分の予約: 遅れの知らせを取り消した後', (t) async {
+    await _register(t);
+    await _tapTooltip(t, '自分の予約');
+    await _tapLateness(t, '遅れの知らせを取り消す');
+  }, api: () => _api(myBookings: _latenessBookings())),
+  // 取り消しが開始時刻を過ぎて断られた（状態 10。タグと時刻を残し「取り消す」を消す）
+  Screen(
+    'my-bookings-lateness-withdraw-started',
+    '自分の予約: 遅れの知らせを取り消せない（開始後）',
+    (t) async {
+      await _register(t);
+      await _tapTooltip(t, '自分の予約');
+      await _tapLateness(t, '遅れの知らせを取り消す');
+    },
+    api: () => _api(myBookings: _latenessBookings())
+      ..latenessFailures['booking-late-notified'] =
+          Fixtures.bookingAlreadyStarted,
+  ),
+  // 知らせるが開始時刻を過ぎて断られた（入口を消し、案内の文と知らせだけ）
+  Screen(
+    'my-bookings-lateness-notify-started',
+    '自分の予約: 遅れを知らせられない（開始後）',
+    (t) async {
+      await _register(t);
+      await _tapTooltip(t, '自分の予約');
+      await _tapLateness(t, '少し遅れると知らせる');
+      await _tapLateness(t, '10 分');
+      await _tapLateness(t, '知らせる');
+    },
+    api: () => _api(myBookings: _latenessBookings())
+      ..latenessFailures['booking-late-open'] = Fixtures.bookingAlreadyStarted,
+  ),
   Screen(
     'my-videos',
     '自分の動画',
@@ -578,6 +637,33 @@ List<MyBooking> _practiceBookings() => [
     practice: Fixtures.practice(body: 'バックハンドの素振りを 30 回', done: true),
   ),
 ];
+
+/// 「遅れの知らせ」の見本: 開始 1 時間後でまだ知らせていない予約（入口）と、開始 90 分後で 12 分前（11:48）に 10 分の遅れを知らせた予約。
+/// どちらも確定済みで、知らせられる時間（開始の 2 時間前から開始時刻まで）の中
+List<MyBooking> _latenessBookings() => [
+  Fixtures.myBooking(
+    bookingId: 'booking-late-open',
+    startsIn: const Duration(hours: 1),
+    latenessWindow: true,
+  ),
+  Fixtures.myBooking(
+    bookingId: 'booking-late-notified',
+    startsIn: const Duration(minutes: 90),
+    latenessWindow: true,
+    lateness: BookingLateness(
+      minutes: 10,
+      notifiedAt: Fixtures.now.subtract(const Duration(minutes: 12)),
+    ),
+  ),
+];
+
+/// 「遅れの知らせ」の段の中の [label]（ボタン・チップ）を、画面内に出してから押す（段は 1 画面に 1 つずつなので、最初のもの）
+Future<void> _tapLateness(WidgetTester tester, String label) async {
+  final finder = find.text(label).first;
+  await tester.ensureVisible(finder);
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
 
 /// キャプチャ用の API のモック。既定の見本に、受講権とお知らせとお気に入りのコーチを足して画面を埋める。
 /// [subscribed] を false にすると受講権を持たせない（月額契約の前。`getMyEntitlement` が 404）

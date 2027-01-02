@@ -484,6 +484,35 @@ void main() {
       expect(absent.lessonGoal, isNull);
       expect(absent.lessonGoalEditableUntil, isNull);
     });
+
+    test('遅れの知らせと知らせられる境目の 3 項目は、載っていれば読む', () {
+      final read = MyBooking.fromJson({
+        ...item,
+        'lateness': {'minutes': 15, 'notified_at': '2026-11-01T09:40:00Z'},
+        'lateness_notifiable_from': '2026-11-01T08:00:00Z',
+        'lateness_notifiable_until': '2026-11-01T10:00:00Z',
+      });
+      expect(read.lateness?.minutes, 15);
+      expect(read.lateness?.notifiedAt, DateTime.utc(2026, 11, 1, 9, 40));
+      expect(read.latenessNotifiableFrom, DateTime.utc(2026, 11, 1, 8));
+      expect(read.latenessNotifiableUntil, DateTime.utc(2026, 11, 1, 10));
+    });
+
+    test('遅れの知らせの 3 項目は、null や載っていない応答で null', () {
+      final nulls = MyBooking.fromJson({
+        ...item,
+        'lateness': null,
+        'lateness_notifiable_from': null,
+        'lateness_notifiable_until': null,
+      });
+      expect(nulls.lateness, isNull);
+      expect(nulls.latenessNotifiableFrom, isNull);
+      expect(nulls.latenessNotifiableUntil, isNull);
+      final absent = MyBooking.fromJson(item);
+      expect(absent.lateness, isNull);
+      expect(absent.latenessNotifiableFrom, isNull);
+      expect(absent.latenessNotifiableUntil, isNull);
+    });
   });
 
   test('MyBookingList.fromJson はサーバーが判定した体験予約の可否 trial_available を読む', () {

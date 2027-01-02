@@ -5,6 +5,7 @@
 mod ai_feedback;
 mod analytics_destination;
 mod auth;
+mod booking_latenesses;
 mod booking_practices;
 mod bookings;
 mod coach_acceptance;

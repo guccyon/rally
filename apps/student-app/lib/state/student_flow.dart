@@ -18,7 +18,9 @@ import 'lesson_review.dart';
 import 'next_actions.dart';
 import 'notifications.dart';
 import 'prejoin_check.dart';
+import 'apply_booking_lateness.dart';
 import 'apply_booking_practice.dart';
+import 'lateness_outcome.dart';
 import 'subscription.dart';
 
 /// 一周シナリオ（体験予約 → 初回レッスン → 完了記録 → 評価 → 月額契約）とホーム・自分の予約・自分の動画・チャット・通知の受け取り設定・お知らせ・プロフィールの画面の段。
@@ -198,6 +200,8 @@ class StudentFlowState {
     this.profileReturnStep,
     this.bookingsReturnStep,
     this.myBookings,
+    this.myBookingsLoadedAt,
+    this.latenessStartedRejected = const {},
     this.canBookTrial,
     this.videosReturnStep,
     List<MyVideo>? myVideos,
@@ -338,6 +342,14 @@ class StudentFlowState {
   /// 自分の予約（`listMyBookings`。未取得なら null）。キャンセルしたらその予約を応答で置き換える
   final List<MyBooking>? myBookings;
 
+  /// 自分の予約の一覧を読めた時点の、サーバーに合わせた今（[StudentFlowNotifier.canWithdrawLateness] が境目と比べる。
+  /// 今の時刻では比べ直さない）。まだ読めていなければ null
+  final DateTime? myBookingsLoadedAt;
+
+  /// 知らせる・取り消すのどちらかが 409 `booking_already_started` で断られた予約の ID（サーバーが「開始を過ぎた」と答えた予約）。
+  /// 一覧を読み直せたら空にする。読み直しに失敗したら保つ。時計の代わりではなく、断られたという事実だけを持つ
+  final Set<String> latenessStartedRejected;
+
   /// スロットを体験予約として予約するか。サーバーの判定（`listMyBookings` の `trial_available`。`createBooking` の
   /// 409 `trial_already_used` と同じ条件の否定）をそのまま持ち、予約や完了したレッスンの件数からアプリで数え直さない（ADR 0006）。
   /// 応答に `trial_available` が載っていないときは通常の予約（false）。自分の予約をまだ読めていない間は null で、
@@ -398,6 +410,8 @@ class StudentFlowState {
     FlowStep? profileReturnStep,
     FlowStep? bookingsReturnStep,
     List<MyBooking>? myBookings,
+    DateTime? myBookingsLoadedAt,
+    Set<String>? latenessStartedRejected,
     bool? canBookTrial,
     FlowStep? videosReturnStep,
     List<MyVideo>? myVideos,
@@ -461,6 +475,9 @@ class StudentFlowState {
     myBookings: myBookings != null
         ? List.unmodifiable(myBookings)
         : this.myBookings,
+    myBookingsLoadedAt: myBookingsLoadedAt ?? this.myBookingsLoadedAt,
+    latenessStartedRejected:
+        latenessStartedRejected ?? this.latenessStartedRejected,
     canBookTrial: canBookTrial ?? this.canBookTrial,
     videosReturnStep: videosReturnStep ?? this.videosReturnStep,
     myVideos: myVideos ?? this.myVideos,
@@ -1549,6 +1566,102 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     return ok;
   }
 
+  /// 「遅れの知らせ」の入口を出すか。知らせていなくて、この予約が 409 `booking_already_started` で断られていなくて、
+  /// サーバーが返した境目 `from <= [now] < until` の中のとき。[now] はサーバーに合わせた今（Timer で描き直すたびに比べ直す）。
+  /// 境目が無い（確定待ち・古いサーバー）なら出さない。境目は数え直さない（ADR 0026）
+  bool canNotifyLateness(MyBooking item, DateTime now) {
+    final from = item.latenessNotifiableFrom;
+    final until = item.latenessNotifiableUntil;
+    if (from == null || until == null) return false;
+    return item.lateness == null &&
+        !state.latenessStartedRejected.contains(item.booking.bookingId) &&
+        !now.isBefore(from) &&
+        now.isBefore(until);
+  }
+
+  /// 「遅れの知らせを取り消す」を出すか。知らせていて、一覧を読めた時点 [StudentFlowState.myBookingsLoadedAt] が境目 `until`
+  /// より前で、この予約が断られていないとき。**今の時刻では比べ直さない**（開いたまま開始を過ぎても、一覧を読み直すまで残す。
+  /// 押して 409 で断られてから消す）
+  bool canWithdrawLateness(MyBooking item) {
+    final until = item.latenessNotifiableUntil;
+    final loadedAt = state.myBookingsLoadedAt;
+    if (until == null || loadedAt == null) return false;
+    return item.lateness != null &&
+        loadedAt.isBefore(until) &&
+        !state.latenessStartedRejected.contains(item.booking.bookingId);
+  }
+
+  /// 遅れを [minutes] 分と知らせる（`notifyMyBookingLateness`）。成功したら一覧のその予約だけを応答で置き換える。
+  /// 失敗は設計書 §6 の表のとおり [LatenessOutcome] で返す: 409 `booking_already_started` は時計のずれを直して断られた印を付け、
+  /// 409 `lateness_not_yet_notifiable` は時計のずれを直し、409 `invalid_booking_state`・404 は一覧を読み直す。401 は共通の帯に任せる
+  Future<LatenessOutcome> notifyLateness(String bookingId, int minutes) =>
+      _changeLateness(bookingId, () async {
+        final lateness = await _api.notifyMyBookingLateness(bookingId, minutes);
+        state = state.copyWith(
+          myBookings: applyBookingLateness(
+            state.myBookings ?? const <MyBooking>[],
+            bookingId,
+            lateness,
+          ),
+        );
+      }, notify: true);
+
+  /// 遅れの知らせを取り消す（`withdrawMyBookingLateness`）。成功したらその予約の `lateness` を外す。失敗は [notifyLateness] と同じ形
+  Future<LatenessOutcome> withdrawLateness(String bookingId) =>
+      _changeLateness(bookingId, () async {
+        await _api.withdrawMyBookingLateness(bookingId);
+        state = state.copyWith(
+          myBookings: applyBookingLateness(
+            state.myBookings ?? const <MyBooking>[],
+            bookingId,
+            null,
+          ),
+        );
+      }, notify: false);
+
+  Future<LatenessOutcome> _changeLateness(
+    String bookingId,
+    Future<void> Function() send, {
+    required bool notify,
+  }) async {
+    if (state.busy) return LatenessOutcome.ignored;
+    var outcome = LatenessOutcome.failed;
+    await run(() async {
+      try {
+        await send();
+        outcome = LatenessOutcome.done;
+      } on StudentApiException catch (e) {
+        if (e.statusCode == 401) {
+          outcome = LatenessOutcome.ignored;
+          rethrow;
+        }
+        final code = e.error?.code;
+        if (e.statusCode == 409 && code == ErrorCode.bookingAlreadyStarted) {
+          if (notify) {
+            ref.read(serverClockProvider.notifier).adjust(e.clockOffset);
+          }
+          state = state.copyWith(
+            latenessStartedRejected: {
+              ...state.latenessStartedRejected,
+              bookingId,
+            },
+          );
+          outcome = LatenessOutcome.alreadyStarted;
+        } else if (notify &&
+            e.statusCode == 409 &&
+            code == ErrorCode.latenessNotYetNotifiable) {
+          ref.read(serverClockProvider.notifier).adjust(e.clockOffset);
+          outcome = LatenessOutcome.notYetNotifiable;
+        } else if (e.statusCode == 404 ||
+            (e.statusCode == 409 && code == ErrorCode.invalidBookingState)) {
+          await _loadMyBookingsForScreen();
+          outcome = LatenessOutcome.stateChanged;
+        }
+      }
+    });
+    return outcome;
+  }
+
   /// 今キャンセルすると今月のビデオ通話の枠を使うか（行の案内と確認の文言を添えるかの目安）。
   /// 決めるのはサーバー（scheduling のキャンセル規定）で、ここは `listMyBookings` の見込みを読むだけ。
   /// 境目 `free_cancel_until` があれば今の時刻と比べ（一覧を読んだあとで境目を過ぎても合うように。境目ちょうどからを含む）、
@@ -1585,6 +1698,8 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     ref.read(serverClockProvider.notifier).adjust(list.clockOffset);
     state = state.copyWith(
       myBookings: list.bookings,
+      myBookingsLoadedAt: _now(),
+      latenessStartedRejected: const {},
       canBookTrial: list.trialAvailable ?? false,
       myBookingsLoadFailed: false,
       lessonGoalSaved: false,

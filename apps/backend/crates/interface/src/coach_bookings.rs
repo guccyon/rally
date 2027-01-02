@@ -8,8 +8,8 @@ use application::{
     identity::TokenVerifier,
     live_lesson::{LiveLessonSessionRepository, session_id_uuid},
     scheduling::{
-        BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
-        ListCoachBookings, ListCoachBookingsQuery, StudentDisplayNameLookup,
+        BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+        BookingRepository, ListCoachBookings, ListCoachBookingsQuery, StudentDisplayNameLookup,
     },
 };
 use axum::{
@@ -27,6 +27,7 @@ use crate::{
         date_from_contract, date_time_to_contract, date_to_contract, session_status_to_contract,
     },
     error::ApiError,
+    my_booking_latenesses::{BookingLatenessResponse, lateness_body},
     my_booking_lesson_goals::{BookingLessonGoalResponse, lesson_goal_body},
     my_booking_practices::{
         BookingPracticeResponse, PreviousBookingPracticeResponse, practice_body,
@@ -36,12 +37,12 @@ use crate::{
 };
 
 /// `/coaches/me/bookings` のハンドラーが使うユースケース。
-pub struct CoachBookingsState<B, L, D, C, G, P> {
-    pub list_coach_bookings: ListCoachBookings<B, L, D, C, G, P>,
+pub struct CoachBookingsState<B, L, D, C, G, P, N> {
+    pub list_coach_bookings: ListCoachBookings<B, L, D, C, G, P, N>,
 }
 
 /// ハンドラーが共有する [`CoachBookingsState`]。
-type Shared<B, L, D, C, G, P> = Arc<CoachBookingsState<B, L, D, C, G, P>>;
+type Shared<B, L, D, C, G, P, N> = Arc<CoachBookingsState<B, L, D, C, G, P, N>>;
 
 /// admin-web の `listMyCoachBookings` のクエリ。
 #[derive(Deserialize)]
@@ -81,6 +82,9 @@ pub struct CoachBookingBody {
     /// 「次の回」の予約にだけ載せる前回の回の練習。載せない予約には載せない
     #[serde(skip_serializing_if = "Option::is_none")]
     previous_practice: Option<PreviousBookingPracticeResponse>,
+    /// 生徒が知らせた「遅れの知らせ」。知らせていない・キャンセル済みの予約には載せない（開始後も載せる）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lateness: Option<BookingLatenessResponse>,
 }
 
 /// admin-web の `CoachBookingLiveLessonSession`（予約の通話中のセッションの要約）。
@@ -104,8 +108,8 @@ fn live_lesson_session_body(
 /// `GET /coaches/me/bookings`。コーチだけが呼べる（役割は `require_role` の層が確かめる）。照会するのはトークンの
 /// アカウントのスロットへの予約。`from`・`to` が `YYYY-MM-DD` の日付でないときと、期間の違反は 422（失敗の応答は
 /// [`crate::scheduling_error`] が決める。本部の `GET /bookings` と同じ）。
-pub async fn list_my_coach_bookings<B, L, D, C, G, P>(
-    State(state): State<Shared<B, L, D, C, G, P>>,
+pub async fn list_my_coach_bookings<B, L, D, C, G, P, N>(
+    State(state): State<Shared<B, L, D, C, G, P, N>>,
     account: AuthenticatedAccount,
     params: Result<Query<ListMyCoachBookingsParams>, QueryRejection>,
 ) -> Result<Json<CoachBookingListBody>, ApiError>
@@ -116,6 +120,7 @@ where
     C: Clock,
     G: BookingLessonGoalRepository,
     P: BookingPracticeRepository,
+    N: BookingLatenessRepository,
 {
     let Query(params) =
         params.map_err(|rejection| ApiError::validation_failed(rejection.body_text()))?;
@@ -182,6 +187,11 @@ where
                                 })
                         })
                         .transpose()?,
+                    lateness: list
+                        .latenesses
+                        .get(&booking.id())
+                        .map(lateness_body)
+                        .transpose()?,
                 })
             })
             .collect::<Result<_, ApiError>>()?,
@@ -192,8 +202,8 @@ where
 /// ルーターと `merge` する（同じ検証器を渡す）。
 ///
 /// `GET /coaches/me/bookings` はコーチだけ。
-pub fn coach_bookings_router<B, L, D, C, G, P, T>(
-    list_coach_bookings: ListCoachBookings<B, L, D, C, G, P>,
+pub fn coach_bookings_router<B, L, D, C, G, P, N, T>(
+    list_coach_bookings: ListCoachBookings<B, L, D, C, G, P, N>,
     tokens: T,
 ) -> Router
 where
@@ -203,13 +213,14 @@ where
     C: Clock + 'static,
     G: BookingLessonGoalRepository + 'static,
     P: BookingPracticeRepository + 'static,
+    N: BookingLatenessRepository + 'static,
     T: TokenVerifier + 'static,
 {
     let tokens: Arc<dyn TokenVerifier> = Arc::new(tokens);
     Router::new()
         .route(
             "/coaches/me/bookings",
-            get(list_my_coach_bookings::<B, L, D, C, G, P>),
+            get(list_my_coach_bookings::<B, L, D, C, G, P, N>),
         )
         .route_layer(require_role(&[Role::Coach]))
         .with_state(Arc::new(CoachBookingsState {
