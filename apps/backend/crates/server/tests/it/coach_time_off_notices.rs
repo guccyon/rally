@@ -511,7 +511,7 @@ async fn withdraw_is_idempotent_in_postgres(pool: PgPool) {
     let (_, body) = list(&router, &other).await;
     assert_eq!(ids(&body), [their_id], "ほかのコーチの予告は消えない");
     let (_, body) = list(&router, &coach).await;
-    assert_eq!(ids(&body), [mine_id.clone()]);
+    assert_eq!(ids(&body), std::slice::from_ref(&mine_id));
 
     // 終わった予告は 409 で消さない
     let (status, body) = withdraw(&router, &coach, &ended_id).await;

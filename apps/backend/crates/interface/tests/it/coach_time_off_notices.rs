@@ -453,7 +453,7 @@ async fn the_list_is_empty_with_bounds_for_a_coach_without_notices() {
 #[tokio::test]
 async fn the_list_switches_the_day_at_japan_midnight_not_utc_midnight() {
     // UTC ではまだ 1/9 の 16:00（日本時間 1/10 の 1:00）。今日は 1/10
-    let repo = world().await;
+    let repo = InMemoryCoachTimeOffNoticeRepository::default();
     let clock = FixedClock(calendar_day::start(jan(10)) + Duration::from_secs(3600));
     let router = interface::coach_time_off_notices_router(
         ListMyCoachTimeOffNotices::new(repo.clone(), clock),
@@ -481,7 +481,10 @@ async fn create_returns_201_as_written_and_the_list_shows_it() {
     assert_eq!(body["starts_on"], j(26));
     assert_eq!(body["ends_on"], j(28));
     assert_eq!(body["returns_on"], j(29));
-    assert_eq!(body["message"], "旅行です", "前後の空白は除く");
+    assert_eq!(
+        body["message"], "  旅行です  ",
+        "空かの判定だけ前後の空白を除き、中身は書いたとおりに持つ"
+    );
     assert_eq!(body["starts_at"], "2027-01-25T15:00:00Z");
     assert_eq!(body["ends_at"], "2027-01-28T15:00:00Z");
     assert_eq!(body["created_at"], body["updated_at"]);

@@ -22,7 +22,8 @@ use application::{
     review::LessonReviewRepository,
     scheduling::{
         BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
-        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository, SlotRepository,
+        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository,
+        CoachTimeOffNoticeRepository, SlotRepository,
     },
 };
 
@@ -53,6 +54,7 @@ pub(crate) struct Assembly<
     GL,
     GP,
     GT,
+    GN,
     C,
     A,
     V,
@@ -62,7 +64,7 @@ pub(crate) struct Assembly<
     O,
 > {
     pub(crate) repositories:
-        Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT>,
+        Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT, GN>,
     pub(crate) clock: C,
     pub(crate) analytics: A,
     pub(crate) video_call: V,
@@ -72,7 +74,8 @@ pub(crate) struct Assembly<
     pub(crate) login_code_mailer: O,
 }
 
-impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT, C, A, V, P, D, T, O> Ports
+impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT, GN, C, A, V, P, D, T, O>
+    Ports
     for Assembly<
         R,
         S,
@@ -96,6 +99,7 @@ impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT, C, A, 
         GL,
         GP,
         GT,
+        GN,
         C,
         A,
         V,
@@ -127,6 +131,7 @@ where
     GL: BookingLessonGoalRepository + Clone + 'static,
     GP: BookingPracticeRepository + Clone + 'static,
     GT: BookingLatenessRepository + Clone + 'static,
+    GN: CoachTimeOffNoticeRepository + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     V: VideoCallProvider + Clone + 'static,
@@ -155,6 +160,7 @@ where
     type BookingLessonGoals = GL;
     type BookingPractices = GP;
     type BookingLatenesses = GT;
+    type CoachTimeOffNotices = GN;
     type Announcements = H;
     type AnnouncementDrafts = F;
     type Clock = C;
@@ -235,6 +241,10 @@ where
 
     fn booking_latenesses(&self) -> GT {
         self.repositories.booking_latenesses.clone()
+    }
+
+    fn coach_time_off_notices(&self) -> GN {
+        self.repositories.coach_time_off_notices.clone()
     }
 
     fn coach_reply_phrases(&self) -> I {

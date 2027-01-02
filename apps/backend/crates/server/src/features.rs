@@ -17,6 +17,7 @@ mod coach_registrations;
 mod coach_reply_phrases;
 mod coach_slots;
 mod coach_student_notes;
+mod coach_time_off_notices;
 mod coach_videos;
 mod coaches;
 mod entitlements;
@@ -84,6 +85,7 @@ pub(crate) fn router<P: Ports>(ports: &P) -> Router {
         .merge(coach_profiles::router(ports))
         .merge(coach_registrations::router(ports))
         .merge(coach_reply_phrases::router(ports))
+        .merge(coach_time_off_notices::router(ports))
         .merge(coach_slots::router(ports))
         .merge(coach_student_notes::router(ports))
         .merge(coach_videos::router(ports))
