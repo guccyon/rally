@@ -9,6 +9,7 @@ mod auth;
 mod booking_latenesses;
 mod booking_practices;
 mod bookings;
+mod business_kpis;
 mod coach_acceptances;
 mod coach_leaves;
 mod coach_overviews;
