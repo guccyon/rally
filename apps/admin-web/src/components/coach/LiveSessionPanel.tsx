@@ -17,6 +17,7 @@ import {
 
 import { applySavedPractice } from "./applySavedPractice";
 import { bookingLessonMenuLabel } from "./bookingLessonMenu";
+import { LatenessRow } from "./LatenessRow";
 import { LessonGoalRow } from "./LessonGoalRow";
 import { browserLocalMedia, type LocalMedia } from "./localMedia";
 import { PracticeRow, type PracticeRowContent } from "./PracticeRow";
@@ -29,6 +30,9 @@ type ListState =
   | { kind: "loading" }
   | { kind: "loaded"; upcoming: CoachBooking[]; past: CoachBooking[] }
   | { kind: "failed"; message: string };
+
+/** 一覧を開いている間の取り直しの間隔（ミリ秒） */
+const LIST_REFETCH_MS = 60_000;
 
 /** 一覧の項目に通話中のセッション（live_lesson_session）が載っているか。載っていれば通話に戻れる */
 function isInCall(item: CoachBooking): boolean {
@@ -94,6 +98,7 @@ function BookingTable({
   statusExtra,
   onOpenNote,
   renderPractice,
+  showLateness = false,
 }: {
   label: string;
   bookings: CoachBooking[];
@@ -106,6 +111,8 @@ function BookingTable({
   onOpenNote?: (studentId: string) => void;
   /** 「やりたいこと」の段の直後の「次までの練習」の段（キャンセル済みの行には出さない） */
   renderPractice?: RenderPractice;
+  /** 予約の行の直下の「遅れの知らせ」を出すか（「これからの予約」だけ。終わった予約には出さない） */
+  showLateness?: boolean;
 }) {
   // 表の包みの見えている幅（「やりたいこと」と「次までの練習」の段がこの幅で折り返す）
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -160,6 +167,14 @@ function BookingTable({
               </tr>
               {item.booking.status !== "cancelled" && (
                 <>
+                  {showLateness && item.lateness && (
+                    <LatenessRow
+                      lateness={item.lateness}
+                      columns={columns}
+                      visibleWidth={visibleWidth}
+                      highlighted={item.booking.booking_id === highlightId}
+                    />
+                  )}
                   <LessonGoalRow
                     body={item.lesson_goal?.body}
                     columns={columns}
@@ -270,6 +285,11 @@ export function LiveSessionPanel({
   const listTopRef = useRef<HTMLDivElement>(null);
   /** 通話中の画面と一覧が入れ替わったか（開いた直後の一覧では焦点を動かさない） */
   const switched = useRef(false);
+  /** 保存・入室のたびに進める番号。これより前に出した読み直しの結果は捨てる */
+  const epoch = useRef(0);
+  /** 入室前チェック・通話中で止めたあと、戻ったら 1 回読み直すか */
+  const needsReload = useRef(false);
+  const listKind = list.kind;
 
   // 入れ替わったら、通話中は見出しへ、終了して一覧に戻ったら一覧の先頭へ焦点を移し、その位置を画面の先頭に見せる
   useEffect(() => {
@@ -303,6 +323,34 @@ export function LiveSessionPanel({
     };
   }, [fetchBookings]);
 
+  // 一覧を開いている間（入室前チェックも通話中も無いとき）だけ、60 秒ごとに裏で読み直す。
+  // 読み込み中にはせず、失敗では何も変えない。保存・入室より前に出した読み直しの結果は epoch で捨てる。
+  // 入室前チェックを閉じたとき・通話を終えたときは、1 回読み直してから 60 秒を数え直す。
+  useEffect(() => {
+    if (prejoin || inCall) {
+      needsReload.current = true;
+      return;
+    }
+    if (listKind !== "loaded") return;
+    let active = true;
+    const refetch = async () => {
+      const started = epoch.current;
+      const next = await fetchBookings();
+      if (!active || started !== epoch.current || next.list.kind !== "loaded") return;
+      setList(next.list);
+      if (next.clockOffset !== undefined) setClockOffset(next.clockOffset);
+    };
+    if (needsReload.current) {
+      needsReload.current = false;
+      void refetch();
+    }
+    const timer = setInterval(() => void refetch(), LIST_REFETCH_MS);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [prejoin, inCall, listKind, fetchBookings]);
+
   /** 入室前チェックの「入室する」。成功したらチェックを閉じ（カメラとマイクは止まる）、通話中の表示にする。 */
   async function onJoin(bookingId: string, state: PrejoinMediaState): Promise<string | null> {
     const response = await api.startLiveLessonSession({ booking_id: bookingId });
@@ -313,6 +361,7 @@ export function LiveSessionPanel({
       }
       return response.message;
     }
+    epoch.current += 1;
     setSession(response.data);
     setJoinedMedia(state);
     setResult({ ok: true, message: "通話を開始しました。" });
@@ -392,6 +441,7 @@ export function LiveSessionPanel({
     if (!api.saveMyCoachBookingPractice) return false;
     const response = await api.saveMyCoachBookingPractice(bookingId, { body });
     if (!response.ok) return false;
+    epoch.current += 1;
     setList((current) =>
       current.kind === "loaded"
         ? {
@@ -513,6 +563,7 @@ export function LiveSessionPanel({
                 highlightId={initialBookingId}
                 onOpenNote={onOpenNote}
                 renderPractice={renderPractice}
+                showLateness
               />
             )}
           </div>

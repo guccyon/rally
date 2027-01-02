@@ -141,6 +141,8 @@ const BOOKINGS: Schemas["CoachBooking"][] = [
     ...booking(2, SLOTS[1]!.slot, "pending", SATO),
     practice_editable_from: SLOTS[1]!.slot.starts_at,
     lesson_goal: { body: "フォアハンドの確認", updated_at: at(-12) },
+    // 遅れの知らせ（tk-156。coach-live-late-notice*）。予約の行の直下に「遅れの知らせ」の 1 行が出る
+    lateness: { minutes: 10, notified_at: at(-1) },
   },
   // 終わった回（開始を過ぎたので書ける）。練習を残してあり、まだやっていない
   { ...booking(3, SLOTS[3]!.slot, "confirmed", YAMADA), practice: YAMADA_PRACTICE, practice_editable_from: SLOTS[3]!.slot.starts_at },
