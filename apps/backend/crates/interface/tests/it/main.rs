@@ -16,6 +16,7 @@ mod coach_profiles;
 mod coach_registrations;
 mod coach_reply_phrases;
 mod coach_student_notes;
+mod coach_time_off_notices;
 mod coaches;
 mod entitlements;
 mod favorite_coaches;
