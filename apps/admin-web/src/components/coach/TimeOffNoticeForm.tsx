@@ -41,7 +41,7 @@ export function TimeOffNoticeForm({
   ongoing: boolean;
   limits: Limits;
   onSaved: (saved: TimeOffNotice, message: string) => void;
-  onStale: () => void;
+  onStale: (code: string, message: string) => void;
   onCancel: () => void;
 }) {
   const [startsOn, setStartsOn] = useState(notice?.starts_on ?? "");
@@ -88,7 +88,7 @@ export function TimeOffNoticeForm({
     if (response.code === "time_off_notice_overlaps") setOverlap(response.message);
     else if (response.code === "time_off_notice_started" || response.code === "time_off_notice_ended") {
       setFailure(response.message);
-      onStale();
+      onStale(response.code, response.message);
     } else setFailure(notice ? EDIT_SAVE_FAILED : SAVE_FAILED);
   }
 

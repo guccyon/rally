@@ -48,6 +48,8 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [form, setForm] = useState<FormView | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // 終わった予告（409 time_off_notice_ended）の知らせ。読み直しで行もフォームも消えるので、行の外（欄の頭）に出す
+  const [sectionFailure, setSectionFailure] = useState<string | null>(null);
   const [withdrawFailure, setWithdrawFailure] = useState<{ id: string; message: string } | null>(null);
   const [withdrawing, setWithdrawing] = useState<string | null>(null);
   const alive = useRef(true);
@@ -84,6 +86,15 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
     );
   }
 
+  // 直すフォームで予告が終わっていた（ended）: 読み直しで予告が一覧から消えるので、知らせを欄の頭に移してフォームを閉じる
+  function onStale(code: string, message: string) {
+    if (code === "time_off_notice_ended") {
+      setSectionFailure(message);
+      setForm(null);
+    }
+    void refresh();
+  }
+
   function onSaved(saved: TimeOffNotice, message: string) {
     merge((notices) => [...notices.filter((n) => n.notice_id !== saved.notice_id), saved]);
     setForm(null);
@@ -95,6 +106,7 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
     if (withdrawing) return;
     setWithdrawing(notice.notice_id);
     setResult(null);
+    setSectionFailure(null);
     setWithdrawFailure(null);
     const response = await api.withdrawMyCoachTimeOffNotice(notice.notice_id);
     setWithdrawing(null);
@@ -104,9 +116,12 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
       void refresh();
       return;
     }
-    const ended = response.code === "time_off_notice_ended";
-    setWithdrawFailure({ id: notice.notice_id, message: ended ? response.message : WITHDRAW_FAILED });
-    if (ended) void refresh();
+    if (response.code === "time_off_notice_ended") {
+      setSectionFailure(response.message);
+      void refresh();
+      return;
+    }
+    setWithdrawFailure({ id: notice.notice_id, message: WITHDRAW_FAILED });
   }
 
   const loaded = state.kind === "loaded" ? state : null;
@@ -131,6 +146,7 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
       {loaded && (
         <>
           <ResultMessage result={result ? { ok: true, message: result } : null} />
+          {sectionFailure && <Notice status="danger" message={sectionFailure} />}
           {loaded.list.notices.length === 0 && form === null && (
             <EmptyState
               variant="section"
@@ -139,6 +155,7 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
                 label: "休みを予告する",
                 onClick: () => {
                   setResult(null);
+                  setSectionFailure(null);
                   setForm({ kind: "new" });
                 },
               }}
@@ -153,7 +170,7 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
                 ongoing={form.ongoing}
                 limits={loaded.list}
                 onSaved={onSaved}
-                onStale={() => void refresh()}
+                onStale={onStale}
                 onCancel={() => setForm(null)}
               />
             ) : (
@@ -175,6 +192,7 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
                     variant="secondary"
                     onClick={() => {
                       setResult(null);
+                      setSectionFailure(null);
                       setWithdrawFailure(null);
                       setForm({ kind: "edit", notice, ongoing: isOngoing(notice) });
                     }}
@@ -199,7 +217,7 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
               ongoing={false}
               limits={loaded.list}
               onSaved={onSaved}
-              onStale={() => void refresh()}
+              onStale={onStale}
               onCancel={() => setForm(null)}
             />
           )}
@@ -209,6 +227,7 @@ export function TimeOffNoticeSection({ api }: { api: NoticeApi }) {
                 variant="secondary"
                 onClick={() => {
                   setResult(null);
+                  setSectionFailure(null);
                   setForm({ kind: "new" });
                 }}
               >

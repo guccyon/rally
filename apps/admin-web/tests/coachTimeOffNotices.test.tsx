@@ -681,26 +681,38 @@ describe("条件 8: 409・422 の知らせ・一覧の読み直し・入れた�
     expect(startField()).toHaveValue("2027-01-12");
   });
 
-  test("画面を開いたまま予告が終わっていた（409 time_off_notice_ended）: 知らせを出し、一覧を読み直す", async () => {
-    const { api, user } = await openSlotsTab(
-      { updateMyCoachTimeOffNotice: vi.fn<CoachApi["updateMyCoachTimeOffNotice"]>(async () => conflict("time_off_notice_ended")) },
-      listOf([UPCOMING]),
-    );
+  // 契約の一覧は終わっていない予告だけを返す。読み直しでは終わった予告が一覧から消える
+  const listThenWithout = () =>
+    vi
+      .fn<CoachApi["listMyCoachTimeOffNotices"]>()
+      .mockResolvedValueOnce({ ok: true, data: listOf([UPCOMING]), clockOffsetMs: SERVER_NOW - DEVICE_NOW })
+      .mockResolvedValue({ ok: true, data: listOf([]), clockOffsetMs: SERVER_NOW - DEVICE_NOW });
+
+  test("画面を開いたまま予告が終わっていた（409 time_off_notice_ended）: 読み直しで行もフォームも消えても、知らせは欄の頭に残る", async () => {
+    const { api, user } = await openSlotsTab({
+      listMyCoachTimeOffNotices: listThenWithout(),
+      updateMyCoachTimeOffNotice: vi.fn<CoachApi["updateMyCoachTimeOffNotice"]>(async () => conflict("time_off_notice_ended")),
+    });
     await user.click(await screen.findByRole("button", { name: "期間を直す" }));
     setDate(endField(), "2027-01-20");
     await user.click(saveEdit());
-    expect(await screen.findByText(MSG.ended)).toBeInTheDocument();
     await waitFor(() => expect(api.listMyCoachTimeOffNotices).toHaveBeenCalledTimes(2));
-    expect(endField()).toHaveValue("2027-01-20");
+    expect(await screen.findByText(MSG.ended)).toBeInTheDocument();
+    expect(screen.queryByText("大会の引率です。")).toBeNull();
+    expect(screen.queryByText("休みの予告を直す")).toBeNull();
+    expect(screen.queryByRole("button", { name: "直した内容を残す" })).toBeNull();
   });
 
-  test("取り消しで 409 time_off_notice_ended が返ったら、行の下に知らせを出し、一覧を読み直す", async () => {
+  test("取り消しで 409 time_off_notice_ended が返ったら、読み直しで行が消えても知らせは欄の頭に残り、取り消しの成功の文は出ない", async () => {
     const { api, user } = await openSlotsTab({
+      listMyCoachTimeOffNotices: listThenWithout(),
       withdrawMyCoachTimeOffNotice: vi.fn<CoachApi["withdrawMyCoachTimeOffNotice"]>(async () => conflict("time_off_notice_ended")),
     });
     await user.click(await screen.findByRole("button", { name: "取り消す" }));
     await waitFor(() => expect(api.listMyCoachTimeOffNotices).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText(MSG.withdrawn)).not.toBeInTheDocument();
+    expect(await screen.findByText(MSG.ended)).toBeInTheDocument();
+    expect(screen.queryByText("大会の引率です。")).toBeNull();
+    expect(screen.queryByText(MSG.withdrawn)).toBeNull();
   });
 
   test("サーバーの 422（validation_failed）でも入れた値は消えず、失敗の知らせが出て、API の誤りを成功に見せない", async () => {
