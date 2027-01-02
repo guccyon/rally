@@ -8,9 +8,7 @@ use crate::clock::Clock;
 
 /// 生徒が自分の予約に遅れを知らせる（知らせ直しは置き換える）ユースケース。規則は domain の [`BookingLateness::notify`]。
 pub struct NotifyMyBookingLateness<R, C> {
-    #[allow(dead_code)]
     latenesses: R,
-    #[allow(dead_code)]
     clock: C,
 }
 
@@ -25,13 +23,16 @@ where
 
     pub async fn execute(
         &self,
-        _student_id: AccountId,
-        _booking_id: BookingId,
-        _minutes: LatenessMinutes,
+        student_id: AccountId,
+        booking_id: BookingId,
+        minutes: LatenessMinutes,
     ) -> Result<BookingLateness, ChangeBookingLatenessError> {
-        todo!(
-            "implement: now を取り、latenesses.save(booking_id, |b| BookingLateness::notify(b, student_id, minutes, now)) に渡す"
-        )
+        let now = self.clock.now();
+        self.latenesses
+            .save(booking_id, |booking| {
+                BookingLateness::notify(booking, student_id, minutes, now)
+            })
+            .await
     }
 }
 

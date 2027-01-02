@@ -1,8 +1,11 @@
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use crate::identity::AccountId;
 
-use super::{Booking, BookingId, BookingLatenessError, LatenessMinutes};
+use super::{Booking, BookingId, BookingLatenessError, BookingStatus, LatenessMinutes};
+
+/// 知らせられるのは開始のこの時間前から。
+const NOTIFIABLE_BEFORE_START: Duration = Duration::from_secs(2 * 60 * 60);
 
 /// 予約 1 件に、生徒が任意で付ける「遅れの知らせ」（用語 `booking_lateness`）。予約（[`Booking`]）とは別の集約で、
 /// 予約に 0 か 1 つ。知らせ直しは置き換える（後勝ち）。取り消したら消す（履歴は持たない）。
@@ -15,35 +18,61 @@ pub struct BookingLateness {
 
 impl BookingLateness {
     /// 知らせられる時間の始まり（この時刻ちょうど以降）。確定した予約なら開始の 2 時間前、それ以外は `None`。
-    pub fn notifiable_from(_booking: &Booking) -> Option<SystemTime> {
-        todo!("implement: Confirmed なら starts_at - 2h")
+    pub fn notifiable_from(booking: &Booking) -> Option<SystemTime> {
+        (booking.status() == BookingStatus::Confirmed)
+            .then(|| booking.starts_at() - NOTIFIABLE_BEFORE_START)
     }
 
     /// 知らせられる・取り消せる時間の終わり（この時刻より前）。確定した予約なら開始時刻、それ以外は `None`。
-    pub fn notifiable_until(_booking: &Booking) -> Option<SystemTime> {
-        todo!("implement: Confirmed なら starts_at")
+    pub fn notifiable_until(booking: &Booking) -> Option<SystemTime> {
+        (booking.status() == BookingStatus::Confirmed).then(|| booking.starts_at())
     }
 
     /// 生徒 `student_id` が `booking` に遅れを知らせる。
     /// 断る順は [`BookingLatenessError::NotOwner`] → [`BookingLatenessError::InvalidBookingState`]
     /// → [`BookingLatenessError::AlreadyStarted`] → [`BookingLatenessError::NotYetNotifiable`]。
     pub fn notify(
-        _booking: &Booking,
-        _student_id: AccountId,
-        _minutes: LatenessMinutes,
-        _now: SystemTime,
+        booking: &Booking,
+        student_id: AccountId,
+        minutes: LatenessMinutes,
+        now: SystemTime,
     ) -> Result<Self, BookingLatenessError> {
-        todo!("implement: 判定の順は NotOwner → 状態 → 開始後 → 2 時間前より前")
+        if booking.student_id() != student_id {
+            return Err(BookingLatenessError::NotOwner);
+        }
+        if booking.status() != BookingStatus::Confirmed {
+            return Err(BookingLatenessError::InvalidBookingState);
+        }
+        if now >= booking.starts_at() {
+            return Err(BookingLatenessError::AlreadyStarted);
+        }
+        if now < booking.starts_at() - NOTIFIABLE_BEFORE_START {
+            return Err(BookingLatenessError::NotYetNotifiable);
+        }
+        Ok(Self {
+            booking_id: booking.id(),
+            minutes,
+            notified_at: now,
+        })
     }
 
     /// 生徒 `student_id` が取り消せるか。確定待ちは `Ok`、キャンセル済みは
     /// [`BookingLatenessError::InvalidBookingState`]、開始時刻ちょうど以降は [`BookingLatenessError::AlreadyStarted`]。
     pub fn ensure_withdrawable(
-        _booking: &Booking,
-        _student_id: AccountId,
-        _now: SystemTime,
+        booking: &Booking,
+        student_id: AccountId,
+        now: SystemTime,
     ) -> Result<(), BookingLatenessError> {
-        todo!("implement: NotOwner → キャンセル済み → 開始後")
+        if booking.student_id() != student_id {
+            return Err(BookingLatenessError::NotOwner);
+        }
+        if booking.status() == BookingStatus::Cancelled {
+            return Err(BookingLatenessError::InvalidBookingState);
+        }
+        if now >= booking.starts_at() {
+            return Err(BookingLatenessError::AlreadyStarted);
+        }
+        Ok(())
     }
 
     /// 保存先から戻す（規則は確かめない）。

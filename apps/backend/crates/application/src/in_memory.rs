@@ -465,9 +465,7 @@ impl BookingLessonGoalRepository for InMemoryBookingLessonGoalRepository {
 /// [`BookingLatenessRepository`] のインメモリ実装。予約は渡した [`InMemoryBookingRepository`] と共有する。複製は同じ中身を共有する。
 #[derive(Debug, Clone)]
 pub struct InMemoryBookingLatenessRepository {
-    #[allow(dead_code)]
     bookings: InMemoryBookingRepository,
-    #[allow(dead_code)]
     latenesses: Arc<Mutex<BTreeMap<BookingId, BookingLateness>>>,
 }
 
@@ -483,31 +481,54 @@ impl InMemoryBookingLatenessRepository {
 impl BookingLatenessRepository for InMemoryBookingLatenessRepository {
     async fn find_many(
         &self,
-        _ids: &BTreeSet<BookingId>,
+        ids: &BTreeSet<BookingId>,
     ) -> Result<BTreeMap<BookingId, BookingLateness>, Unavailable> {
-        todo!("implement: 渡した id のうち知らせのある分だけ")
+        let latenesses = self.latenesses.lock().unwrap();
+        Ok(ids
+            .iter()
+            .filter_map(|id| latenesses.get(id).map(|l| (*id, l.clone())))
+            .collect())
     }
 
     async fn save<F>(
         &self,
-        _booking_id: BookingId,
-        _notify: F,
+        booking_id: BookingId,
+        notify: F,
     ) -> Result<BookingLateness, ChangeBookingLatenessError>
     where
         F: FnOnce(&Booking) -> Result<BookingLateness, BookingLatenessError> + Send,
     {
-        todo!("implement: 予約が無ければ BookingNotFound、notify が Ok なら置き換える（後勝ち）")
+        let booking = self
+            .bookings
+            .find(booking_id)
+            .await
+            .map_err(ChangeBookingLatenessError::Unavailable)?
+            .ok_or(ChangeBookingLatenessError::BookingNotFound)?;
+        let lateness = notify(&booking).map_err(ChangeBookingLatenessError::Rejected)?;
+        self.latenesses
+            .lock()
+            .unwrap()
+            .insert(booking_id, lateness.clone());
+        Ok(lateness)
     }
 
     async fn withdraw<F>(
         &self,
-        _booking_id: BookingId,
-        _check: F,
+        booking_id: BookingId,
+        check: F,
     ) -> Result<(), ChangeBookingLatenessError>
     where
         F: FnOnce(&Booking) -> Result<(), BookingLatenessError> + Send,
     {
-        todo!("implement: 予約が無ければ BookingNotFound、check が Ok なら消す（無くても Ok）")
+        let booking = self
+            .bookings
+            .find(booking_id)
+            .await
+            .map_err(ChangeBookingLatenessError::Unavailable)?
+            .ok_or(ChangeBookingLatenessError::BookingNotFound)?;
+        check(&booking).map_err(ChangeBookingLatenessError::Rejected)?;
+        self.latenesses.lock().unwrap().remove(&booking_id);
+        Ok(())
     }
 }
 

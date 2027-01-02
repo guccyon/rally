@@ -1,4 +1,7 @@
-use domain::{identity::AccountId, scheduling::BookingId};
+use domain::{
+    identity::AccountId,
+    scheduling::{BookingId, BookingLateness},
+};
 
 use super::{BookingLatenessRepository, ChangeBookingLatenessError};
 use crate::clock::Clock;
@@ -6,9 +9,7 @@ use crate::clock::Clock;
 /// 生徒が自分の予約の遅れの知らせを取り消すユースケース。冪等（知らせが無くても成功）。規則は
 /// domain の [`domain::scheduling::BookingLateness::ensure_withdrawable`]。
 pub struct WithdrawMyBookingLateness<R, C> {
-    #[allow(dead_code)]
     latenesses: R,
-    #[allow(dead_code)]
     clock: C,
 }
 
@@ -23,12 +24,15 @@ where
 
     pub async fn execute(
         &self,
-        _student_id: AccountId,
-        _booking_id: BookingId,
+        student_id: AccountId,
+        booking_id: BookingId,
     ) -> Result<(), ChangeBookingLatenessError> {
-        todo!(
-            "implement: latenesses.withdraw(booking_id, |b| BookingLateness::ensure_withdrawable(b, student_id, now))"
-        )
+        let now = self.clock.now();
+        self.latenesses
+            .withdraw(booking_id, |booking| {
+                BookingLateness::ensure_withdrawable(booking, student_id, now)
+            })
+            .await
     }
 }
 
