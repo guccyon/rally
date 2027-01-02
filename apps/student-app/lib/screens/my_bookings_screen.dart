@@ -316,7 +316,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
 
   /// 「遅れの知らせ」の段。知らせた予約は、タグ・時刻と（[StudentFlowNotifier.canWithdrawLateness] が真なら）「取り消す」。
   /// まだ知らせていない予約は、入口が出せる（[StudentFlowNotifier.canNotifyLateness]）間と、断られた・送信中の間だけ出す。
-  /// 開始を過ぎて「これまで」に移った予約は、一覧を読み直すまで知らせた形と押した結果だけを残す（[past]）。キャンセル済みには出さない
+  /// 開始を過ぎて「これまで」に移った予約は、一覧を読み直すまで知らせた形と押した結果・断られた文だけを残す（[past]）。キャンセル済みには出さない
   List<Widget> _lateness(
     StudentFlowState state,
     StudentFlowNotifier notifier,
@@ -351,7 +351,8 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     } else if (lateness != null) {
       show = !past || canWithdraw || rejected || visibleNotice != null;
     } else if (past) {
-      show = false;
+      // 409 booking_already_started で時計を直すと開始を過ぎて「これまで」に移る。読み直すまで断られた文を残す
+      show = rejected || visibleNotice != null;
     } else {
       show = entry || sending || rejected || notYet;
     }

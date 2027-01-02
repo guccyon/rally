@@ -562,6 +562,18 @@ void main() {
         const Duration(hours: 2),
       );
       expect(find.text(entryLabel), findsNothing);
+      // 開始を過ぎて「これまで」に移っても、読み直すまで予約のまとまりの中に案内の文と danger の文を残す
+      expect(inBlock(id, find.textContaining(guideTail)), findsOneWidget);
+      expect(chipsIn(id), findsNothing);
+      expect(buttonIn(id, entryLabel), findsNothing);
+      final notice = inBlock(id, find.text(notifyStarted));
+      expect(notice, findsOneWidget);
+      expect(noticeStatus(tester, notice), RallyStatus.danger);
+
+      // 一覧を読み直すと、文も段も消える
+      await tapText(tester, refreshLabel);
+      expect(find.text(notifyStarted), findsNothing);
+      expectNoSection();
     });
 
     testWidgets(
