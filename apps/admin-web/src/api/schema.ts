@@ -1642,6 +1642,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/coaches/me/time-off-notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 自分の休みの予告の一覧（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+         *     空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+         *
+         *     - 自分の、終わっていない予告（`ends_at` が今より後のもの）を `starts_at` の早い順に返す。0 件は空の配列
+         *     - 日付（`starts_on`・`ends_on`・`returns_on`）は日本時間で、始まりと終わりを含む。`returns_on` は終わりの日の翌日で、サーバーが出す
+         *     - 画面が送る前に日付を確かめるための値も返す: `earliest_starts_on`（今日。日本時間）・`latest_starts_on`（今日 + 365 日）・`max_days`（31）・
+         *       `max_message_length`（100）。画面はこの値で確かめ、日本時間の日付の計算も 31・100 の数も自前で持たない
+         *     - 「お休み中か」は真偽で返さない。`starts_at` 以降かどうかを、サーバーの時計に合わせた今と画面が比べる
+         *     - 照会だけで、何も保存しない
+         *
+         *     行動イベントは発火しない。
+         */
+        get: operations["listMyCoachTimeOffNotices"];
+        put?: never;
+        /**
+         * 休みの予告を残す（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+         *     空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+         *
+         *     断る順（上から。最初に当たったもので断る）:
+         *
+         *     1. 401 / 403
+         *     2. 422 `validation_failed`: 本文の形・日付の形・ひとことが 100 字を超える
+         *     3. 422 `validation_failed`（`message` に理由）: 終わりの日が始まりの日より前・期間が 31 日を超える（始まりと終わりを含めて数える）・
+         *        始まりの日が今日（日本時間）より前・始まりの日が今日から 1 年（365 日）より先
+         *     4. 409 `time_off_notice_overlaps`: 自分の、終わっていない予告と期間が 1 日でも重なる（隣り合う日付はよい）。同時に 2 件残しても重ならない
+         *        （コーチごとに直列にして確かめる）。入力の形でなく「今ある予告」で断るので 422 でなく 409
+         *
+         *     - ひとこと（`message`）は任意。前後の空白を除いて空なら「なし」として null で持つ。上限はコードポイントの数
+         *     - 残せたら 201 と `CoachTimeOffNotice`。保存した瞬間から、コーチの紹介を開いた生徒全員が読める（下書き・限定公開は無い）。
+         *       終わりの日が過ぎれば自動で消える
+         *     - 1 人が持てる件数に上限は無い（期間が重ならないかぎり）
+         *
+         *     行動イベントは発火しない。
+         */
+        post: operations["createMyCoachTimeOffNotice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/coaches/me/time-off-notices/{notice_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 休みの予告を直す（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+         *     空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+         *
+         *     本文は全部を置き換える（始まりの日・終わりの日・ひとこと）。版（`revision`）は持たず、後勝ち。
+         *
+         *     断る順（上から。最初に当たったもので断る）:
+         *
+         *     1. 401 / 403
+         *     2. 404 `not_found`: `notice_id` が UUID でない
+         *     3. 422 `validation_failed`: 本文の形・日付の形・ひとことが 100 字を超える
+         *     4. 404 `not_found`: 無い・ほかのコーチの予告（あることを明かさない）
+         *     5. 409 `time_off_notice_ended`: 終わった予告（戻る日の 0 時を過ぎたもの）。直せない。画面は一覧を読み直す
+         *     6. 409 `time_off_notice_started`: お休み中（`starts_at` 以降）に、直せる範囲の外を変えた。範囲は事業主が選んだ案で決まる（docs/adr/0028-coach-time-off-notice.md）:
+         *        案 A（採用）は終わりの日とひとこと。`starts_on` を今と違う日にしたら断る。案 B は終わりの日だけ（`starts_on` か `message` を変えたら断る）、案 C は直せない（お休み中の PUT はすべて断る）。
+         *        これからの予告は全部直せる。画面が開いている間にお休みが始まったときに返る
+         *     7. 422 `validation_failed`（`message` に理由）: 終わりの日が始まりの日より前・期間が 31 日を超える（お休み中は元の始まりの日から数える）・
+         *        始まりの日が今日より前（これからの予告を直すとき）・始まりの日が今日から 1 年（365 日）より先・お休み中に終わりの日が今日より前
+         *     8. 409 `time_off_notice_overlaps`: 自分の、ほかの終わっていない予告と期間が重なる（自分自身は除く）
+         *
+         *     - 早く戻る（お休み中に終わりの日を今日にする）・延ばすことはできる。終わりの日を昨日以前にしたい（やめたい）ときは取り消す
+         *     - 応答は直したあとの `CoachTimeOffNotice`
+         *
+         *     行動イベントは発火しない。
+         */
+        put: operations["updateMyCoachTimeOffNotice"];
+        post?: never;
+        /**
+         * 休みの予告を取り消す（コーチ）
+         * @description コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+         *     本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+         *     空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+         *
+         *     取り消すと行ごと消える（「取り消した」という状態は持たない）。入れ直すときは新しい予告として残す。確認のダイアログは挟まない。
+         *
+         *     断る順:
+         *
+         *     1. 401 / 403
+         *     2. `notice_id` が無い・ほかのコーチの・UUID でないときは、何も消さず 204（何度取り消しても同じ。遅れの知らせの取り消し `withdrawMyBookingLateness` と同じ冪等。
+         *        画面の 2 回押し・2 つの画面で失敗を出さないため）
+         *     3. 409 `time_off_notice_ended`: 終わった予告は消さない
+         *     4. これから・お休み中なら行を消して 204（お休み中でも取り消せる）
+         *
+         *     行動イベントは発火しない。
+         */
+        delete: operations["withdrawMyCoachTimeOffNotice"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/lesson-menus": {
         parameters: {
             query?: never;
@@ -4980,6 +5094,76 @@ export interface components {
             /** @description 1 人が持てる件数（今は 30）。画面の文言はこの値を使い、30 を書き込まない */
             max_phrases: number;
         };
+        /**
+         * @description 休みの予告を残す・直すときの本文（`createMyCoachTimeOffNotice`・`updateMyCoachTimeOffNotice`。直すときは全部を置き換える）。
+         *     日付は日本時間で、始まりと終わりを含む
+         */
+        SaveCoachTimeOffNoticeRequest: {
+            /**
+             * Format: date
+             * @description 始まりの日（日本時間。含む）。今日から今日 + 365 日まで
+             */
+            starts_on: string;
+            /**
+             * Format: date
+             * @description 終わりの日（日本時間。含む）。始まりの日以降で、期間は 31 日まで
+             */
+            ends_on: string;
+            /** @description 生徒へのひとこと（任意）。前後の空白を除いて空なら「なし」として null で持つ。上限はコードポイントの数 */
+            message?: string | null;
+        };
+        /**
+         * @description コーチが前もって残した休みの予告 1 件（glossary の coach_time_off_notice）。student-app の `CoachTimeOffNotice` とは別に定義する
+         *     （生徒側は `created_at`・`updated_at` を載せない）。「お休み中か」などの真偽の項目は持たない
+         */
+        CoachTimeOffNotice: {
+            /** Format: uuid */
+            notice_id: string;
+            /** Format: date */
+            starts_on: string;
+            /** Format: date */
+            ends_on: string;
+            /**
+             * Format: date
+             * @description 戻る日 = 終わりの日の翌日（サーバーが出す。画面は数え直さない）
+             */
+            returns_on: string;
+            /**
+             * Format: date-time
+             * @description 始まりの日の 0 時（日本時間）。この時刻ちょうど以降は「お休み中」
+             */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description 戻る日の 0 時（日本時間）。この時刻より前まで見える
+             */
+            ends_at: string;
+            /** @description 生徒へのひとこと。無い・null は「ひとことなし」 */
+            message: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description 自分の終わっていない休みの予告の一覧と、画面が送る前に確かめるための値（`listMyCoachTimeOffNotices`） */
+        CoachTimeOffNoticeList: {
+            /** @description 終わっていないものだけ。`starts_at` の早い順 */
+            notices: components["schemas"]["CoachTimeOffNotice"][];
+            /**
+             * Format: date
+             * @description 今日（日本時間）。新しく残す・これからの予告を直すときの始まりの日の下限
+             */
+            earliest_starts_on: string;
+            /**
+             * Format: date
+             * @description 今日 + 365 日。始まりの日の上限
+             */
+            latest_starts_on: string;
+            /** @description 期間の上限の日数（31。始まりと終わりを含めて数える） */
+            max_days: number;
+            /** @description ひとことの上限（100。コードポイントの数） */
+            max_message_length: number;
+        };
         /** @description コーチが返信で呼び出すために残す自分だけの文（glossary の coach_reply_phrase） */
         CoachReplyPhrase: {
             /** Format: uuid */
@@ -5015,7 +5199,7 @@ export interface components {
          * @description 機械可読のエラー種別。値は追加しうる（クライアントは未知の値を汎用エラーとして扱う）。
          * @enum {string}
          */
-        ErrorCode: "unauthorized" | "forbidden" | "not_found" | "validation_failed" | "slot_overlaps" | "slot_has_active_booking" | "slot_already_started" | "slot_already_closed" | "slot_not_started" | "invalid_booking_state" | "invalid_session_state" | "invalid_video_state" | "review_payment_not_confirmed" | "chat_not_entitled" | "coach_already_suspended" | "coach_not_suspended" | "lesson_menu_unpublished_by_headquarters" | "lesson_menu_already_unpublished_by_headquarters" | "lesson_menu_not_unpublished_by_headquarters" | "lesson_review_not_low_rated" | "announcement_already_withdrawn" | "leave_preview_outdated" | "coach_leave_overlaps" | "email_already_registered" | "note_revision_conflict" | "reply_phrase_limit_reached" | "reply_phrase_revision_conflict";
+        ErrorCode: "unauthorized" | "forbidden" | "not_found" | "validation_failed" | "slot_overlaps" | "slot_has_active_booking" | "slot_already_started" | "slot_already_closed" | "slot_not_started" | "invalid_booking_state" | "invalid_session_state" | "invalid_video_state" | "review_payment_not_confirmed" | "chat_not_entitled" | "coach_already_suspended" | "coach_not_suspended" | "lesson_menu_unpublished_by_headquarters" | "lesson_menu_already_unpublished_by_headquarters" | "lesson_menu_not_unpublished_by_headquarters" | "lesson_review_not_low_rated" | "announcement_already_withdrawn" | "leave_preview_outdated" | "coach_leave_overlaps" | "email_already_registered" | "note_revision_conflict" | "reply_phrase_limit_reached" | "reply_phrase_revision_conflict" | "time_off_notice_overlaps" | "time_off_notice_started" | "time_off_notice_ended";
         Error: {
             code: components["schemas"]["ErrorCode"];
             /** @description 人間向けの説明（表示用ではない） */
@@ -5074,6 +5258,8 @@ export interface components {
         StudentId: string;
         /** @description コーチの定型文の ID */
         PhraseId: string;
+        /** @description コーチの休みの予告の ID */
+        TimeOffNoticeId: string;
         MessageThreadId: string;
     };
     requestBodies: never;
@@ -6366,6 +6552,112 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    listMyCoachTimeOffNotices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 自分の終わっていない休みの予告 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachTimeOffNoticeList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createMyCoachTimeOffNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCoachTimeOffNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description 残した休みの予告 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachTimeOffNotice"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    updateMyCoachTimeOffNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description コーチの休みの予告の ID */
+                notice_id: components["parameters"]["TimeOffNoticeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCoachTimeOffNoticeRequest"];
+            };
+        };
+        responses: {
+            /** @description 直したあとの休みの予告 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachTimeOffNotice"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["UnprocessableEntity"];
+        };
+    };
+    withdrawMyCoachTimeOffNotice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description コーチの休みの予告の ID */
+                notice_id: components["parameters"]["TimeOffNoticeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 取り消した（または、取り消す予告が無かった） */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
         };
     };
     listLessonMenus: {

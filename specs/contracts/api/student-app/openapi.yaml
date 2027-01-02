@@ -1098,6 +1098,45 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /coaches/{coach_id}/time-off-notices:
+    get:
+      operationId: listCoachTimeOffNotices
+      summary: コーチの休みの予告（「お休みの予定」）
+      description: |
+        コーチ 1 人の、終わっていない「休みの予告」（glossary の coach_time_off_notice。コーチが前もって残した休む期間とひとこと）を返す。
+        コーチの紹介の「お休みの予定」の欄が読む。生徒の役割のトークンだけが呼べる（本部・コーチは 403）。`getCoachProfile` とは別の読み込みで、
+        `getCoachProfile` の応答は変えない（欄ごとに読み、この欄が読めなくても紹介のほかの欄は出る）。
+
+        - `notices`: そのコーチの、終わっていない予告（`ends_at` が今より後のもの）。`starts_at` の早い順。重ならないので、お休み中のものは先頭に来る。0 件は空の配列（正常）
+        - 日付（`starts_on`・`ends_on`・`returns_on`）は日本時間で、始まりの日と終わりの日を含む。`returns_on` は終わりの日の翌日で、サーバーが出す（画面は数え直さない）
+        - 「お休み中か」は真偽で返さない。`starts_at`（始まりの日の日本時間 0 時。この時刻ちょうど以降がお休み中）と `ends_at`（戻る日の日本時間 0 時。この時刻より前まで見える）を、サーバーの時計に合わせた今と画面が比べる
+        - `message` は生徒へのひとこと。無い・null は「ひとことなし」。ログに出さない
+        - 受付の停止中のコーチでも、予告があれば返す（紹介を出すかは `getCoachProfile` の規則のまま）
+        - `coach_id` がコーチのアカウントでない（生徒・本部のアカウントや、ない ID）ときと、ゴルフだけを提供するコーチは 404。`coach_id` が UUID でなければ 404。
+          404 の規則は `getCoachProfile` と同じ
+        - 予告は予約・枠・空き枠の検索・コーチを探す一覧に何も効かせない。通知は送らない
+        - 照会だけで、何も保存しない
+
+        行動イベントは発火しない。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      parameters:
+        - $ref: "#/components/parameters/CoachId"
+      responses:
+        "200":
+          description: コーチの終わっていない休みの予告
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachTimeOffNoticeList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /coaches/{coach_id}/review-summary:
     get:
       operationId: getCoachReviewSummary
@@ -2945,6 +2984,53 @@ components:
         is_favorite:
           type: boolean
           description: 見た生徒のお気に入り（`addFavoriteCoach`）に入っているか
+
+    CoachTimeOffNotice:
+      type: object
+      description: |
+        コーチが前もって残した休みの予告 1 件（glossary の coach_time_off_notice）。生徒が読む形で、コーチ向け（admin-web）の
+        `CoachTimeOffNotice` とは別に定義する（共有しない）。`created_at`・`updated_at` は載せない。「お休み中か」などの真偽の項目は持たない
+      required: [notice_id, starts_on, ends_on, returns_on, starts_at, ends_at]
+      properties:
+        notice_id:
+          type: string
+          format: uuid
+        starts_on:
+          type: string
+          format: date
+          description: 始まりの日（日本時間。含む）
+        ends_on:
+          type: string
+          format: date
+          description: 終わりの日（日本時間。含む）
+        returns_on:
+          type: string
+          format: date
+          description: 戻る日 = 終わりの日の翌日（サーバーが出す。画面は数え直さない）
+        starts_at:
+          type: string
+          format: date-time
+          description: 始まりの日の 0 時（日本時間）。この時刻ちょうど以降は「お休み中」
+        ends_at:
+          type: string
+          format: date-time
+          description: 戻る日の 0 時（日本時間）。この時刻より前まで見える
+        message:
+          type:
+            - string
+            - "null"
+          description: コーチが添えたひとこと（100 字まで）。無い・null は「ひとことなし」
+
+    CoachTimeOffNoticeList:
+      type: object
+      description: コーチの終わっていない休みの予告の一覧（`listCoachTimeOffNotices`）
+      required: [notices]
+      properties:
+        notices:
+          type: array
+          description: 終わっていないものだけ。`starts_at` の早い順。0 件は空の配列
+          items:
+            $ref: "#/components/schemas/CoachTimeOffNotice"
 
     FavoriteCoach:
       type: object

@@ -98,6 +98,7 @@ glossary_mapping:   # 画面の語は specs/glossary.yaml の ja を使う。言
     cancellation_policy: キャンセル規定
     lesson_review: レッスンの評価
     message_thread: スレッド（画面では「チャット」）
+    coach_time_off_notice: 休みの予告（コーチの画面の欄の名前。生徒のコーチの紹介の欄の見出しは「お休みの予定」。本部の「コーチのお休み」とは別の語で、言い換えない）
     stamp: スタンプ
     notification: お知らせ
     notification_settings: 通知の受け取り設定

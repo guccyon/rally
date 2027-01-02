@@ -125,7 +125,7 @@ components:
   - id: date_field
     ja: 日付の欄
     lifecycle: trial
-    use: 日付を 1 つか期間（開始日と終了日）を選ぶ。admin-web の一覧の絞り込み
+    use: 日付を 1 つか期間（開始日と終了日）を選ぶ。admin-web の一覧の絞り込み。入力フォームにも使う（コーチの「休みの予告」の始まり・終わり。誤りの印と文の出し方は絞り込みと同じ）
     not_for: 日付でない文字 → text_field。決まった期間だけ（「直近 7 日」）→ select。student-app では今は使わない
     parts: [group（fieldset）, legend, label, field（input type=date）, picker_icon, separator（〜）, helper, error_text]
     variants:
