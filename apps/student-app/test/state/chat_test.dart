@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/api/models.dart';
 import 'package:rally_student_app/api/student_api.dart';
+import 'package:rally_student_app/session/draft_store.dart';
 import 'package:rally_student_app/state/chat.dart';
 import 'package:rally_student_app/state/next_actions.dart';
 import 'package:rally_student_app/state/student_flow.dart';
@@ -20,6 +21,7 @@ void main() {
     FakeStudentApi api, {
     StudentFlowState? flow,
     ChatState? chat,
+    DraftStore? drafts,
   }) {
     final container = ProviderContainer(
       overrides: [
@@ -29,6 +31,7 @@ void main() {
         ),
         chatProvider.overrideWith(() => ChatNotifier(chat)),
         clockProvider.overrideWithValue(() => Fixtures.now),
+        if (drafts != null) draftStoreProvider.overrideWithValue(drafts),
       ],
     );
     addTearDown(container.dispose);
@@ -423,6 +426,68 @@ void main() {
 
     chat.saveDraft('');
     expect(container.read(chatProvider).drafts, isEmpty);
+  });
+
+  group('送る前の本文を端末に残す（tk-127）', () {
+    ProviderContainer open(MemoryDraftStore drafts) => containerOf(
+      FakeStudentApi(),
+      flow: home.copyWith(step: FlowStep.messages),
+      chat: ChatState(thread: Fixtures.thread),
+      drafts: drafts,
+    );
+
+    test('saveDraft は今の生徒の持ち物として DraftStore に書き、空にしたら消す', () {
+      final drafts = MemoryDraftStore();
+      final chat = open(drafts).read(chatProvider.notifier);
+
+      chat.saveDraft('相談です');
+      expect(drafts.read(Fixtures.studentId), {Fixtures.threadId: '相談です'});
+      // 別の生徒の ID では読めない
+      expect(drafts.read('other-student'), isEmpty);
+
+      chat.saveDraft('');
+      expect(drafts.read(Fixtures.studentId), isEmpty);
+    });
+
+    test('送れたら DraftStore の相談も消える', () async {
+      final drafts = MemoryDraftStore();
+      final container = open(drafts);
+      final chat = container.read(chatProvider.notifier);
+      chat.saveDraft('相談です');
+      expect(drafts.read(Fixtures.studentId), isNotEmpty);
+
+      expect(await chat.sendMessage('相談です'), isTrue);
+      chat.saveDraft('');
+
+      expect(container.read(chatProvider).drafts, isEmpty);
+      expect(drafts.read(Fixtures.studentId), isEmpty);
+    });
+
+    test('送れなかったときは DraftStore に相談が残る', () async {
+      final drafts = MemoryDraftStore();
+      final container = containerOf(
+        FakeStudentApi(
+          failures: const {
+            'sendMessage': StudentApiException(
+              statusCode: 403,
+              error: ApiError(
+                code: ErrorCode.chatNotEntitled,
+                message: 'not entitled',
+              ),
+            ),
+          },
+        ),
+        flow: home.copyWith(step: FlowStep.messages),
+        chat: ChatState(thread: Fixtures.thread),
+        drafts: drafts,
+      );
+      final chat = container.read(chatProvider.notifier);
+      chat.saveDraft('相談です');
+
+      expect(await chat.sendMessage('相談です'), isFalse);
+
+      expect(drafts.read(Fixtures.studentId), {Fixtures.threadId: '相談です'});
+    });
   });
 
   test('月額契約の画面からスレッドへ戻ると、既読にして読み直してから開き、チャットを閉じたときに戻る段は変えない（#1565）', () async {

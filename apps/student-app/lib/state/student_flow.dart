@@ -8,6 +8,7 @@ import '../api/models.dart';
 import '../api/server_clock.dart';
 import '../api/student_api.dart';
 import '../api/student_cancel_answer.dart';
+import '../session/draft_store.dart';
 import '../session/session_store.dart';
 import 'chat.dart';
 import 'coach_profile.dart';
@@ -637,12 +638,19 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
       } on StudentApiException catch (e) {
         if (e.statusCode == 401) {
           ref.read(sessionStoreProvider).clear();
+          ref.read(draftStoreProvider).clear();
           // 投げ直して、run が busy を外し、登録の画面に理由の文言（[errorMessageOf] の unauthorized）を出す。
           // 文言がないと、登録が消えたと思って新しいアカウントを作り直すおそれがある
           state = StudentFlowState(busy: true);
           rethrow;
         }
       }
+      // 端末に残した送る前の相談を、ホームの欄を読む前に戻す（401 のときはここに来ない）
+      ref
+          .read(chatProvider.notifier)
+          .restoreDrafts(
+            ref.read(draftStoreProvider).read(saved.student.studentId),
+          );
       await _loadHome();
     });
   }
@@ -1341,6 +1349,7 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
   /// 次の生徒のホームはサーバーから読み直す（ADR 0010）
   void logout() {
     ref.read(sessionStoreProvider).clear();
+    ref.read(draftStoreProvider).clear();
     _discardSession();
   }
 
@@ -1379,6 +1388,14 @@ class StudentFlowNotifier extends Notifier<StudentFlowState> {
     final saved = ref.read(sessionStoreProvider).read();
     if (saved != null && saved.accessToken == state.accessToken) return;
     if (state.accessToken == null && saved == null) return;
+    // このタブが持っている（書いた・戻した）送る前の相談は、次の人の欄に出さないよう端末からも消す。
+    // 残したものが次の人の相談なら（ほかのタブで書いた）、持ち主が違うので消さない
+    final next = saved?.student.studentId;
+    final store = ref.read(draftStoreProvider);
+    if (ref.read(chatProvider).drafts.isNotEmpty &&
+        (next == null || store.read(next).isEmpty)) {
+      store.clear();
+    }
     _discardSession();
     if (saved != null) resumeSavedSession();
   }
