@@ -100,6 +100,10 @@ abstract interface class StudentApi {
   /// 古い順で返す。[sport] を渡せばそのスポーツに絞る。メニューがなければ空
   Future<LessonMenuList> listCoachLessonMenus(String coachId, {Sport? sport});
 
+  /// `listCoachTimeOffNotices`（GET /coaches/{coach_id}/time-off-notices）。コーチの休みの予告（終わっていないもの）を、
+  /// 始まりの早い順で返す。なければ空。コーチでないアカウント・ない ID は 404
+  Future<CoachTimeOffNoticeList> listCoachTimeOffNotices(String coachId);
+
   /// `listFavoriteCoaches`（GET /favorite-coaches）。お気に入りに入れた時刻の新しい順。なければ空
   Future<FavoriteCoachList> listFavoriteCoaches();
 

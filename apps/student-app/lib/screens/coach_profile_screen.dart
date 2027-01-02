@@ -4,11 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/coach_profile.dart';
 import '../state/student_flow.dart';
 import '../ui/coach_review_entry.dart';
+import '../ui/coach_time_off_section.dart';
 import '../ui/flow_scaffold.dart';
 import '../ui/labels.dart';
 import '../ui/lesson_menu_entry.dart';
 
-/// コーチの紹介（コーチを探す一覧の行か、ホームのお気に入りのコーチの行から開く）。表示名 → お気に入りの切り替え → 自己紹介 →
+/// コーチの紹介（コーチを探す一覧の行か、ホームのお気に入りのコーチの行から開く）。表示名 → お気に入りの切り替え → お休みの予定（あれば） → 自己紹介 →
 /// 評価の平均と件数と最近の評価 → 公開中のレッスンメニュー →
 /// 「このコーチの空き枠を見る」（そのコーチの予約枠に絞ったスロット検索へ）。欄ごとに別の API を読み、読めなかった欄にだけ
 /// その旨と「もう一度読み込む」を出す（ほかの欄と空き枠への移動はそのまま使える）。アプリバーの戻るで開いた画面に戻る
@@ -79,6 +80,13 @@ class CoachProfileScreen extends ConsumerWidget {
             ),
             label: Text(favoriteToggleLabel(profile?.isFavorite ?? false)),
           ),
+        ),
+        CoachTimeOffSection(
+          notices: state.timeOffNotices,
+          failed: failures.contains(CoachProfileSection.timeOffNotices),
+          now: ref.watch(clockProvider)(),
+          busy: busy,
+          onReload: () => notifier.reload(CoachProfileSection.timeOffNotices),
         ),
         heading('自己紹介'),
         if (failures.contains(CoachProfileSection.profile))

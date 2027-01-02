@@ -210,6 +210,16 @@ class HttpStudentApi implements StudentApi {
       );
 
   @override
+  Future<CoachTimeOffNoticeList> listCoachTimeOffNotices(
+    String coachId,
+  ) async => CoachTimeOffNoticeList.fromJson(
+    await _send(
+      'GET',
+      '/coaches/${Uri.encodeComponent(coachId)}/time-off-notices',
+    ),
+  );
+
+  @override
   Future<LessonMenuList> listCoachLessonMenus(
     String coachId, {
     Sport? sport,

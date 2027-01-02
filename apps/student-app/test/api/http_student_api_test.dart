@@ -563,6 +563,74 @@ void main() {
     expect(none.reviews, isEmpty);
   });
 
+  group('listCoachTimeOffNotices', () {
+    final body = {
+      'notices': [
+        {
+          'notice_id': 'n1',
+          'starts_on': '2026-05-12',
+          'ends_on': '2026-05-18',
+          'returns_on': '2026-05-19',
+          'starts_at': '2026-05-11T15:00:00Z',
+          'ends_at': '2026-05-18T15:00:00Z',
+          'message': '体調を整えて戻ります',
+        },
+        {
+          'notice_id': 'n2',
+          'starts_on': '2026-06-01',
+          'ends_on': '2026-06-02',
+          'returns_on': '2026-06-03',
+          'starts_at': '2026-05-31T15:00:00Z',
+          'ends_at': '2026-06-02T15:00:00Z',
+          'message': null,
+        },
+      ],
+    };
+
+    test('GET /coaches/{coach_id}/time-off-notices へ生徒のトークンで送り、返った順の一覧にする', () async {
+      final list = await apiReplying(200, body).listCoachTimeOffNotices('c1');
+
+      expect(sent.single.method, 'GET');
+      expect(sent.single.url.path, '/coaches/c1/time-off-notices');
+      expect(sent.single.headers['Authorization'], 'Bearer mock.student.x');
+      expect(list.notices.map((n) => n.noticeId), ['n1', 'n2']);
+      expect(list.notices.first.message, '体調を整えて戻ります');
+      expect(list.notices.first.returnsOn.day, 19);
+      expect(list.notices.first.startsAt, DateTime.utc(2026, 5, 11, 15));
+      expect(list.notices.last.message, isNull);
+    });
+
+    test('0 件の一覧は空で返る', () async {
+      final list = await apiReplying(200, {
+        'notices': <Object>[],
+      }).listCoachTimeOffNotices('c1');
+      expect(list.notices, isEmpty);
+    });
+
+    for (final (status, code, expected) in [
+      (401, 'unauthorized', ErrorCode.unauthorized),
+      (404, 'not_found', ErrorCode.notFound),
+    ]) {
+      test('$status $code は StudentApiException にする（空の一覧にしない）', () async {
+        final error = await apiReplying(status, {'code': code, 'message': code})
+            .listCoachTimeOffNotices('c1')
+            .then<Object?>((_) => null, onError: (Object e) => e);
+
+        expect(error, isA<StudentApiException>());
+        expect((error as StudentApiException).statusCode, status);
+        expect(error.error!.code, expected);
+      });
+    }
+
+    test('500 も StudentApiException にする', () async {
+      final error = await apiReplying(500, null)
+          .listCoachTimeOffNotices('c1')
+          .then<Object?>((_) => null, onError: (Object e) => e);
+      expect(error, isA<StudentApiException>());
+      expect((error as StudentApiException).statusCode, 500);
+    });
+  });
+
   test('お気に入りのコーチの一覧・入れる・外すのパスと、行の変換', () async {
     final rated = {
       'coach_id': 'c1',

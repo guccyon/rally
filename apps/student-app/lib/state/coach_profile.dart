@@ -56,6 +56,9 @@ enum CoachProfileSection {
 
   /// 公開中のレッスンメニュー（`listCoachLessonMenus`）
   lessonMenus,
+
+  /// コーチの休みの予告（`listCoachTimeOffNotices`）
+  timeOffNotices,
 }
 
 /// コーチの紹介の画面の状態。画面の段（[FlowStep]）と、API を呼んでいる間の印・直前の操作の失敗の文言は
@@ -69,10 +72,16 @@ class CoachProfileState {
     this.reviewSummary,
     List<CoachReview>? reviews,
     List<LessonMenu>? lessonMenus,
+    List<CoachTimeOffNotice>? timeOffNotices,
     Set<CoachProfileSection> failures = const {},
     // 渡した元のリストを後で変えても状態が変わらないよう、読み取り専用の写しを持つ
   }) : reviews = reviews == null ? null : List.unmodifiable(reviews),
-       lessonMenus = lessonMenus == null ? null : List.unmodifiable(lessonMenus),
+       lessonMenus = lessonMenus == null
+           ? null
+           : List.unmodifiable(lessonMenus),
+       timeOffNotices = timeOffNotices == null
+           ? null
+           : List.unmodifiable(timeOffNotices),
        failures = Set.unmodifiable(failures);
 
   /// コーチを探す一覧かホームのお気に入りで選んだコーチ（表示名は紹介を読む前と読めなかったときにも出す）。開く前は null
@@ -93,6 +102,10 @@ class CoachProfileState {
   /// 公開中のレッスンメニューのうち、コーチを探したスポーツのもの（`listCoachLessonMenus`。作った時刻の古い順）。
   /// 読む前・読めなかったときは null
   final List<LessonMenu>? lessonMenus;
+
+  /// コーチの休みの予告（`listCoachTimeOffNotices`。始まりの早い順）。読む前・読めなかったときは null。
+  /// お休み中か・終わったかは持たず、描くときに今と比べる
+  final List<CoachTimeOffNotice>? timeOffNotices;
 
   /// 読めなかった欄（その欄にだけ旨と読み直しのボタンを出す）
   final Set<CoachProfileSection> failures;
@@ -125,6 +138,7 @@ class CoachProfileNotifier extends Notifier<CoachProfileState> {
     CoachReviewSummary? reviewSummary,
     List<CoachReview>? reviews,
     List<LessonMenu>? lessonMenus,
+    List<CoachTimeOffNotice>? timeOffNotices,
     required Set<CoachProfileSection> failures,
   }) => CoachProfileState(
     coach: state.coach,
@@ -133,6 +147,7 @@ class CoachProfileNotifier extends Notifier<CoachProfileState> {
     reviewSummary: reviewSummary ?? state.reviewSummary,
     reviews: reviews ?? state.reviews,
     lessonMenus: lessonMenus ?? state.lessonMenus,
+    timeOffNotices: timeOffNotices ?? state.timeOffNotices,
     failures: failures,
   );
 
@@ -181,8 +196,21 @@ class CoachProfileNotifier extends Notifier<CoachProfileState> {
             lessonMenus: menus.lessonMenus,
             failures: state.failures,
           );
+        case CoachProfileSection.timeOffNotices:
+          final notices = await _api.listCoachTimeOffNotices(coach.coachId);
+          if (!ref.mounted) return;
+          // 契約どおり始まりの早い順で返るが、念のため始まりの時刻で並べる（同じ始まりは返った順）
+          final sorted = [...notices.notices]
+            ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+          state = _with(timeOffNotices: sorted, failures: state.failures);
       }
-    } on StudentApiException {
+    } on StudentApiException catch (e) {
+      // 休みの予告の 401 は欄の失敗にせず、ログアウトの流れ（StudentFlowNotifier.run）に任せる。
+      // 404 を含むほかの失敗は欄の失敗。ほかの欄の扱いは変えない
+      if (section == CoachProfileSection.timeOffNotices &&
+          e.statusCode == 401) {
+        rethrow;
+      }
       if (!ref.mounted) return;
       state = _with(failures: {...state.failures, section});
     }

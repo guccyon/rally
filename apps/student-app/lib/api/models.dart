@@ -276,6 +276,12 @@ T _fromWire<T>(List<T> values, String value, String Function(T) wireOf) =>
 
 DateTime _dateTime(Object? value) => DateTime.parse(value as String);
 
+/// 暦の日付（`format: date`）。時刻・タイムゾーンで直さず、年月日だけを持つ（UTC の 0 時）
+DateTime _calendarDate(Object? value) {
+  final parsed = DateTime.parse(value as String);
+  return DateTime.utc(parsed.year, parsed.month, parsed.day);
+}
+
 DateTime? _dateTimeOrNull(Object? value) =>
     value == null ? null : DateTime.parse(value as String);
 
@@ -1797,6 +1803,61 @@ class CoachReviewList {
         reviews: List.unmodifiable(
           (json['reviews'] as List<dynamic>).map(
             (e) => CoachReview.fromJson(e as Map<String, dynamic>),
+          ),
+        ),
+      );
+}
+
+/// `CoachTimeOffNotice`（コーチの休みの予告 1 件。契約と同じ項目だけを持つ）。[startsOn]・[endsOn]・[returnsOn] は暦の日付
+/// （`format: date`。時刻とタイムゾーンを持たず、年月日だけを見る）。戻る日 [returnsOn] はサーバーの値のまま持ち、数え直さない
+class CoachTimeOffNotice {
+  const CoachTimeOffNotice({
+    required this.noticeId,
+    required this.startsOn,
+    required this.endsOn,
+    required this.returnsOn,
+    required this.startsAt,
+    required this.endsAt,
+    this.message,
+  });
+
+  final String noticeId;
+  final DateTime startsOn;
+  final DateTime endsOn;
+  final DateTime returnsOn;
+
+  /// 休みの始まり（この時刻から「お休み中」。お休み中かの判定に使う）
+  final DateTime startsAt;
+
+  /// 休みの終わり（この時刻より前が「お休み中」。以降は出さない）
+  final DateTime endsAt;
+
+  /// コーチのひとこと。書いていなければ null
+  final String? message;
+
+  factory CoachTimeOffNotice.fromJson(Map<String, dynamic> json) =>
+      CoachTimeOffNotice(
+        noticeId: json['notice_id'] as String,
+        startsOn: _calendarDate(json['starts_on']),
+        endsOn: _calendarDate(json['ends_on']),
+        returnsOn: _calendarDate(json['returns_on']),
+        startsAt: _dateTime(json['starts_at']),
+        endsAt: _dateTime(json['ends_at']),
+        message: json['message'] as String?,
+      );
+}
+
+/// `CoachTimeOffNoticeList`（始まりの早い順）
+class CoachTimeOffNoticeList {
+  const CoachTimeOffNoticeList({required this.notices});
+
+  final List<CoachTimeOffNotice> notices;
+
+  factory CoachTimeOffNoticeList.fromJson(Map<String, dynamic> json) =>
+      CoachTimeOffNoticeList(
+        notices: List.unmodifiable(
+          (json['notices'] as List<dynamic>).map(
+            (e) => CoachTimeOffNotice.fromJson(e as Map<String, dynamic>),
           ),
         ),
       );

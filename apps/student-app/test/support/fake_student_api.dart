@@ -23,6 +23,7 @@ class FakeStudentApi implements StudentApi {
     List<CoachReview>? coachReviews,
     List<CoachListing>? coachListings,
     List<FavoriteCoach>? favoriteCoaches,
+    List<CoachTimeOffNotice>? coachTimeOffNotices,
     this.lessonMenus = const {},
     this.videoReviews = const {},
     List<MyLessonCompletion>? lessonCompletions,
@@ -47,6 +48,7 @@ class FakeStudentApi implements StudentApi {
        subscriptionPlans = subscriptionPlans ?? Fixtures.subscriptionPlans,
        coachListings = coachListings ?? Fixtures.coachListings,
        favoriteCoaches = List.of(favoriteCoaches ?? const []),
+       coachTimeOffNotices = coachTimeOffNotices ?? const [],
        coachReviews = coachReviews ?? Fixtures.coachReviews;
 
   final List<Slot> slots;
@@ -176,6 +178,12 @@ class FakeStudentApi implements StudentApi {
 
   /// 入れておくと、`listCoachReviews` はこれが完了するまで応答を返さない（読み込み中の表示を確かめる）
   Completer<void>? coachReviewsGate;
+
+  /// コーチの休みの予告（`listCoachTimeOffNotices` がどのコーチにも、並びのまま返す。既定は 0 件。並べ替えない）
+  List<CoachTimeOffNotice> coachTimeOffNotices;
+
+  /// 入れておくと、`listCoachTimeOffNotices` はこれが完了するまで応答を返さない（読み込み中の表示を確かめる）
+  Completer<void>? coachTimeOffNoticesGate;
 
   /// `searchSlots` をコーチで絞って呼んだときの、絞ったコーチの ID（呼んだ順）
   final List<String> slotSearchCoachIds = [];
@@ -756,6 +764,16 @@ class FakeStudentApi implements StudentApi {
     return _answer(
       'listCoachReviews',
       () => CoachReviewList(coachId: coachId, reviews: coachReviews),
+      coachId,
+    );
+  }
+
+  @override
+  Future<CoachTimeOffNoticeList> listCoachTimeOffNotices(String coachId) async {
+    await coachTimeOffNoticesGate?.future;
+    return _answer(
+      'listCoachTimeOffNotices',
+      () => CoachTimeOffNoticeList(notices: coachTimeOffNotices),
       coachId,
     );
   }
@@ -1521,6 +1539,35 @@ abstract final class Fixtures {
     comment: 'ありがとうございます。次はバックハンドも見ましょう',
     repliedAt: now.add(const Duration(hours: 1)),
   );
+
+  /// コーチの休みの予告の見本（契約の JSON から作る。日付は日本時間の暦の日付で、`starts_at`・`ends_at` は日本時間 0 時）。
+  /// 既定は 2026-05-12（火）〜 2026-05-18（月）のお休みで、戻る日は 5/19（火）
+  static CoachTimeOffNotice timeOffNotice({
+    String noticeId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    String startsOn = '2026-05-12',
+    String endsOn = '2026-05-18',
+    String returnsOn = '2026-05-19',
+    String startsAt = '2026-05-11T15:00:00Z',
+    String endsAt = '2026-05-18T15:00:00Z',
+    String? message = '体調を整えて戻ります',
+  }) => CoachTimeOffNotice.fromJson({
+    'notice_id': noticeId,
+    'starts_on': startsOn,
+    'ends_on': endsOn,
+    'returns_on': returnsOn,
+    'starts_at': startsAt,
+    'ends_at': endsAt,
+    'message': ?message,
+  });
+
+  /// [timeOffNotice] の既定の休みの、始まる 1 日前の昼（日本時間 5/11 12:00）
+  static final beforeTimeOff = DateTime.utc(2026, 5, 11, 3);
+
+  /// [timeOffNotice] の既定の休みの、お休み中の昼（日本時間 5/14 12:00）
+  static final duringTimeOff = DateTime.utc(2026, 5, 14, 3);
+
+  /// [timeOffNotice] の既定の休みが終わった直後の昼（日本時間 5/19 12:00）
+  static final afterTimeOff = DateTime.utc(2026, 5, 19, 3);
 
   /// コーチが受けた評価（送った時刻の新しい順）。新しい方はメニューのあるレッスンへの評価でコーチの返信があり、
   /// 古い方はメニューのないレッスンへの評価で返信がない
