@@ -7,8 +7,8 @@ use application::{
     entitlement::TrialUsageLookup,
     identity::TokenVerifier,
     scheduling::{
-        BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
-        CoachIntroductionLookup, ListMyBookings, QuotaGate,
+        BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+        BookingRepository, CoachIntroductionLookup, ListMyBookings, QuotaGate,
     },
 };
 use axum::{Json, Router, extract::State, routing::get};
@@ -20,6 +20,7 @@ use crate::{
     bookings::{BookingBody, student_app_booking_body},
     contract::date_time_to_contract,
     error::ApiError,
+    my_booking_latenesses::{BookingLatenessResponse, lateness_body},
     my_booking_lesson_goals::{BookingLessonGoalResponse, lesson_goal_body},
     my_booking_practices::{
         BookingPracticeResponse, PreviousBookingPracticeResponse, practice_body,
@@ -29,12 +30,12 @@ use crate::{
 };
 
 /// `/bookings/me` のハンドラーが使うユースケース。
-pub struct MyBookingsState<B, I, G, R, C, L, P> {
-    pub list_my_bookings: ListMyBookings<B, I, G, R, C, L, P>,
+pub struct MyBookingsState<B, I, G, R, C, L, P, N> {
+    pub list_my_bookings: ListMyBookings<B, I, G, R, C, L, P, N>,
 }
 
 /// ハンドラーが共有する [`MyBookingsState`]。
-type Shared<B, I, G, R, C, L, P> = Arc<MyBookingsState<B, I, G, R, C, L, P>>;
+type Shared<B, I, G, R, C, L, P, N> = Arc<MyBookingsState<B, I, G, R, C, L, P, N>>;
 
 /// student-app の `MyBookingList`。
 #[derive(Serialize)]
@@ -61,11 +62,18 @@ pub struct MyBookingBody {
     practice: Option<BookingPracticeResponse>,
     /// 「次の回」の予約にだけ載せる前回の回の練習。載せない予約は null
     previous_practice: Option<PreviousBookingPracticeResponse>,
+    /// 生徒が知らせた「遅れの知らせ」。知らせていない・キャンセル済みの予約は null
+    lateness: Option<BookingLatenessResponse>,
+    /// 遅れを知らせられる時間の始まり（この時刻ちょうど以降。開始の 2 時間前）。確定済みでない予約は null
+    lateness_notifiable_from: Option<String>,
+    /// 遅れを知らせられる・取り消せる時間の終わり（この時刻より前。開始時刻）。確定済みでない予約は null
+    lateness_notifiable_until: Option<String>,
 }
 
 /// `GET /bookings/me`。生徒だけが呼べる（役割は `require_role` の層が確かめる）。照会するのはトークンのアカウントの予約。
-pub async fn list_my_bookings<B, I, G, R, C, L, P>(
-    State(state): State<Shared<B, I, G, R, C, L, P>>,
+#[allow(clippy::type_complexity)]
+pub async fn list_my_bookings<B, I, G, R, C, L, P, N>(
+    State(state): State<Shared<B, I, G, R, C, L, P, N>>,
     account: AuthenticatedAccount,
 ) -> Result<Json<MyBookingListBody>, ApiError>
 where
@@ -76,6 +84,7 @@ where
     C: Clock,
     L: BookingLessonGoalRepository,
     P: BookingPracticeRepository,
+    N: BookingLatenessRepository,
 {
     let list = state
         .list_my_bookings
@@ -89,6 +98,7 @@ where
             .map(|(booking, slot)| {
                 let cancellation = list.cancellations.get(&booking.id());
                 let editable_until = list.lesson_goal_editable_until.get(&booking.id());
+                let window = list.lateness_windows.get(&booking.id());
                 let coach = list.coaches.get(&slot.coach_id());
                 Ok(MyBookingBody {
                     booking: student_app_booking_body(
@@ -118,6 +128,17 @@ where
                         .map(practice_body)
                         .transpose()?,
                     previous_practice: previous_practice(&list, booking.id())?,
+                    lateness: list
+                        .latenesses
+                        .get(&booking.id())
+                        .map(lateness_body)
+                        .transpose()?,
+                    lateness_notifiable_from: window
+                        .map(|(from, _)| date_time_to_contract(*from))
+                        .transpose()?,
+                    lateness_notifiable_until: window
+                        .map(|(_, until)| date_time_to_contract(*until))
+                        .transpose()?,
                 })
             })
             .collect::<Result<_, ApiError>>()?,
@@ -129,8 +150,8 @@ where
 /// `merge` する（同じ検証器を渡す）。
 ///
 /// `GET /bookings/me` は生徒だけ。
-pub fn my_bookings_router<B, I, G, R, C, L, P, T>(
-    list_my_bookings: ListMyBookings<B, I, G, R, C, L, P>,
+pub fn my_bookings_router<B, I, G, R, C, L, P, N, T>(
+    list_my_bookings: ListMyBookings<B, I, G, R, C, L, P, N>,
     tokens: T,
 ) -> Router
 where
@@ -141,13 +162,14 @@ where
     C: Clock + 'static,
     L: BookingLessonGoalRepository + 'static,
     P: BookingPracticeRepository + 'static,
+    N: BookingLatenessRepository + 'static,
     T: TokenVerifier + 'static,
 {
     let tokens: Arc<dyn TokenVerifier> = Arc::new(tokens);
     Router::new()
         .route(
             "/bookings/me",
-            get(self::list_my_bookings::<B, I, G, R, C, L, P>),
+            get(self::list_my_bookings::<B, I, G, R, C, L, P, N>),
         )
         .route_layer(require_role(&[Role::Student]))
         .with_state(Arc::new(MyBookingsState { list_my_bookings }))

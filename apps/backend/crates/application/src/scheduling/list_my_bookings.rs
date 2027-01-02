@@ -7,14 +7,15 @@ use domain::{
     entitlement::TrialUsage,
     identity::AccountId,
     scheduling::{
-        Booking, BookingId, BookingLessonGoal, BookingPractice, BookingStatus, CancellationPolicy,
-        PreviousPracticeLessons, Slot,
+        Booking, BookingId, BookingLateness, BookingLessonGoal, BookingPractice, BookingStatus,
+        CancellationPolicy, PreviousPracticeLessons, Slot,
     },
 };
 
 use super::{
-    BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
-    CoachIntroductionLookup, MyBookingList, NoBookingLessonGoals, NoBookingPractices, QuotaGate,
+    BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+    BookingRepository, CoachIntroductionLookup, MyBookingList, NoBookingLatenesses,
+    NoBookingLessonGoals, NoBookingPractices, QuotaGate,
 };
 use crate::{Unavailable, clock::Clock, entitlement::TrialUsageLookup};
 
@@ -37,7 +38,16 @@ type PracticesOfList = (
 /// （キャンセル済みの予約の分は添えない）。生徒には、今書ける予約の書ける境目（[`BookingLessonGoal::editable_until`]）も添える。
 /// 保存先は [`Self::with_lesson_goals`] で差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。
 /// 読むだけで何も変えない。
-pub struct ListMyBookings<B, I, G, T, C, L = NoBookingLessonGoals, P = NoBookingPractices> {
+pub struct ListMyBookings<
+    B,
+    I,
+    G,
+    T,
+    C,
+    L = NoBookingLessonGoals,
+    P = NoBookingPractices,
+    N = NoBookingLatenesses,
+> {
     bookings: B,
     coaches: I,
     quota: G,
@@ -45,6 +55,7 @@ pub struct ListMyBookings<B, I, G, T, C, L = NoBookingLessonGoals, P = NoBooking
     clock: C,
     lesson_goals: L,
     practices: P,
+    latenesses: N,
 }
 
 impl<B, I, G, T, C> ListMyBookings<B, I, G, T, C>
@@ -64,13 +75,17 @@ where
             clock,
             lesson_goals: NoBookingLessonGoals,
             practices: NoBookingPractices,
+            latenesses: NoBookingLatenesses,
         }
     }
 }
 
-impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P> {
+impl<B, I, G, T, C, L, P, N> ListMyBookings<B, I, G, T, C, L, P, N> {
     /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
-    pub fn with_lesson_goals<L2>(self, lesson_goals: L2) -> ListMyBookings<B, I, G, T, C, L2, P> {
+    pub fn with_lesson_goals<L2>(
+        self,
+        lesson_goals: L2,
+    ) -> ListMyBookings<B, I, G, T, C, L2, P, N> {
         ListMyBookings {
             bookings: self.bookings,
             coaches: self.coaches,
@@ -79,11 +94,12 @@ impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P> {
             clock: self.clock,
             lesson_goals,
             practices: self.practices,
+            latenesses: self.latenesses,
         }
     }
 
     /// 「次までの練習」の保存先を `practices` に差し替える。
-    pub fn with_practices<P2>(self, practices: P2) -> ListMyBookings<B, I, G, T, C, L, P2> {
+    pub fn with_practices<P2>(self, practices: P2) -> ListMyBookings<B, I, G, T, C, L, P2, N> {
         ListMyBookings {
             bookings: self.bookings,
             coaches: self.coaches,
@@ -92,11 +108,26 @@ impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P> {
             clock: self.clock,
             lesson_goals: self.lesson_goals,
             practices,
+            latenesses: self.latenesses,
+        }
+    }
+
+    /// 「遅れの知らせ」の保存先を `latenesses` に差し替える。
+    pub fn with_latenesses<N2>(self, latenesses: N2) -> ListMyBookings<B, I, G, T, C, L, P, N2> {
+        ListMyBookings {
+            bookings: self.bookings,
+            coaches: self.coaches,
+            quota: self.quota,
+            trial_usage: self.trial_usage,
+            clock: self.clock,
+            lesson_goals: self.lesson_goals,
+            practices: self.practices,
+            latenesses,
         }
     }
 }
 
-impl<B, I, G, T, C, L, P> ListMyBookings<B, I, G, T, C, L, P>
+impl<B, I, G, T, C, L, P, N> ListMyBookings<B, I, G, T, C, L, P, N>
 where
     B: BookingRepository,
     I: CoachIntroductionLookup,
@@ -105,6 +136,7 @@ where
     C: Clock,
     L: BookingLessonGoalRepository,
     P: BookingPracticeRepository,
+    N: BookingLatenessRepository,
 {
     pub async fn execute(&self, student_id: AccountId) -> Result<MyBookingList, Unavailable> {
         let now = self.clock.now();
@@ -149,6 +181,15 @@ where
             .collect();
         let (practices, previous_practices) = self.practices_of(&items, now).await?;
         let previous_practice_starts_at = previous_starts_at(&items, &previous_practices);
+        let latenesses = self.latenesses_of(&items).await?;
+        let lateness_windows = items
+            .iter()
+            .filter_map(|(booking, _)| {
+                BookingLateness::notifiable_from(booking)
+                    .zip(BookingLateness::notifiable_until(booking))
+                    .map(|window| (booking.id(), window))
+            })
+            .collect();
         Ok(MyBookingList {
             items,
             coaches,
@@ -159,7 +200,25 @@ where
             practices,
             previous_practices,
             previous_practice_starts_at,
+            latenesses,
+            lateness_windows,
         })
+    }
+
+    /// `items` のキャンセル済みでない予約の「遅れの知らせ」を、保存先から 1 回だけ読む。
+    async fn latenesses_of(
+        &self,
+        items: &[(Booking, Slot)],
+    ) -> Result<BTreeMap<BookingId, BookingLateness>, Unavailable> {
+        let ids: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        self.latenesses.find_many(&ids).await
     }
 
     /// 練習を 1 回の読みで引く。読む予約は、キャンセル済みでない予約と、前回の回（[`PreviousPracticeLessons::pick`]）。

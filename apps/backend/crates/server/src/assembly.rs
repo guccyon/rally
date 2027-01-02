@@ -21,8 +21,8 @@ use application::{
     profile::CoachProfileRepository,
     review::LessonReviewRepository,
     scheduling::{
-        BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
-        CoachAcceptanceRepository, CoachLeaveRepository, SlotRepository,
+        BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository, SlotRepository,
     },
 };
 
@@ -52,6 +52,7 @@ pub(crate) struct Assembly<
     I,
     GL,
     GP,
+    GT,
     C,
     A,
     V,
@@ -61,7 +62,7 @@ pub(crate) struct Assembly<
     O,
 > {
     pub(crate) repositories:
-        Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP>,
+        Repositories<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT>,
     pub(crate) clock: C,
     pub(crate) analytics: A,
     pub(crate) video_call: V,
@@ -71,7 +72,7 @@ pub(crate) struct Assembly<
     pub(crate) login_code_mailer: O,
 }
 
-impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, C, A, V, P, D, T, O> Ports
+impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, GT, C, A, V, P, D, T, O> Ports
     for Assembly<
         R,
         S,
@@ -94,6 +95,7 @@ impl<R, S, B, E, L, W, M, X, N, Z, K, J, Q, G, H, F, Y, U, I, GL, GP, C, A, V, P
         I,
         GL,
         GP,
+        GT,
         C,
         A,
         V,
@@ -124,6 +126,7 @@ where
     I: CoachReplyPhraseRepository + Clone + 'static,
     GL: BookingLessonGoalRepository + Clone + 'static,
     GP: BookingPracticeRepository + Clone + 'static,
+    GT: BookingLatenessRepository + Clone + 'static,
     C: Clock + Clone + 'static,
     A: AnalyticsSink + Clone + 'static,
     V: VideoCallProvider + Clone + 'static,
@@ -151,6 +154,7 @@ where
     type CoachReplyPhrases = I;
     type BookingLessonGoals = GL;
     type BookingPractices = GP;
+    type BookingLatenesses = GT;
     type Announcements = H;
     type AnnouncementDrafts = F;
     type Clock = C;
@@ -227,6 +231,10 @@ where
 
     fn booking_practices(&self) -> GP {
         self.repositories.booking_practices.clone()
+    }
+
+    fn booking_latenesses(&self) -> GT {
+        self.repositories.booking_latenesses.clone()
     }
 
     fn coach_reply_phrases(&self) -> I {

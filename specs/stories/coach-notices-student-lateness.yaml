@@ -38,5 +38,5 @@ origin:
   note: "コーチは通話への参加の画面で遅れの知らせに気づけるようにする（tk-152 / t-781 の設計書 §10。決定は docs/adr/0026-booking-lateness.md）。coach-app へ移すときは同じ形で写す"
 known_gaps:
   - step: 1
-    note: "契約・用語集・ADR だけが入っている。backend と管理画面の 1 行・1 分の取り直しは続きの子のチケットで実装する。実装が入ったら消す"
+    note: "backend は実装した（tk-157・tk-158）。管理画面の 1 行・1 分の取り直しは続きの子で実装する。画面が入ったら消す"
 status: active

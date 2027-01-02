@@ -4,7 +4,7 @@ use domain::{
     identity::AccountId,
     live_lesson::LiveLessonSession,
     profile::DisplayName,
-    scheduling::{Booking, BookingId, BookingLessonGoal, BookingPractice, Slot},
+    scheduling::{Booking, BookingId, BookingLateness, BookingLessonGoal, BookingPractice, Slot},
 };
 use time::Date;
 
@@ -36,4 +36,6 @@ pub struct CoachBookingList {
     /// `previous_practices` の前回の回の開始時刻（前回の回の予約 ID ごと）。前回の回は期間の外にあって `items` に
     /// 無いことがあるので、ここに持つ
     pub previous_practice_starts_at: BTreeMap<BookingId, SystemTime>,
+    /// `items` の予約の「遅れの知らせ」（予約の ID ごと。開始後も載る）。キャンセル済みの予約と、知らせていない予約は含まない
+    pub latenesses: BTreeMap<BookingId, BookingLateness>,
 }

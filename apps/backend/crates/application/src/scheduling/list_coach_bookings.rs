@@ -14,9 +14,9 @@ use domain::{
 use time::Date;
 
 use super::{
-    BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository, CoachBookingList,
-    ListBookingsError, NoBookingLessonGoals, NoBookingPractices, StudentDisplayNameLookup,
-    calendar_day,
+    BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+    BookingRepository, CoachBookingList, ListBookingsError, NoBookingLatenesses,
+    NoBookingLessonGoals, NoBookingPractices, StudentDisplayNameLookup, calendar_day,
 };
 use crate::{Unavailable, clock::Clock, live_lesson::LiveLessonSessionRepository};
 
@@ -38,13 +38,22 @@ type PracticesOfList = (
 /// 終了したセッション（本部が終わらせたものを含む）は添えない。予約の「やりたいこと」は [`BookingLessonGoalRepository`] から
 /// 予約の ID をまとめて 1 回だけ引いて添える（キャンセル済みの予約の分は添えない）。保存先は [`Self::with_lesson_goals`] で
 /// 差し替えるまで [`NoBookingLessonGoals`]（何も持たない）。読むだけで何も変えない。
-pub struct ListCoachBookings<B, L, D, C, G = NoBookingLessonGoals, P = NoBookingPractices> {
+pub struct ListCoachBookings<
+    B,
+    L,
+    D,
+    C,
+    G = NoBookingLessonGoals,
+    P = NoBookingPractices,
+    N = NoBookingLatenesses,
+> {
     bookings: B,
     sessions: L,
     students: D,
     clock: C,
     lesson_goals: G,
     practices: P,
+    latenesses: N,
 }
 
 /// コーチの自分の予約の一覧の条件。どれも省ける。
@@ -71,13 +80,17 @@ where
             clock,
             lesson_goals: NoBookingLessonGoals,
             practices: NoBookingPractices,
+            latenesses: NoBookingLatenesses,
         }
     }
 }
 
-impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P> {
+impl<B, L, D, C, G, P, N> ListCoachBookings<B, L, D, C, G, P, N> {
     /// 「やりたいこと」の保存先を `lesson_goals` に差し替える。
-    pub fn with_lesson_goals<G2>(self, lesson_goals: G2) -> ListCoachBookings<B, L, D, C, G2, P> {
+    pub fn with_lesson_goals<G2>(
+        self,
+        lesson_goals: G2,
+    ) -> ListCoachBookings<B, L, D, C, G2, P, N> {
         ListCoachBookings {
             bookings: self.bookings,
             sessions: self.sessions,
@@ -85,11 +98,12 @@ impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P> {
             clock: self.clock,
             lesson_goals,
             practices: self.practices,
+            latenesses: self.latenesses,
         }
     }
 
     /// 「次までの練習」の保存先を `practices` に差し替える。
-    pub fn with_practices<P2>(self, practices: P2) -> ListCoachBookings<B, L, D, C, G, P2> {
+    pub fn with_practices<P2>(self, practices: P2) -> ListCoachBookings<B, L, D, C, G, P2, N> {
         ListCoachBookings {
             bookings: self.bookings,
             sessions: self.sessions,
@@ -97,11 +111,25 @@ impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P> {
             clock: self.clock,
             lesson_goals: self.lesson_goals,
             practices,
+            latenesses: self.latenesses,
+        }
+    }
+
+    /// 「遅れの知らせ」の保存先を `latenesses` に差し替える。
+    pub fn with_latenesses<N2>(self, latenesses: N2) -> ListCoachBookings<B, L, D, C, G, P, N2> {
+        ListCoachBookings {
+            bookings: self.bookings,
+            sessions: self.sessions,
+            students: self.students,
+            clock: self.clock,
+            lesson_goals: self.lesson_goals,
+            practices: self.practices,
+            latenesses,
         }
     }
 }
 
-impl<B, L, D, C, G, P> ListCoachBookings<B, L, D, C, G, P>
+impl<B, L, D, C, G, P, N> ListCoachBookings<B, L, D, C, G, P, N>
 where
     B: BookingRepository,
     L: LiveLessonSessionRepository,
@@ -109,6 +137,7 @@ where
     C: Clock,
     G: BookingLessonGoalRepository,
     P: BookingPracticeRepository,
+    N: BookingLatenessRepository,
 {
     pub async fn execute(
         &self,
@@ -176,6 +205,16 @@ where
                 BookingPractice::editable_from(booking).map(|from| (booking.id(), from))
             })
             .collect();
+        let lateness_ids: BTreeSet<BookingId> = items
+            .iter()
+            .filter(|(booking, _)| booking.status() != BookingStatus::Cancelled)
+            .map(|(booking, _)| booking.id())
+            .collect();
+        let latenesses = if lateness_ids.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.latenesses.find_many(&lateness_ids).await?
+        };
         Ok(CoachBookingList {
             from: dates.map(|(from, _, _)| from),
             to: dates.map(|(_, to, _)| to),
@@ -187,6 +226,7 @@ where
             practice_editable_from,
             previous_practices,
             previous_practice_starts_at,
+            latenesses,
         })
     }
 
