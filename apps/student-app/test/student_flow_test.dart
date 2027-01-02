@@ -612,10 +612,7 @@ void main() {
 
       await tapText(tester, '予約する');
       final request = api.requests.last as CreateBookingRequest;
-      expect(request.toJson(), {
-        'slot_id': Fixtures.slotId,
-        'is_trial': false,
-      });
+      expect(request.toJson(), {'slot_id': Fixtures.slotId, 'is_trial': false});
       expect(find.text('予約の確定待ち'), findsOneWidget);
     },
   );
@@ -850,7 +847,10 @@ void main() {
       // アプリバーのチャットで同じスレッドを開くと、同じ相談と文字数の表示がある
       await openCoachThread(tester);
       expect(messageField(tester), draft);
-      expect(find.text('${draft.length}/1000'), findsOneWidget);
+      expect(
+        find.text('${draft.length}/${SendMessageRequest.maxBodyLength}'),
+        findsOneWidget,
+      );
       await tapText(tester, '送信する');
       expect(find.text(draft), findsOneWidget);
       expect(messageField(tester), '');
@@ -865,7 +865,10 @@ void main() {
       );
       await openCoachThread(tester);
       expect(messageField(tester), '');
-      expect(find.text('0/1000'), findsOneWidget);
+      expect(
+        find.text('0/${SendMessageRequest.maxBodyLength}'),
+        findsOneWidget,
+      );
       expect(drafts.read(Fixtures.studentId), isEmpty);
     },
   );

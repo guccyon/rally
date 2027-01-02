@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../api/student_api.dart';
+import '../session/draft_store.dart';
 import 'student_flow.dart';
 
 /// 担当コーチとのチャットの状態（スレッドの一覧・開いているスレッドのメッセージ・スレッドに返却が流れた添削）。
@@ -53,7 +54,8 @@ class ChatState {
   final Set<String> reviewFailures;
 
   /// 送る前のメッセージ欄の本文（スレッドの ID ごと）。画面を離れても（月額契約の画面・アプリバーのほかの画面）残し、
-  /// 同じスレッドを開き直したら欄に戻す。アプリの中だけに持ち、端末には残さない
+  /// 同じスレッドを開き直したら欄に戻す。変わるたびに端末（[DraftStore]）にも残し、
+  /// アプリを開き直したら [ChatNotifier.restoreDrafts] で戻す（持ち主は今の生徒。ログアウト・401・送れたときに消す）
   final Map<String, String> drafts;
 
   ChatState copyWith({
@@ -135,14 +137,28 @@ class ChatNotifier extends Notifier<ChatState> {
     _flow.moveTo(FlowStep.messages);
   });
 
-  /// 開いているスレッドの送る前の本文を [body] にする（空なら消す）
+  /// 開いているスレッドの送る前の本文を [body] にする（空なら消す）。変えたら端末にも残す
+  /// （持ち主は今の生徒。生徒が分からなければ書かない。全部空になったら残した相談を消す）
   void saveDraft(String body) {
     final threadId = state.thread?.threadId;
     if (threadId == null || (state.drafts[threadId] ?? '') == body) return;
-    state = state.copyWith(
-      drafts: {...state.drafts, threadId: body}
-        ..removeWhere((_, b) => b.isEmpty),
-    );
+    final drafts = {...state.drafts, threadId: body}
+      ..removeWhere((_, b) => b.isEmpty);
+    state = state.copyWith(drafts: drafts);
+    final studentId = ref.read(studentFlowProvider).student?.studentId;
+    if (studentId == null) return;
+    final store = ref.read(draftStoreProvider);
+    if (drafts.isEmpty) {
+      store.clear();
+    } else {
+      store.save(studentId, drafts);
+    }
+  }
+
+  /// 開き直したときに端末から読んだ送る前の相談 [drafts]（スレッド ID → 本文）を欄の元にする。端末には書き戻さない
+  void restoreDrafts(Map<String, String> drafts) {
+    if (drafts.isEmpty) return;
+    state = state.copyWith(drafts: {...state.drafts, ...drafts});
   }
 
   /// ホームに出すコーチとのやり取り: 未読のあるスレッドと、最後のメッセージが添削の依頼か返却のスレッドを、最後のメッセージの新しい順に

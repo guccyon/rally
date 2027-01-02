@@ -22,6 +22,7 @@ import 'video_submit_screen.dart';
 /// 入力欄のそばの「スタンプ」から 8 種類のスタンプを選んで送れ、スタンプは本文より大きな絵文字で吹き出しなしに出す。
 /// 知らない種類のメッセージ（と、このアプリの版が知らないスタンプ）は隠さず、`body`（短い説明）を本文のメッセージとして出す。
 /// 送る前の本文はスレッドごとに [ChatState.drafts] に残し、画面を離れて（月額契約の画面など）同じスレッドに戻ったら欄に戻す。
+/// 端末にも残るので、アプリを開き直したあとも同じ（[ChatNotifier.saveDraft]・[ChatNotifier.restoreDrafts]）。
 class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({super.key});
 
