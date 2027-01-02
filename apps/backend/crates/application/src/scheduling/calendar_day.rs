@@ -5,11 +5,14 @@
 //! `listBookings` と同じ照会（`listBookings`・`getSlotSupply`・`listMyCoachBookings`・`listMyCoachSlots`）は [`period`] を
 //! 通し、過去を引く照会（`listCancelledBookings`・`listAnnouncements`）は [`period_ending`] を通す。
 //!
+//! 休みの予告（[`super::CreateMyCoachTimeOffNotice`] など）の日付 ⇔ 時刻も、ここの [`days`]・[`dates_of`]・
+//! [`time_off_start_range`]・[`time_off_window`] だけを通す。
+//!
 //! 日付は暦月と同じく日本時間（UTC+9。夏時間はない）で区切る（[`crate::entitlement::calendar_month`] のタイムゾーン）。
 
 use std::time::SystemTime;
 
-use domain::scheduling::{BookingPeriod, SchedulingError};
+use domain::scheduling::{BookingPeriod, SchedulingError, TimeOffWindow};
 use time::{Date, Duration, OffsetDateTime, Time};
 
 use crate::entitlement::calendar_month::OFFSET;
@@ -46,6 +49,28 @@ pub fn dates_of(period: BookingPeriod) -> (Date, Date) {
         of(period.starts_at()),
         of(period.ends_at() - std::time::Duration::from_nanos(1)),
     )
+}
+
+/// 休みの予告の始まりの日が、今日から何日先まで選べるか（1 年。スロットの公開と同じ）。
+const TIME_OFF_LEAD_DAYS: i64 = 365;
+
+/// 休みの予告の始まりの日の下限（`now` の日付 = 今日）と上限（今日 + 365 日）。どちらも含む。
+pub fn time_off_start_range(now: SystemTime) -> (Date, Date) {
+    let today = of(now);
+    (
+        today,
+        today.saturating_add(Duration::days(TIME_OFF_LEAD_DAYS)),
+    )
+}
+
+/// 休みの予告の判定（domain）に渡す日付の境目。今日の 0 時・今日 + 365 日の 0 時（日本時間）と `now`。
+pub fn time_off_window(now: SystemTime) -> TimeOffWindow {
+    let (today, latest) = time_off_start_range(now);
+    TimeOffWindow {
+        today_start: start(today),
+        latest_start: start(latest),
+        now,
+    }
 }
 
 /// 日付（日本時間）の `from` から `to` まで（両端を含む）の期間と、実際に使った `from`・`to`（admin-web の
@@ -207,6 +232,22 @@ mod tests {
             super::period(None, Some(date(Month::October, 31)), now),
             Err(SchedulingError::BookingPeriodEndsBeforeItStarts)
         );
+    }
+
+    #[test]
+    fn time_off_bounds_start_today_in_japan_and_end_365_days_later() {
+        // 日本時間の 11 月 1 日 0 時 30 分（UTC では 10 月 31 日）
+        let now = SystemTime::UNIX_EPOCH + NOV1_JST + Duration::from_secs(30 * 60);
+        let (today, latest) = time_off_start_range(now);
+        assert_eq!(today, date(Month::November, 1));
+        assert_eq!(
+            latest,
+            Date::from_calendar_date(2027, Month::November, 1).unwrap()
+        );
+        let window = time_off_window(now);
+        assert_eq!(window.today_start, start(today));
+        assert_eq!(window.latest_start, start(latest));
+        assert_eq!(window.now, now);
     }
 
     #[test]

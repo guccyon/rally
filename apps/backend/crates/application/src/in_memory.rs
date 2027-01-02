@@ -2558,6 +2558,73 @@ impl InMemoryCoachStudentNoteRepository {
     }
 }
 
+/// [`crate::scheduling::CoachTimeOffNoticeRepository`] のインメモリ実装。複製は同じ中身を共有する。`change` は Postgres の
+/// コーチごとの advisory lock の代わりにミューテックスで直列にし、そのコーチの保存済みの予告を全部（終わったものも）`decide` に
+/// 渡す。`Save` は同じ ID を置き換え、`Delete` はそのコーチの予告だけを消す（無くても成功）。`list_active` は `ends_at > now` を
+/// `starts_at` の早い順（同じなら ID の順）。
+#[derive(Debug, Clone, Default)]
+pub struct InMemoryCoachTimeOffNoticeRepository {
+    notices: Arc<Mutex<Vec<domain::scheduling::CoachTimeOffNotice>>>,
+}
+
+impl crate::scheduling::CoachTimeOffNoticeRepository for InMemoryCoachTimeOffNoticeRepository {
+    async fn list_active(
+        &self,
+        coach: AccountId,
+        now: SystemTime,
+    ) -> Result<Vec<domain::scheduling::CoachTimeOffNotice>, Unavailable> {
+        let mut active: Vec<_> = self
+            .notices
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|n| n.coach_id() == coach && n.period().ends_at() > now)
+            .cloned()
+            .collect();
+        active.sort_by(|a, b| {
+            a.period()
+                .starts_at()
+                .cmp(&b.period().starts_at())
+                .then_with(|| a.id().cmp(&b.id()))
+        });
+        Ok(active)
+    }
+
+    async fn change<F>(
+        &self,
+        coach: AccountId,
+        decide: F,
+    ) -> Result<crate::scheduling::TimeOffChange, crate::scheduling::SaveCoachTimeOffNoticeError>
+    where
+        F: FnOnce(
+                &[domain::scheduling::CoachTimeOffNotice],
+            ) -> Result<
+                crate::scheduling::TimeOffChange,
+                domain::scheduling::CoachTimeOffNoticeError,
+            > + Send,
+    {
+        use crate::scheduling::TimeOffChange;
+        let mut notices = self.notices.lock().unwrap();
+        let mine: Vec<_> = notices
+            .iter()
+            .filter(|n| n.coach_id() == coach)
+            .cloned()
+            .collect();
+        let change = decide(&mine)?;
+        match &change {
+            TimeOffChange::Save(notice) => {
+                notices.retain(|n| n.id() != notice.id());
+                notices.push(notice.clone());
+            }
+            TimeOffChange::Delete(id) => {
+                notices.retain(|n| !(n.id() == *id && n.coach_id() == coach))
+            }
+            TimeOffChange::Nothing => {}
+        }
+        Ok(change)
+    }
+}
+
 /// [`CoachReplyPhraseRepository`] のインメモリ実装。複製は同じ中身を共有する。`create` は Postgres と同じく、そのコーチの
 /// 件数を数えて [`CoachReplyPhrase::decide_create`] で判定してから足す（`MAX_PER_COACH` 件で `ReplyPhraseLimitReached`）。
 /// `apply` は前の版が違えば（行が無い場合も）`Conflict` で、何も変えない。`list_by_coach` は `created_at` の新しい順、
