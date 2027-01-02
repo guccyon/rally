@@ -1540,8 +1540,6 @@ abstract final class Fixtures {
     repliedAt: now.add(const Duration(hours: 1)),
   );
 
-  /// コーチが受けた評価（送った時刻の新しい順）。新しい方はメニューのあるレッスンへの評価でコーチの返信があり、
-  /// 古い方はメニューのないレッスンへの評価で返信がない
   /// コーチの休みの予告の見本（契約の JSON から作る。日付は日本時間の暦の日付で、`starts_at`・`ends_at` は日本時間 0 時）。
   /// 既定は 2026-05-12（火）〜 2026-05-18（月）のお休みで、戻る日は 5/19（火）
   static CoachTimeOffNotice timeOffNotice({
@@ -1571,6 +1569,8 @@ abstract final class Fixtures {
   /// [timeOffNotice] の既定の休みが終わった直後の昼（日本時間 5/19 12:00）
   static final afterTimeOff = DateTime.utc(2026, 5, 19, 3);
 
+  /// コーチが受けた評価（送った時刻の新しい順）。新しい方はメニューのあるレッスンへの評価でコーチの返信があり、
+  /// 古い方はメニューのないレッスンへの評価で返信がない
   static final coachReviews = [
     CoachReview(
       reviewId: reviewId,
