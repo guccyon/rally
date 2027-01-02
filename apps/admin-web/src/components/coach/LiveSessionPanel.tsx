@@ -31,10 +31,10 @@ type ListState =
   | { kind: "loaded"; upcoming: CoachBooking[]; past: CoachBooking[] }
   | { kind: "failed"; message: string };
 
-/** 一覧の項目に通話中のセッション（live_lesson_session）が載っているか。載っていれば通話に戻れる */
 /** 一覧を開いている間の取り直しの間隔（ミリ秒） */
 const LIST_REFETCH_MS = 60_000;
 
+/** 一覧の項目に通話中のセッション（live_lesson_session）が載っているか。載っていれば通話に戻れる */
 function isInCall(item: CoachBooking): boolean {
   return item.live_lesson_session?.status === "in_progress";
 }

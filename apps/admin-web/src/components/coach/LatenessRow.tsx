@@ -1,12 +1,8 @@
 import type { Schemas } from "@/api/client";
+import { formatTime } from "@/components/labels";
 import { StatusTag } from "@/components/ui/StatusTag";
 
 type Lateness = NonNullable<Schemas["CoachBooking"]["lateness"]>;
-
-/** 知らせた時刻を端末の時刻の HH:mm（24 時間・分 2 桁）で出す */
-function formatNotifiedAt(value: string): string {
-  return new Date(value).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-}
 
 /**
  * 「通話への参加」の予約の行の直下に置く「遅れの知らせ」の段（設計 S2）。全部の列にまたがる読むだけの 1 行。
@@ -36,7 +32,7 @@ export function LatenessRow({
           <span className="font-bold">遅れの知らせ: </span>
           <StatusTag label="遅れます" status="warning" />
           <span>{lateness.minutes} 分ほど遅れます</span>
-          <span className="text-text-muted">（{formatNotifiedAt(lateness.notified_at)} に知らせがありました）</span>
+          <span className="text-text-muted">（{formatTime(lateness.notified_at)} に知らせがありました）</span>
         </div>
       </td>
     </tr>

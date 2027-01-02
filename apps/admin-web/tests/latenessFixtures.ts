@@ -2,17 +2,17 @@ import type { Schemas } from "@/api/client";
 
 // 遅れの知らせ（tk-156 / t-824）の試験で使う、固定の入力。値はこのファイルだけ（K-0186）。
 // 時刻は Date.now() からの差で決める（呼ぶ側が vi.setSystemTime で固定してから作る）。
-// 知らせた時刻（notified_at）は、端末のローカル時刻で作る（new Date(y, m, d, h, min)）ので、
-// 画面の「HH:mm」はどのタイムゾーンでも同じ値になる。
+// 知らせた時刻（notified_at）は UTC の絶対時刻で作る。画面の「HH:mm」は日本時間（K-0060）なので、
+// 端末のタイムゾーンによらず同じ値になる。
 
 const COACH_ID = "22222222-2222-4222-8222-222222222222";
 const HOUR = 60 * 60 * 1000;
 
 export type Lateness = NonNullable<Schemas["CoachBooking"]["lateness"]>;
 
-/** 端末のローカル時刻の y-m-d h:min に知らせた、という遅れの知らせ */
+/** 日本時間の 2026-11-08 hour:minute に知らせた、という遅れの知らせ（UTC の絶対時刻で持つ） */
 export function lateness(minutes: Lateness["minutes"], local: { hour: number; minute: number } = { hour: 9, minute: 5 }): Lateness {
-  return { minutes, notified_at: new Date(2026, 10, 8, local.hour, local.minute).toISOString() };
+  return { minutes, notified_at: new Date(Date.UTC(2026, 10, 8, local.hour - 9, local.minute)).toISOString() };
 }
 
 export type BookingOpts = {
