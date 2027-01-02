@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rally_student_app/app.dart';
 import 'package:rally_student_app/device/local_media.dart';
+import 'package:rally_student_app/api/models.dart';
+import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/session/session_store.dart';
 import 'package:rally_student_app/state/student_flow.dart';
 
@@ -226,6 +228,51 @@ void main() {
       expect(api.lessonGoalBodies, isEmpty);
     },
   );
+
+  testWidgets('チャットから開いた月額契約でブラウザーの「戻る」をしても、チャットの欄に送る前の相談が残る（tk-127 (7)）', (
+    tester,
+  ) async {
+    const draft = 'フォームの相談です';
+    final (history, _) = await openApp(
+      tester,
+      api: FakeStudentApi(
+        myBookings: const [],
+        lessonCompletions: const [],
+        failures: const {
+          'sendMessage': StudentApiException(
+            statusCode: 403,
+            error: ApiError(
+              code: ErrorCode.chatNotEntitled,
+              message: 'not entitled',
+            ),
+          ),
+        },
+      ),
+    );
+    await register(tester);
+    await book(tester);
+    await tapText(tester, '予約を確定する');
+    await tester.tap(find.byTooltip('チャット'));
+    await tester.pumpAndSettle();
+    await tapText(tester, '担当コーチ');
+    await tester.enterText(find.byType(TextField), draft);
+    await tester.pump();
+    await tapText(tester, '送信する');
+    await tapText(tester, '月額契約へ進む');
+    expect(find.text('プランを選んでください'), findsOneWidget);
+
+    await history.back();
+    expect(history.leftApp, isFalse);
+
+    // 戻り先がスレッドの一覧ならスレッドを開き直す（どちらでも、開いたスレッドの欄に相談が残っている）
+    if (find.byType(TextField).evaluate().isEmpty) {
+      await tapText(tester, '担当コーチ');
+    }
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      draft,
+    );
+  });
 
   testWidgets('アプリバーでホームに戻ったあとの「戻る」も、ホームにとどまる', (tester) async {
     final (history, _) = await openApp(tester);
