@@ -56,6 +56,8 @@ mod coach_leave_request;
 mod coach_leave_targets;
 mod coach_recent_cancelled_booking_count;
 mod coach_suspension_reason;
+mod coach_time_off_message;
+mod coach_time_off_notice;
 mod lateness_minutes;
 mod lateness_minutes_error;
 mod next_action;

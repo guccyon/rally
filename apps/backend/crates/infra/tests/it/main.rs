@@ -29,6 +29,7 @@ mod pg_coach_leave_repository;
 mod pg_coach_reply_phrase_repository;
 mod pg_coach_student_lookup;
 mod pg_coach_student_note_repository;
+mod pg_coach_time_off_notice_repository;
 mod pg_entitlement_repository;
 mod pg_favorite_coach_repository;
 mod pg_lesson_completion_menu_lookup;
