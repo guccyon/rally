@@ -8,6 +8,7 @@ import 'package:rally_student_app/api/models.dart';
 import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/app.dart';
 import 'package:rally_student_app/device/local_media.dart';
+import 'package:rally_student_app/session/draft_store.dart';
 import 'package:rally_student_app/session/session_store.dart';
 import 'package:rally_student_app/state/chat.dart';
 import 'package:rally_student_app/state/student_flow.dart';
@@ -29,11 +30,13 @@ void main() {
     FakeStudentApi api,
     SessionStore store, {
     DateTime? now,
+    DraftStore? drafts,
   }) async {
     final container = ProviderContainer(
       overrides: [
         studentApiProvider.overrideWithValue(api),
         sessionStoreProvider.overrideWithValue(store),
+        if (drafts != null) draftStoreProvider.overrideWithValue(drafts),
         localMediaProvider.overrideWithValue(FakeLocalMedia()),
         if (now != null) clockProvider.overrideWithValue(() => now),
       ],
@@ -620,6 +623,124 @@ void main() {
       );
       expect(container.read(studentFlowProvider).step, FlowStep.profile);
       expect(store.read(), isNotNull);
+    });
+  });
+
+  /// 送る前の相談を端末に残した生徒（tk-127）。同じ [MemoryDraftStore] を渡して開き直しを再現する
+  group('送る前の相談（DraftStore）', () {
+    const draft = '来週の予約を変えたいです';
+
+    MemoryDraftStore savedDrafts() =>
+        MemoryDraftStore()
+          ..save(Fixtures.studentId, {Fixtures.threadId: draft});
+
+    String messageField(WidgetTester tester) =>
+        tester.widget<TextField>(find.byType(TextField)).controller!.text;
+
+    /// 開いた直後に、残した相談が欄に戻っていること（戻らないなら以降の「消えた」の確かめが空振りになる）
+    Future<ProviderContainer> openWithDraft(
+      WidgetTester tester,
+      FakeStudentApi api,
+      MemorySessionStore store,
+      MemoryDraftStore drafts,
+    ) async {
+      final container = await openApp(tester, api, store, drafts: drafts);
+      await container.read(chatProvider.notifier).openThread(Fixtures.thread);
+      await tester.pumpAndSettle();
+      expect(messageField(tester), draft);
+      return container;
+    }
+
+    testWidgets('ログアウトすると DraftStore から前の生徒の相談が消え、別の人が登録しても欄に出ない（tk-127 (4)）', (
+      tester,
+    ) async {
+      final store = savedStore();
+      final drafts = savedDrafts();
+      final container = await openWithDraft(
+        tester,
+        FakeStudentApi(),
+        store,
+        drafts,
+      );
+      container.read(studentFlowProvider.notifier).moveTo(FlowStep.home);
+      await tester.pumpAndSettle();
+
+      await openProfile(tester);
+      await tapText(tester, 'ログアウトする');
+      await tester.tap(confirmButton);
+      await tester.pumpAndSettle();
+
+      expect(find.text('アカウント登録'), findsOneWidget);
+      expect(drafts.read(Fixtures.studentId), isEmpty);
+      expect(container.read(chatProvider).drafts, isEmpty);
+
+      // 別の人が同じ端末で登録する（サーバーは同じ ID の見本の生徒を返すので、消えていなければ出てしまう）
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'メールアドレス'),
+        'next@example.com',
+      );
+      await tester.enterText(find.widgetWithText(TextFormField, '表示名'), 'ゆうき');
+      await tapText(tester, 'テニス');
+      await tapText(tester, '登録する');
+      await container.read(chatProvider.notifier).openThread(Fixtures.thread);
+      await tester.pumpAndSettle();
+      expect(messageField(tester), '');
+      expect(drafts.read(Fixtures.studentId), isEmpty);
+    });
+
+    testWidgets(
+      'ほかのタブでログアウトされると、このタブの生徒の相談が DraftStore から消え、次の人の欄に出ない（tk-127 (6)）',
+      (tester) async {
+        final store = savedStore();
+        final drafts = savedDrafts();
+        final container = await openWithDraft(
+          tester,
+          FakeStudentApi(),
+          store,
+          drafts,
+        );
+
+        store.replaceElsewhere(null);
+        await tester.pumpAndSettle();
+
+        expect(find.text('アカウント登録'), findsOneWidget);
+        expect(drafts.read(Fixtures.studentId), isEmpty);
+        expect(container.read(chatProvider).drafts, isEmpty);
+      },
+    );
+
+    testWidgets('ほかのタブで別の人が登録すると、このタブの生徒の相談は消え、次の人の欄は空（tk-127 (6)）', (
+      tester,
+    ) async {
+      final store = savedStore();
+      final drafts = savedDrafts();
+      final next = SavedSession(
+        accessToken: 'mock.student.77777777-7777-4777-8777-777777777777',
+        student: Student(
+          studentId: '77777777-7777-4777-8777-777777777777',
+          displayName: '中学生ゆうき',
+          sport: Sport.tennis,
+          createdAt: Fixtures.now,
+        ),
+      );
+      final container = await openWithDraft(
+        tester,
+        FakeStudentApi()..student = next.student,
+        store,
+        drafts,
+      );
+
+      store.replaceElsewhere(null);
+      await tester.pumpAndSettle();
+      store.replaceElsewhere(next);
+      await tester.pumpAndSettle();
+
+      expect(find.text('中学生ゆうきさん、こんにちは'), findsOneWidget);
+      expect(drafts.read(Fixtures.studentId), isEmpty);
+      expect(drafts.read(next.student.studentId), isEmpty);
+      await container.read(chatProvider.notifier).openThread(Fixtures.thread);
+      await tester.pumpAndSettle();
+      expect(messageField(tester), '');
     });
   });
 }

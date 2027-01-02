@@ -5,6 +5,8 @@ import 'package:rally_student_app/api/models.dart';
 import 'package:rally_student_app/api/student_api.dart';
 import 'package:rally_student_app/app.dart';
 import 'package:rally_student_app/device/local_media.dart';
+import 'package:rally_student_app/session/draft_store.dart';
+import 'package:rally_student_app/session/session_store.dart';
 import 'package:rally_student_app/state/student_flow.dart';
 
 import 'support/fake_local_media.dart';
@@ -610,10 +612,7 @@ void main() {
 
       await tapText(tester, '予約する');
       final request = api.requests.last as CreateBookingRequest;
-      expect(request.toJson(), {
-        'slot_id': Fixtures.slotId,
-        'is_trial': false,
-      });
+      expect(request.toJson(), {'slot_id': Fixtures.slotId, 'is_trial': false});
       expect(find.text('予約の確定待ち'), findsOneWidget);
     },
   );
@@ -759,5 +758,187 @@ void main() {
     expect(() => copied.myVideos!.clear(), throwsUnsupportedError);
     // 渡さなければ未取得のまま
     expect(StudentFlowState().myVideos, isNull);
+  });
+
+  // ---- 送る前の相談を端末に残す（tk-127）。同じ MemorySessionStore / MemoryDraftStore を渡した新しい ProviderContainer で開き直しを再現する ----
+
+  /// `main` と同じ順で開く（残した登録の結果を読んでから最初の画面を描く）。[session]・[drafts] を同じものにして開き直す
+  Future<ProviderContainer> openWith(
+    WidgetTester tester,
+    FakeStudentApi api,
+    MemorySessionStore session,
+    MemoryDraftStore drafts,
+  ) async {
+    final container = ProviderContainer(
+      overrides: [
+        studentApiProvider.overrideWithValue(api),
+        localMediaProvider.overrideWithValue(FakeLocalMedia()),
+        sessionStoreProvider.overrideWithValue(session),
+        draftStoreProvider.overrideWithValue(drafts),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(studentFlowProvider.notifier).resumeSavedSession();
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const StudentApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return container;
+  }
+
+  /// アプリバーのチャットから担当コーチのスレッドを開く
+  Future<void> openCoachThread(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('チャット'));
+    await tester.pumpAndSettle();
+    await tapText(tester, '担当コーチ');
+  }
+
+  FakeStudentApi notEntitledApi() => FakeStudentApi(
+    myBookings: const [],
+    lessonCompletions: const [],
+    failures: const {
+      'sendMessage': StudentApiException(
+        statusCode: 403,
+        error: ApiError(
+          code: ErrorCode.chatNotEntitled,
+          message: 'not entitled',
+        ),
+      ),
+    },
+  );
+
+  const draft = 'フォームの相談です';
+
+  testWidgets(
+    '送れなかった相談を残して開き直し、ホームから契約しても、アプリバーのチャットの同じスレッドに同じ相談と文字数があり送れる。完了に「チャットへ戻る」は出ない。送れたら開き直しても空（tk-127 (1)(2)(3)）',
+    (tester) async {
+      final session = MemorySessionStore();
+      final drafts = MemoryDraftStore();
+      await openWith(tester, notEntitledApi(), session, drafts);
+      await registerAndBook(tester);
+      await openCoachThread(tester);
+      await tester.enterText(find.byType(TextField), draft);
+      await tester.pump();
+      await tapText(tester, '送信する');
+      expect(find.text('チャットは月額契約を始めると使えます。'), findsOneWidget);
+      // 端末に残っている（開き直しの土台）
+      expect(drafts.read(Fixtures.studentId), {Fixtures.threadId: draft});
+
+      // 開き直し（ホームから始まる。チャットも月額契約の段も戻らない）
+      await openWith(
+        tester,
+        FakeStudentApi(myBookings: const [], lessonCompletions: const []),
+        session,
+        drafts,
+      );
+      expect(find.text('山田さん、こんにちは'), findsOneWidget);
+
+      // ホーム（プロフィール）から月額契約を始める
+      await tester.tap(find.byTooltip('プロフィール'));
+      await tester.pumpAndSettle();
+      await tapText(tester, '月額契約へ進む');
+      await tapText(tester, '月額契約を始める');
+      expect(find.text('月額契約を開始しました'), findsOneWidget);
+      expect(find.text('チャットへ戻る'), findsNothing);
+
+      // アプリバーのチャットで同じスレッドを開くと、同じ相談と文字数の表示がある
+      await openCoachThread(tester);
+      expect(messageField(tester), draft);
+      expect(
+        find.text('${draft.length}/${SendMessageRequest.maxBodyLength}'),
+        findsOneWidget,
+      );
+      await tapText(tester, '送信する');
+      expect(find.text(draft), findsOneWidget);
+      expect(messageField(tester), '');
+      expect(drafts.read(Fixtures.studentId), isEmpty);
+
+      // 送れたあとの開き直しでも欄は空
+      await openWith(
+        tester,
+        FakeStudentApi(myBookings: const [], lessonCompletions: const []),
+        session,
+        drafts,
+      );
+      await openCoachThread(tester);
+      expect(messageField(tester), '');
+      expect(
+        find.text('0/${SendMessageRequest.maxBodyLength}'),
+        findsOneWidget,
+      );
+      expect(drafts.read(Fixtures.studentId), isEmpty);
+    },
+  );
+
+  testWidgets('開き直しで 401 なら DraftStore は消え、登録し直した人の欄に前の相談は出ない（tk-127 (5)）', (
+    tester,
+  ) async {
+    final session = MemorySessionStore()
+      ..save(
+        SavedSession(accessToken: 'expired-token', student: Fixtures.student),
+      );
+    final drafts = MemoryDraftStore()
+      ..save(Fixtures.studentId, {Fixtures.threadId: draft});
+    final api = FakeStudentApi(
+      failures: const {
+        'getMyStudentProfile': StudentApiException(
+          statusCode: 401,
+          error: ApiError(
+            code: ErrorCode.unauthorized,
+            message: 'unauthorized',
+          ),
+        ),
+      },
+    );
+
+    await openWith(tester, api, session, drafts);
+
+    expect(find.text('アカウント登録'), findsOneWidget);
+    expect(drafts.read(Fixtures.studentId), isEmpty);
+
+    // 登録の画面のあと（見本のサーバーは同じ生徒 ID を返すので、消えていなければ出てしまう）
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'メールアドレス'),
+      'yamada@example.com',
+    );
+    await tester.enterText(find.widgetWithText(TextFormField, '表示名'), '山田');
+    await tapText(tester, 'テニス');
+    await tapText(tester, '登録する');
+    expect(find.text('ホーム'), findsOneWidget);
+    await openCoachThread(tester);
+    expect(messageField(tester), '');
+    expect(drafts.read(Fixtures.studentId), isEmpty);
+  });
+
+  testWidgets('通信の失敗（401 でない）で開き直したときは相談を消さず、欄に戻す（tk-127）', (tester) async {
+    final session = MemorySessionStore()
+      ..save(
+        SavedSession(
+          accessToken: Fixtures.registered.accessToken,
+          student: Fixtures.student,
+        ),
+      );
+    final drafts = MemoryDraftStore()
+      ..save(Fixtures.studentId, {Fixtures.threadId: draft});
+    await openWith(
+      tester,
+      FakeStudentApi(
+        failures: const {
+          'getMyStudentProfile': StudentApiException(
+            statusCode: 500,
+            error: ApiError(code: ErrorCode.unknown, message: 'error'),
+          ),
+        },
+      ),
+      session,
+      drafts,
+    );
+
+    await openCoachThread(tester);
+    expect(messageField(tester), draft);
+    expect(drafts.read(Fixtures.studentId), {Fixtures.threadId: draft});
   });
 }
