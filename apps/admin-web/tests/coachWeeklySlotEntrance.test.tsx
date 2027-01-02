@@ -28,6 +28,7 @@ beforeEach(() => {
     listMyCoachBookings: vi.fn<CoachApi["listMyCoachBookings"]>(async () => ({ ok: true, data: { bookings: [] } })),
     listMessageThreads: vi.fn<CoachApi["listMessageThreads"]>(async () => ({ ok: true, data: { threads: [] } })),
     listMyCoachSlots: vi.fn<CoachApi["listMyCoachSlots"]>(async () => ({ ok: true, data: { slots: [] } })),
+    listMyCoachTimeOffNotices: vi.fn<CoachApi["listMyCoachTimeOffNotices"]>(async () => ({ ok: true, data: { notices: [], earliest_starts_on: "2026-11-01", latest_starts_on: "2027-11-01", max_days: 31, max_message_length: 100 } })),
     listMyLessonMenus: vi.fn<CoachApi["listMyLessonMenus"]>(async () => ({
       ok: true,
       data: { coach_id: COACH_ID, lesson_menus: [] },

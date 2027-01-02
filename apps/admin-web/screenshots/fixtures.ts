@@ -647,6 +647,44 @@ export const COACH_REPLY_PHRASES_EMPTY = {
   max_phrases: 30,
 } satisfies Schemas["CoachReplyPhraseList"];
 
+// 休みの予告の欄（coach-slots-time-off*）。日付はキャプチャの今（NOW = 2026-10-26 月 12:00 日本時間）に合わせる。
+const timeOffNotice = (id: string, startsOn: string, endsOn: string, returnsOn: string, message: string | null) =>
+  ({
+    notice_id: id,
+    starts_on: startsOn,
+    ends_on: endsOn,
+    returns_on: returnsOn,
+    starts_at: `${startsOn}T00:00:00+09:00`,
+    ends_at: `${returnsOn}T00:00:00+09:00`,
+    message,
+    created_at: "2026-10-20T01:00:00Z",
+    updated_at: "2026-10-20T01:00:00Z",
+  }) satisfies Schemas["CoachTimeOffNotice"];
+
+const TIME_OFF_LIMITS = {
+  earliest_starts_on: "2026-10-26",
+  latest_starts_on: "2027-10-26",
+  max_days: 31,
+  max_message_length: 100,
+};
+
+/** 予告あり（これから）。既定の応答なので、予約枠タブを撮る既存の画面もこの 1 件を出す。 */
+export const COACH_TIME_OFF_UPCOMING = {
+  notices: [timeOffNotice("c0000000-0000-4000-8000-000000000001", "2026-11-09", "2026-11-15", "2026-11-16", "大会の引率です。")],
+  ...TIME_OFF_LIMITS,
+} satisfies Schemas["CoachTimeOffNoticeList"];
+
+/** お休み中（今日 10/26 が期間の中）と、これからの 1 件。 */
+export const COACH_TIME_OFF_ONGOING = {
+  notices: [
+    timeOffNotice("c0000000-0000-4000-8000-000000000002", "2026-10-24", "2026-10-30", "2026-10-31", "年内の大会のため休みます。"),
+    ...COACH_TIME_OFF_UPCOMING.notices,
+  ],
+  ...TIME_OFF_LIMITS,
+} satisfies Schemas["CoachTimeOffNoticeList"];
+
+export const COACH_TIME_OFF_EMPTY = { notices: [], ...TIME_OFF_LIMITS } satisfies Schemas["CoachTimeOffNoticeList"];
+
 export type Fixture = {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
@@ -735,6 +773,8 @@ export const FIXTURES: Fixture[] = [
     body: { student_id: STUDENT_ID, student_display_name: YAMADA.name, note: null } satisfies Schemas["CoachStudentNoteDetail"],
   },
   { method: "GET", path: "/coaches/me/reply-phrases", body: COACH_REPLY_PHRASES },
+  // 休みの予告の一覧。予約枠タブを撮る画面はすべてこれを読む（無いと欄が「読み込めませんでした」になる）
+  { method: "GET", path: "/coaches/me/time-off-notices", body: COACH_TIME_OFF_UPCOMING },
   { method: "GET", path: "/coaches/me/bookings", body: { bookings: BOOKINGS } satisfies Schemas["CoachBookingList"] },
   {
     // 「次までの練習」の「残す」（coach-live-practice*）。送った本文にかかわらず、残した練習を返す

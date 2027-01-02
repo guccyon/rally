@@ -22,6 +22,7 @@ import { PublishSlotForm } from "./PublishSlotForm";
 import { ReplyPhrases } from "./ReplyPhrases";
 import { ReturnVideoReviewForm } from "./ReturnVideoReviewForm";
 import { StudentNotes } from "./StudentNotes";
+import { TimeOffNoticeSection } from "./TimeOffNoticeSection";
 
 type Tab = "tasks" | "slots" | "menus" | "videos" | "chat" | "live" | "notes" | "reviews" | "phrases" | "profile";
 
@@ -244,11 +245,14 @@ export function CoachHome({
               </div>
             )}
             {tab === "slots" && (
-              <div className="space-y-6">
-                <PublishSlotForm api={api} />
-                <Button variant="secondary" onClick={() => open("slots_bulk")}>
-                  毎週まとめて公開する
-                </Button>
+              <div className="space-y-10">
+                <div className="space-y-6">
+                  <PublishSlotForm api={api} />
+                  <Button variant="secondary" onClick={() => open("slots_bulk")}>
+                    毎週まとめて公開する
+                  </Button>
+                </div>
+                <TimeOffNoticeSection api={api} />
               </div>
             )}
             {tab === "slots_bulk" && <BulkPublishSlots api={api} onBack={() => open("slots")} />}

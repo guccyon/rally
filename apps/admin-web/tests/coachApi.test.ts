@@ -705,4 +705,82 @@ describe("coachApi", () => {
       expect(result.ok).toBe(false);
     });
   });
+  describe("休みの予告（coach_time_off_notice。ストーリー coach-announces-time-off）", () => {
+    const NOTICE_ID = "55555555-5555-4555-8555-555555555555";
+    const NOTICE = {
+      notice_id: NOTICE_ID,
+      starts_on: "2027-01-10",
+      ends_on: "2027-01-16",
+      returns_on: "2027-01-17",
+      starts_at: "2027-01-09T15:00:00Z",
+      ends_at: "2027-01-16T15:00:00Z",
+      message: "大会の引率です。",
+      created_at: "2027-01-02T03:00:00Z",
+      updated_at: "2027-01-02T03:00:00Z",
+    };
+    const LIST = {
+      notices: [NOTICE],
+      earliest_starts_on: "2027-01-02",
+      latest_starts_on: "2028-01-02",
+      max_days: 31,
+      max_message_length: 100,
+    };
+    const BODY = { starts_on: "2027-01-10", ends_on: "2027-01-16", message: "大会の引率です。" };
+
+    test("listMyCoachTimeOffNotices はトークンを付けて GET /api/coaches/me/time-off-notices を呼び、日付の下限・上限・日数・字数ごと返す", async () => {
+      const { api, fetchMock } = setup(json(200, LIST));
+      const result = await api.listMyCoachTimeOffNotices();
+      expect(result).toMatchObject({ ok: true, data: LIST });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("GET");
+      expect(new URL(request.url).pathname).toBe("/api/coaches/me/time-off-notices");
+      expect(request.headers.get("Authorization")).toBe("Bearer mock.coach.abc");
+    });
+
+    test("createMyCoachTimeOffNotice は POST /api/coaches/me/time-off-notices に始まり・終わり・ひとことを送り、残した予告を返す", async () => {
+      const { api, fetchMock } = setup(json(201, NOTICE));
+      const result = await api.createMyCoachTimeOffNotice(BODY);
+      expect(result).toMatchObject({ ok: true, data: NOTICE });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("POST");
+      expect(new URL(request.url).pathname).toBe("/api/coaches/me/time-off-notices");
+      expect(await request.json()).toEqual(BODY);
+    });
+
+    test("updateMyCoachTimeOffNotice は PUT /api/coaches/me/time-off-notices/{notice_id} に全部を置き換える本文を送る", async () => {
+      const { api, fetchMock } = setup(json(200, NOTICE));
+      const result = await api.updateMyCoachTimeOffNotice(NOTICE_ID, BODY);
+      expect(result).toMatchObject({ ok: true, data: NOTICE });
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("PUT");
+      expect(new URL(request.url).pathname).toBe(`/api/coaches/me/time-off-notices/${NOTICE_ID}`);
+      expect(await request.json()).toEqual(BODY);
+    });
+
+    test("withdrawMyCoachTimeOffNotice は DELETE /api/coaches/me/time-off-notices/{notice_id} を呼び、本文の無い 204 を成功として返す", async () => {
+      const { api, fetchMock } = setup(new Response(null, { status: 204 }));
+      const result = await api.withdrawMyCoachTimeOffNotice(NOTICE_ID);
+      expect(result.ok).toBe(true);
+      const request = fetchMock.mock.calls[0]![0];
+      expect(request.method).toBe("DELETE");
+      expect(new URL(request.url).pathname).toBe(`/api/coaches/me/time-off-notices/${NOTICE_ID}`);
+      expect(request.headers.get("Authorization")).toBe("Bearer mock.coach.abc");
+    });
+
+    test.each([
+      ["time_off_notice_overlaps", "ほかの予告と期間が重なっています。重なる予告を直すか、期間を変えてください。"],
+      ["time_off_notice_started", "お休みが始まったので、始まりの日は変えられません。"],
+      ["time_off_notice_ended", "この予告はもう終わっています。"],
+    ])("409 %s は code を残し、日本語の文言にする", async (code, message) => {
+      const { api } = setup(json(409, { code, message: "conflict" }));
+      expect(await api.updateMyCoachTimeOffNotice(NOTICE_ID, BODY)).toEqual({ ok: false, code, message });
+    });
+
+    test("withdrawMyCoachTimeOffNotice の 409 time_off_notice_ended は失敗として返す", async () => {
+      const { api } = setup(json(409, { code: "time_off_notice_ended", message: "ended" }));
+      const result = await api.withdrawMyCoachTimeOffNotice(NOTICE_ID);
+      expect(result).toMatchObject({ ok: false, code: "time_off_notice_ended" });
+    });
+  });
 });
+

@@ -23,6 +23,8 @@ export async function call<T>(
     const offset = clockOffsetMs(response?.headers.get("Date"), sentAt, Date.now());
     const clock = offset === undefined ? {} : { clockOffsetMs: offset };
     if (data !== undefined) return { ok: true, data, ...clock };
+    // 本文の無い成功（204）。エラーの本文が無く、HTTP として成功のときだけ成功にする
+    if (error === undefined && response?.ok) return { ok: true, data: undefined as T, ...clock };
     const code = errorCode(error);
     return { ok: false, message: errorMessage(error), ...(code === undefined ? {} : { code }), ...clock };
   } catch {

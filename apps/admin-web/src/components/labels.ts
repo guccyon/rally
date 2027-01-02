@@ -156,7 +156,12 @@ export function formatDay(value: string): string {
 
 /** 契約の date-time の日本時間の日付を「10/28（水）」の形で表示する（年は出さない）。 */
 export function formatMonthDay(value: string): string {
-  const [year, month, day] = toJstDate(value).split("-").map(Number) as [number, number, number];
+  return formatMonthDayOfDate(toJstDate(value));
+}
+
+/** 契約の日付（YYYY-MM-DD）を「10/28（水）」の形で表示する（年は出さない。日付はそのまま読み、時刻の変換はしない）。 */
+export function formatMonthDayOfDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number) as [number, number, number];
   const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
   return `${month}/${day}（${weekday}）`;
 }

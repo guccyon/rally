@@ -141,6 +141,22 @@ export function coachApi(client: ApiClient) {
           },
         }),
       ),
+    listMyCoachTimeOffNotices: () => call(() => client.GET("/coaches/me/time-off-notices")),
+    createMyCoachTimeOffNotice: (body: Schemas["SaveCoachTimeOffNoticeRequest"]) =>
+      call(() => client.POST("/coaches/me/time-off-notices", { body })),
+    updateMyCoachTimeOffNotice: (noticeId: string, body: Schemas["SaveCoachTimeOffNoticeRequest"]) =>
+      call(() =>
+        client.PUT("/coaches/me/time-off-notices/{notice_id}", {
+          params: { path: { notice_id: noticeId } },
+          body,
+        }),
+      ),
+    withdrawMyCoachTimeOffNotice: (noticeId: string) =>
+      call(() =>
+        client.DELETE("/coaches/me/time-off-notices/{notice_id}", {
+          params: { path: { notice_id: noticeId } },
+        }),
+      ),
   };
 }
 
