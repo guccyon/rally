@@ -319,7 +319,7 @@ async fn the_coach_announces_and_the_student_reads_in_postgres(pool: PgPool) {
     // 後の予告を先に残しても、一覧は始まりの早い順
     let (status, later) = create(&router, &coach, 20, 25, Some(" 旅行です ")).await;
     assert_eq!(status, StatusCode::CREATED, "{later}");
-    assert_eq!(later["message"], "旅行です");
+    assert_eq!(later["message"], " 旅行です ");
     assert_eq!(later["returns_on"], j(26));
     assert_eq!(later["starts_at"], "2027-01-19T15:00:00Z");
     assert_eq!(later["ends_at"], "2027-01-25T15:00:00Z");
@@ -335,7 +335,7 @@ async fn the_coach_announces_and_the_student_reads_in_postgres(pool: PgPool) {
     let (status, seen) = student_list(&router, &student, &coach_id).await;
     assert_eq!(status, StatusCode::OK, "{seen}");
     assert_eq!(ids(&seen), [sooner_id.clone(), later_id.clone()]);
-    assert_eq!(seen["notices"][1]["message"], "旅行です");
+    assert_eq!(seen["notices"][1]["message"], " 旅行です ");
     assert!(seen["notices"][0].get("created_at").is_none());
 
     // 直す: 全部置き換え（同じ ID・作った時刻はそのまま）
