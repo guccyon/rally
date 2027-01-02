@@ -71,3 +71,228 @@ impl BookingLateness {
         self.notified_at
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, SystemTime};
+
+    use crate::{
+        catalog::Sport,
+        identity::AccountId,
+        scheduling::{BookingStatus, Slot, SlotId, SlotSeats, SlotStatus},
+    };
+
+    use super::*;
+
+    const STUDENT: AccountId = AccountId::from_u128(1);
+    const OTHER_STUDENT: AccountId = AccountId::from_u128(2);
+    const COACH: AccountId = AccountId::from_u128(7);
+    const BOOKING: BookingId = BookingId::from_u128(100);
+
+    fn secs(s: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(s)
+    }
+
+    /// 開始（10 時）。2 時間前は 8 時。
+    const START: u64 = 10 * 3600;
+    const TWO_HOURS: u64 = 2 * 3600;
+
+    fn minutes(m: u32) -> LatenessMinutes {
+        LatenessMinutes::new(m).unwrap()
+    }
+
+    /// 10 時開始のレッスンの予約（`STUDENT` のもの）。
+    fn booking(status: BookingStatus) -> Booking {
+        let slot = Slot::restore(
+            SlotId::from_u128(1),
+            COACH,
+            Sport::Tennis,
+            secs(START),
+            secs(START + 3600),
+            SlotStatus::Open,
+            SlotSeats::default(),
+        )
+        .unwrap();
+        Booking::restore(
+            BOOKING,
+            STUDENT,
+            &slot,
+            false,
+            status,
+            secs(0),
+            (status == BookingStatus::Confirmed).then(|| secs(1)),
+            (status == BookingStatus::Cancelled).then(|| secs(3)),
+        )
+    }
+
+    #[test]
+    fn notifiable_window_exists_only_for_confirmed() {
+        let confirmed = booking(BookingStatus::Confirmed);
+        assert_eq!(
+            BookingLateness::notifiable_from(&confirmed),
+            Some(secs(START - TWO_HOURS))
+        );
+        assert_eq!(
+            BookingLateness::notifiable_until(&confirmed),
+            Some(secs(START))
+        );
+        for status in [BookingStatus::Pending, BookingStatus::Cancelled] {
+            let b = booking(status);
+            assert_eq!(BookingLateness::notifiable_from(&b), None, "{status:?}");
+            assert_eq!(BookingLateness::notifiable_until(&b), None, "{status:?}");
+        }
+    }
+
+    #[test]
+    fn notify_succeeds_exactly_two_hours_before_and_until_the_last_second() {
+        let b = booking(BookingStatus::Confirmed);
+        for now in [START - TWO_HOURS, START - 3600, START - 1] {
+            let l = BookingLateness::notify(&b, STUDENT, minutes(15), secs(now))
+                .unwrap_or_else(|e| panic!("now={now}: {e:?}"));
+            assert_eq!(l.booking_id(), BOOKING);
+            assert_eq!(l.minutes(), minutes(15));
+            assert_eq!(l.notified_at(), secs(now), "知らせた時刻は now");
+        }
+    }
+
+    #[test]
+    fn notify_one_second_before_the_window_is_not_yet_notifiable() {
+        let b = booking(BookingStatus::Confirmed);
+        for now in [0, START - TWO_HOURS - 1] {
+            assert_eq!(
+                BookingLateness::notify(&b, STUDENT, minutes(5), secs(now)),
+                Err(BookingLatenessError::NotYetNotifiable),
+                "now={now}"
+            );
+        }
+    }
+
+    #[test]
+    fn notify_at_the_start_and_after_is_already_started() {
+        let b = booking(BookingStatus::Confirmed);
+        for now in [START, START + 1, START + 100_000] {
+            assert_eq!(
+                BookingLateness::notify(&b, STUDENT, minutes(30), secs(now)),
+                Err(BookingLatenessError::AlreadyStarted),
+                "now={now}"
+            );
+        }
+    }
+
+    #[test]
+    fn notify_rejects_pending_and_cancelled_as_invalid_state() {
+        for status in [BookingStatus::Pending, BookingStatus::Cancelled] {
+            let b = booking(status);
+            assert_eq!(
+                BookingLateness::notify(&b, STUDENT, minutes(10), secs(START - 3600)),
+                Err(BookingLatenessError::InvalidBookingState),
+                "{status:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn notify_checks_owner_then_state_then_started_then_too_early() {
+        // 本人でなければ、ほかがすべて断る条件でも NotOwner
+        for status in [
+            BookingStatus::Pending,
+            BookingStatus::Confirmed,
+            BookingStatus::Cancelled,
+        ] {
+            for now in [0, START - 3600, START, START + 1] {
+                assert_eq!(
+                    BookingLateness::notify(&booking(status), OTHER_STUDENT, minutes(5), secs(now)),
+                    Err(BookingLatenessError::NotOwner),
+                    "{status:?} now={now}"
+                );
+            }
+        }
+        // 状態が開始後・2 時間前より前より先
+        for status in [BookingStatus::Pending, BookingStatus::Cancelled] {
+            for now in [0, START, START + 1] {
+                assert_eq!(
+                    BookingLateness::notify(&booking(status), STUDENT, minutes(5), secs(now)),
+                    Err(BookingLatenessError::InvalidBookingState),
+                    "{status:?} now={now}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ensure_withdrawable_allows_pending_and_confirmed_before_the_start() {
+        for status in [BookingStatus::Pending, BookingStatus::Confirmed] {
+            let b = booking(status);
+            // 2 時間前より前でも、開始時刻の 1 秒前までは取り消せる
+            for now in [0, START - TWO_HOURS - 1, START - 1] {
+                assert_eq!(
+                    BookingLateness::ensure_withdrawable(&b, STUDENT, secs(now)),
+                    Ok(()),
+                    "{status:?} now={now}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ensure_withdrawable_rejects_cancelled_as_invalid_state() {
+        assert_eq!(
+            BookingLateness::ensure_withdrawable(
+                &booking(BookingStatus::Cancelled),
+                STUDENT,
+                secs(START - 3600)
+            ),
+            Err(BookingLatenessError::InvalidBookingState)
+        );
+    }
+
+    #[test]
+    fn ensure_withdrawable_is_already_started_at_the_start_and_after() {
+        for status in [BookingStatus::Pending, BookingStatus::Confirmed] {
+            for now in [START, START + 1] {
+                assert_eq!(
+                    BookingLateness::ensure_withdrawable(&booking(status), STUDENT, secs(now)),
+                    Err(BookingLatenessError::AlreadyStarted),
+                    "{status:?} now={now}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ensure_withdrawable_checks_owner_then_state_then_started() {
+        for status in [
+            BookingStatus::Pending,
+            BookingStatus::Confirmed,
+            BookingStatus::Cancelled,
+        ] {
+            assert_eq!(
+                BookingLateness::ensure_withdrawable(
+                    &booking(status),
+                    OTHER_STUDENT,
+                    secs(START + 1)
+                ),
+                Err(BookingLatenessError::NotOwner),
+                "{status:?}"
+            );
+        }
+        // キャンセル済みで開始後 → 状態が先
+        assert_eq!(
+            BookingLateness::ensure_withdrawable(
+                &booking(BookingStatus::Cancelled),
+                STUDENT,
+                secs(START + 1)
+            ),
+            Err(BookingLatenessError::InvalidBookingState)
+        );
+    }
+
+    #[test]
+    fn restore_keeps_values_without_checking_rules() {
+        let l = BookingLateness::restore(BOOKING, minutes(20), secs(5));
+        assert_eq!(
+            (l.booking_id(), l.minutes().get(), l.notified_at()),
+            (BOOKING, 20, secs(5))
+        );
+    }
+}

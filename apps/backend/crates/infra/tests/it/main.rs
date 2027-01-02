@@ -20,6 +20,7 @@ mod object_store_behavior_event_log;
 mod pg_account_repository;
 mod pg_announcement_draft_repository;
 mod pg_announcement_repository;
+mod pg_booking_lateness_repository;
 mod pg_booking_lesson_goal_repository;
 mod pg_booking_practice_repository;
 mod pg_booking_repository;
