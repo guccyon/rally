@@ -123,6 +123,7 @@ void main() {
         'submitLessonReview',
         'listCoachesForStudent',
         'getCoachProfile',
+        'listCoachTimeOffNotices',
         'getCoachReviewSummary',
         'listCoachReviews',
         'listCoachLessonMenus',
@@ -853,5 +854,104 @@ void main() {
         (((ok['content'] as YamlMap)['application/json'] as YamlMap)['schema']
             as YamlMap);
     expect(refOf(schema), '#/components/schemas/MyVideoList');
+  });
+
+  // 休みの予告（coach_time_off_notice。t-836）の契約。models.dart は続きのタスクで作るので、ここは契約の形だけを固める
+  group('休みの予告の契約（listCoachTimeOffNotices）', () {
+    /// スキーマから $ref を辿り、届くスキーマ名と type を集める
+    void walk(Object? node, Set<String> names, Set<String> types) {
+      if (node is! YamlMap) return;
+      final r = node[r'$ref'];
+      if (r is String) {
+        final name = r.split('/').last;
+        if (names.add(name)) walk(schemas[name], names, types);
+        return;
+      }
+      final t = node['type'];
+      if (t is String) types.add(t);
+      if (t is YamlList) types.addAll(t.cast<String>());
+      final props = node['properties'];
+      if (props is YamlMap) {
+        for (final v in props.values) {
+          walk(v, names, types);
+        }
+      }
+      walk(node['items'], names, types);
+    }
+
+    final paths = spec['paths'] as YamlMap;
+    final operation = ((paths['/coaches/{coach_id}/time-off-notices']
+        as YamlMap)['get'] as YamlMap);
+
+    test('GET /coaches/{coach_id}/time-off-notices の操作と応答', () {
+      expect(operation['operationId'], 'listCoachTimeOffNotices');
+      expect(operation['x-context'], 'scheduling');
+      expect(operation['x-analytics-events'], isEmpty);
+      expect(
+        (operation['responses'] as YamlMap).keys.toList()..sort(),
+        ['200', '401', '403', '404'],
+      );
+      final ok = (operation['responses'] as YamlMap)['200'] as YamlMap;
+      final schema = ((ok['content'] as YamlMap)['application/json']
+          as YamlMap)['schema'] as YamlMap;
+      expect(refOf(schema), '#/components/schemas/CoachTimeOffNoticeList');
+    });
+
+    test('CoachTimeOffNotice の項目が契約と完全に一致し、created_at・updated_at が無い', () {
+      expect(propertiesOf('CoachTimeOffNotice'), [
+        'notice_id',
+        'starts_on',
+        'ends_on',
+        'returns_on',
+        'starts_at',
+        'ends_at',
+        'message',
+      ]);
+      expect(requiredOf('CoachTimeOffNotice'), [
+        'notice_id',
+        'starts_on',
+        'ends_on',
+        'returns_on',
+        'starts_at',
+        'ends_at',
+      ]);
+      final props = propertiesOf('CoachTimeOffNotice');
+      expect(props, isNot(contains('created_at')));
+      expect(props, isNot(contains('updated_at')));
+      final message = ((schemas['CoachTimeOffNotice'] as YamlMap)['properties']
+          as YamlMap)['message'] as YamlMap;
+      expect((message['type'] as YamlList).cast<String>(), ['string', 'null']);
+    });
+
+    test('CoachTimeOffNoticeList は notices だけで、届くスキーマに真偽の項目が無い', () {
+      expect(propertiesOf('CoachTimeOffNoticeList'), ['notices']);
+      expect(requiredOf('CoachTimeOffNoticeList'), ['notices']);
+      final names = <String>{};
+      final types = <String>{};
+      walk(schemas['CoachTimeOffNoticeList'], names, types);
+      expect(names, {'CoachTimeOffNotice'});
+      expect(types, isNot(contains('boolean')));
+    });
+
+    test('getCoachProfile の応答と ErrorCode は変わらない', () {
+      expect(propertiesOf('CoachProfile'), [
+        'coach_id',
+        'display_name',
+        'bio',
+        'sports',
+        'is_favorite',
+      ]);
+      expect(requiredOf('CoachProfile'), [
+        'coach_id',
+        'display_name',
+        'bio',
+        'sports',
+        'is_favorite',
+      ]);
+      expect(
+        enumOf('ErrorCode').where((c) => c.contains('time_off')),
+        isEmpty,
+      );
+    });
   });
 }

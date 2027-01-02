@@ -2668,6 +2668,204 @@ paths:
         "422":
           $ref: "#/components/responses/UnprocessableEntity"
 
+  /coaches/me/time-off-notices:
+    get:
+      operationId: listMyCoachTimeOffNotices
+      summary: 自分の休みの予告の一覧（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+        空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+
+        - 自分の、終わっていない予告（`ends_at` が今より後のもの）を `starts_at` の早い順に返す。0 件は空の配列
+        - 日付（`starts_on`・`ends_on`・`returns_on`）は日本時間で、始まりと終わりを含む。`returns_on` は終わりの日の翌日で、サーバーが出す
+        - 画面が送る前に日付を確かめるための値も返す: `earliest_starts_on`（今日。日本時間）・`latest_starts_on`（今日 + 365 日）・`max_days`（31）・
+          `max_message_length`（100）。画面はこの値で確かめ、日本時間の日付の計算も 31・100 の数も自前で持たない
+        - 「お休み中か」は真偽で返さない。`starts_at` 以降かどうかを、サーバーの時計に合わせた今と画面が比べる
+        - 照会だけで、何も保存しない
+
+        行動イベントは発火しない。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      x-deprecated-roles:
+        - role: coach
+          x-deprecated-at: "2026-11-11"
+          description: |
+            コーチの画面は移行中だけ admin-web にある（docs/adr/0011-entrance-split-coach-app-admin-web.md）。この操作は coach-app の画面が
+            できたら同じ形で移す（docs/adr/0027-coach-time-off-notice.md の申し送り）。90 日（2027-02-09）たち、コーチの画面が coach-app に
+            移り終わったら、admin-web のコーチの入口とあわせて消す
+      responses:
+        "200":
+          description: 自分の終わっていない休みの予告
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachTimeOffNoticeList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createMyCoachTimeOffNotice
+      summary: 休みの予告を残す（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+        空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+
+        断る順（上から。最初に当たったもので断る）:
+
+        1. 401 / 403
+        2. 422 `validation_failed`: 本文の形・日付の形・ひとことが 100 字を超える
+        3. 422 `validation_failed`（`message` に理由）: 終わりの日が始まりの日より前・期間が 31 日を超える（始まりと終わりを含めて数える）・
+           始まりの日が今日（日本時間）より前・始まりの日が今日から 1 年（365 日）より先
+        4. 409 `time_off_notice_overlaps`: 自分の、終わっていない予告と期間が 1 日でも重なる（隣り合う日付はよい）。同時に 2 件残しても重ならない
+           （コーチごとに直列にして確かめる）。入力の形でなく「今ある予告」で断るので 422 でなく 409
+
+        - ひとこと（`message`）は任意。前後の空白を除いて空なら「なし」として null で持つ。上限はコードポイントの数
+        - 残せたら 201 と `CoachTimeOffNotice`。保存した瞬間から、コーチの紹介を開いた生徒全員が読める（下書き・限定公開は無い）。
+          終わりの日が過ぎれば自動で消える
+        - 1 人が持てる件数に上限は無い（期間が重ならないかぎり）
+
+        行動イベントは発火しない。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      x-deprecated-roles:
+        - role: coach
+          x-deprecated-at: "2026-11-11"
+          description: |
+            コーチの画面は移行中だけ admin-web にある（docs/adr/0011-entrance-split-coach-app-admin-web.md）。この操作は coach-app の画面が
+            できたら同じ形で移す（docs/adr/0027-coach-time-off-notice.md の申し送り）。90 日（2027-02-09）たち、コーチの画面が coach-app に
+            移り終わったら、admin-web のコーチの入口とあわせて消す
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCoachTimeOffNoticeRequest"
+      responses:
+        "201":
+          description: 残した休みの予告
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachTimeOffNotice"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /coaches/me/time-off-notices/{notice_id}:
+    put:
+      operationId: updateMyCoachTimeOffNotice
+      summary: 休みの予告を直す（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+        空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+
+        本文は全部を置き換える（始まりの日・終わりの日・ひとこと）。版（`revision`）は持たず、後勝ち。
+
+        断る順（上から。最初に当たったもので断る）:
+
+        1. 401 / 403
+        2. 404 `not_found`: `notice_id` が UUID でない
+        3. 422 `validation_failed`: 本文の形・日付の形・ひとことが 100 字を超える
+        4. 404 `not_found`: 無い・ほかのコーチの予告（あることを明かさない）
+        5. 409 `time_off_notice_ended`: 終わった予告（戻る日の 0 時を過ぎたもの）。直せない。画面は一覧を読み直す
+        6. 409 `time_off_notice_started`: お休み中（`starts_at` 以降）に、直せる範囲の外を変えた。範囲は事業主が選んだ案で決まる（docs/adr/0027-coach-time-off-notice.md）:
+           案 A（採用）は終わりの日とひとこと。`starts_on` を今と違う日にしたら断る。案 B は終わりの日だけ（`starts_on` か `message` を変えたら断る）、案 C は直せない（お休み中の PUT はすべて断る）。
+           これからの予告は全部直せる。画面が開いている間にお休みが始まったときに返る
+        7. 422 `validation_failed`（`message` に理由）: 終わりの日が始まりの日より前・期間が 31 日を超える（お休み中は元の始まりの日から数える）・
+           始まりの日が今日より前（これからの予告を直すとき）・始まりの日が今日から 1 年（365 日）より先・お休み中に終わりの日が今日より前
+        8. 409 `time_off_notice_overlaps`: 自分の、ほかの終わっていない予告と期間が重なる（自分自身は除く）
+
+        - 早く戻る（お休み中に終わりの日を今日にする）・延ばすことはできる。終わりの日を昨日以前にしたい（やめたい）ときは取り消す
+        - 応答は直したあとの `CoachTimeOffNotice`
+
+        行動イベントは発火しない。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      x-deprecated-roles:
+        - role: coach
+          x-deprecated-at: "2026-11-11"
+          description: |
+            コーチの画面は移行中だけ admin-web にある（docs/adr/0011-entrance-split-coach-app-admin-web.md）。この操作は coach-app の画面が
+            できたら同じ形で移す（docs/adr/0027-coach-time-off-notice.md の申し送り）。90 日（2027-02-09）たち、コーチの画面が coach-app に
+            移り終わったら、admin-web のコーチの入口とあわせて消す
+      parameters:
+        - $ref: "#/components/parameters/TimeOffNoticeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveCoachTimeOffNoticeRequest"
+      responses:
+        "200":
+          description: 直したあとの休みの予告
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CoachTimeOffNotice"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    delete:
+      operationId: withdrawMyCoachTimeOffNotice
+      summary: 休みの予告を取り消す（コーチ）
+      description: |
+        コーチの役割のトークンだけが呼べる（本部・生徒は 403）。予告は持ち主のコーチ本人だけが読み書きできる（対象はトークンのコーチ ID でだけ引く）。
+        本部の「コーチのお休み」（`startCoachLeave`。glossary の coach_leave）とは別の概念で、型・表・エラーコードを共有しない。予告は予約・枠・
+        空き枠の検索・コーチを探す一覧・本部のお休みに何も効かせない。通知は送らない。ひとことをログに出さない。
+
+        取り消すと行ごと消える（「取り消した」という状態は持たない）。入れ直すときは新しい予告として残す。確認のダイアログは挟まない。
+
+        断る順:
+
+        1. 401 / 403
+        2. `notice_id` が無い・ほかのコーチの・UUID でないときは、何も消さず 204（何度取り消しても同じ。遅れの知らせの取り消し `withdrawMyBookingLateness` と同じ冪等。
+           画面の 2 回押し・2 つの画面で失敗を出さないため）
+        3. 409 `time_off_notice_ended`: 終わった予告は消さない
+        4. これから・お休み中なら行を消して 204（お休み中でも取り消せる）
+
+        行動イベントは発火しない。
+      tags: [scheduling]
+      x-context: scheduling
+      x-analytics-events: []
+      x-deprecated-roles:
+        - role: coach
+          x-deprecated-at: "2026-11-11"
+          description: |
+            コーチの画面は移行中だけ admin-web にある（docs/adr/0011-entrance-split-coach-app-admin-web.md）。この操作は coach-app の画面が
+            できたら同じ形で移す（docs/adr/0027-coach-time-off-notice.md の申し送り）。90 日（2027-02-09）たち、コーチの画面が coach-app に
+            移り終わったら、admin-web のコーチの入口とあわせて消す
+      parameters:
+        - $ref: "#/components/parameters/TimeOffNoticeId"
+      responses:
+        "204":
+          description: 取り消した（または、取り消す予告が無かった）
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
   /lesson-menus:
     get:
       operationId: listLessonMenus
@@ -4565,6 +4763,14 @@ components:
       in: path
       required: true
       description: コーチの定型文の ID
+      schema:
+        type: string
+        format: uuid
+    TimeOffNoticeId:
+      name: notice_id
+      in: path
+      required: true
+      description: コーチの休みの予告の ID
       schema:
         type: string
         format: uuid
@@ -7809,6 +8015,93 @@ components:
           minimum: 1
           description: 1 人が持てる件数（今は 30）。画面の文言はこの値を使い、30 を書き込まない
 
+    SaveCoachTimeOffNoticeRequest:
+      type: object
+      description: |
+        休みの予告を残す・直すときの本文（`createMyCoachTimeOffNotice`・`updateMyCoachTimeOffNotice`。直すときは全部を置き換える）。
+        日付は日本時間で、始まりと終わりを含む
+      required: [starts_on, ends_on]
+      properties:
+        starts_on:
+          type: string
+          format: date
+          description: 始まりの日（日本時間。含む）。今日から今日 + 365 日まで
+        ends_on:
+          type: string
+          format: date
+          description: 終わりの日（日本時間。含む）。始まりの日以降で、期間は 31 日まで
+        message:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+          description: 生徒へのひとこと（任意）。前後の空白を除いて空なら「なし」として null で持つ。上限はコードポイントの数
+
+    CoachTimeOffNotice:
+      type: object
+      description: |
+        コーチが前もって残した休みの予告 1 件（glossary の coach_time_off_notice）。student-app の `CoachTimeOffNotice` とは別に定義する
+        （生徒側は `created_at`・`updated_at` を載せない）。「お休み中か」などの真偽の項目は持たない
+      required: [notice_id, starts_on, ends_on, returns_on, starts_at, ends_at, message, created_at, updated_at]
+      properties:
+        notice_id:
+          type: string
+          format: uuid
+        starts_on:
+          type: string
+          format: date
+        ends_on:
+          type: string
+          format: date
+        returns_on:
+          type: string
+          format: date
+          description: 戻る日 = 終わりの日の翌日（サーバーが出す。画面は数え直さない）
+        starts_at:
+          type: string
+          format: date-time
+          description: 始まりの日の 0 時（日本時間）。この時刻ちょうど以降は「お休み中」
+        ends_at:
+          type: string
+          format: date-time
+          description: 戻る日の 0 時（日本時間）。この時刻より前まで見える
+        message:
+          type:
+            - string
+            - "null"
+          description: 生徒へのひとこと。無い・null は「ひとことなし」
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CoachTimeOffNoticeList:
+      type: object
+      description: 自分の終わっていない休みの予告の一覧と、画面が送る前に確かめるための値（`listMyCoachTimeOffNotices`）
+      required: [notices, earliest_starts_on, latest_starts_on, max_days, max_message_length]
+      properties:
+        notices:
+          type: array
+          description: 終わっていないものだけ。`starts_at` の早い順
+          items:
+            $ref: "#/components/schemas/CoachTimeOffNotice"
+        earliest_starts_on:
+          type: string
+          format: date
+          description: 今日（日本時間）。新しく残す・これからの予告を直すときの始まりの日の下限
+        latest_starts_on:
+          type: string
+          format: date
+          description: 今日 + 365 日。始まりの日の上限
+        max_days:
+          type: integer
+          description: 期間の上限の日数（31。始まりと終わりを含めて数える）
+        max_message_length:
+          type: integer
+          description: ひとことの上限（100。コードポイントの数）
+
     CoachReplyPhrase:
       type: object
       description: コーチが返信で呼び出すために残す自分だけの文（glossary の coach_reply_phrase）
@@ -7902,6 +8195,9 @@ components:
         - note_revision_conflict
         - reply_phrase_limit_reached
         - reply_phrase_revision_conflict
+        - time_off_notice_overlaps
+        - time_off_notice_started
+        - time_off_notice_ended
 
     Error:
       type: object

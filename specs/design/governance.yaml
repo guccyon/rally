@@ -3,7 +3,7 @@
 schema_version: "0.1"
 status: draft
 section: governance
-version: 0.16.0    # 正本の版。semver。破る変更（名前・値の削除や意味の変更）は major、足すのは minor、文の直しは patch
+version: 0.17.0    # 正本の版。semver。破る変更（名前・値の削除や意味の変更）は major、足すのは minor、文の直しは patch
 
 lifecycle:
   stages:
@@ -126,6 +126,14 @@ changelog:
   file: specs/design/CHANGELOG.md
   format: 版・日付・変えたもの・理由・効く画面（screens.ts と capture_test.dart の画面の id）・承認（工場か人）
   entries:   # 直近の版だけ。全文は specs/design/CHANGELOG.md
+    - version: 0.17.0
+      date: "2027-01-02"
+      change: >-
+        components.yaml の date_field の use に「入力フォームにも使う」の 1 文を足した（絞り込み用だった日付の欄を、コーチの「休みの予告」の入力に使う）。部品・トークン・variants・誤りの文は変えていない。content.yaml の glossary_mapping に coach_time_off_notice を足した
+      reason: >-
+        t-836（tk-159）。コーチが休む期間を前もって残す入力フォームに日付の期間の欄が要り、新しい部品を作らず date_field を使う（K-0013）。絞り込み用の記述のままだと、入力に使うのが部品の範囲外に読める
+      affects: admin-web のコーチの「予約枠」タブの「休みの予告」（画面は tk-164 で足す。今はキャプチャの一覧に無い）
+      approved_by: 工場（部品の use の 1 文と用語の写し。must はない）
     - version: 0.16.0
       date: "2026-12-30"
       change: >-
