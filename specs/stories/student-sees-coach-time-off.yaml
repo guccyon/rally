@@ -45,5 +45,5 @@ touches:
     - student-app.listCoachTimeOffNotices
 origin:
   issues: ["guccyon/rally#1947"]
-  note: "コーチが、しばらくレッスンを休む期間を、前もって生徒に知らせられるようにする（tk-159 / t-836 の設計書 §5.4・§6。決定は docs/adr/0027-coach-time-off-notice.md）"
+  note: "コーチが、しばらくレッスンを休む期間を、前もって生徒に知らせられるようにする（tk-159 / t-836 の設計書 §5.4・§6。決定は docs/adr/0028-coach-time-off-notice.md）"
 status: active

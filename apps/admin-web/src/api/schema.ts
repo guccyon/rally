@@ -1718,7 +1718,7 @@ export interface paths {
          *     3. 422 `validation_failed`: 本文の形・日付の形・ひとことが 100 字を超える
          *     4. 404 `not_found`: 無い・ほかのコーチの予告（あることを明かさない）
          *     5. 409 `time_off_notice_ended`: 終わった予告（戻る日の 0 時を過ぎたもの）。直せない。画面は一覧を読み直す
-         *     6. 409 `time_off_notice_started`: お休み中（`starts_at` 以降）に、直せる範囲の外を変えた。範囲は事業主が選んだ案で決まる（docs/adr/0027-coach-time-off-notice.md）:
+         *     6. 409 `time_off_notice_started`: お休み中（`starts_at` 以降）に、直せる範囲の外を変えた。範囲は事業主が選んだ案で決まる（docs/adr/0028-coach-time-off-notice.md）:
          *        案 A（採用）は終わりの日とひとこと。`starts_on` を今と違う日にしたら断る。案 B は終わりの日だけ（`starts_on` か `message` を変えたら断る）、案 C は直せない（お休み中の PUT はすべて断る）。
          *        これからの予告は全部直せる。画面が開いている間にお休みが始まったときに返る
          *     7. 422 `validation_failed`（`message` に理由）: 終わりの日が始まりの日より前・期間が 31 日を超える（お休み中は元の始まりの日から数える）・

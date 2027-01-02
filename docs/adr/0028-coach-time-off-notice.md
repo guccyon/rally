@@ -1,7 +1,7 @@
-# ADR 0027: コーチが、休む期間を前もって生徒に知らせられるようにする（休みの予告は本部の「コーチのお休み」とは別の集約・お休み中に直せる範囲は事業主が選んだ案 A）
+# ADR 0028: コーチが、休む期間を前もって生徒に知らせられるようにする（休みの予告は本部の「コーチのお休み」とは別の集約・お休み中に直せる範囲は事業主が選んだ案 A）
 
-- 状態: 提案（工場）（2027-01-02、Issue #1947、設計書 t-836 版 2・ドメインモデル版 2。番号は 0026 まで使用済みで 0027 が空いていたので 0027。入れるときに使われていたら次の番号に読み替える）
-- 関係: ADR 0003（層）、ADR 0004（expand → 移行 → contract）、ADR 0010（次にやることはサーバーの状態から出す）、ADR 0011（コーチの画面は移るまで admin-web に残す）、ADR 0022（コーチごとの保存の直列。定型文の前例）、ADR 0026（遅れの知らせ。真偽を返さない・取り消しの冪等・コーチ向けは admin-web に足す、の前例）、`specs/contracts/api/admin-web/openapi.yaml` の `listMyCoachTimeOffNotices`・`createMyCoachTimeOffNotice`・`updateMyCoachTimeOffNotice`・`withdrawMyCoachTimeOffNotice`・`SaveCoachTimeOffNoticeRequest`・`CoachTimeOffNotice`・`CoachTimeOffNoticeList`・`ErrorCode` の `time_off_notice_overlaps`・`time_off_notice_started`・`time_off_notice_ended`、`specs/contracts/api/student-app/openapi.yaml` の `listCoachTimeOffNotices`・`CoachTimeOffNotice`・`CoachTimeOffNoticeList`、`specs/glossary.yaml` の `coach_time_off_notice`（と `coach_leave` の note）、`specs/design/content.yaml` の `glossary_mapping`、`specs/design/components.yaml` の `date_field`、`specs/stories/coach-announces-time-off.yaml`・`specs/stories/student-sees-coach-time-off.yaml`、カンプ `0027-coach-time-off-notice-comps.html`（デザイン t-837 の写し）
+- 状態: 提案（工場）（2027-01-02、Issue #1947、設計書 t-836 版 2・ドメインモデル版 2。0027 は tk-127（0027-student-chat-draft-on-device.md）が使ったので 0028）
+- 関係: ADR 0003（層）、ADR 0004（expand → 移行 → contract）、ADR 0010（次にやることはサーバーの状態から出す）、ADR 0011（コーチの画面は移るまで admin-web に残す）、ADR 0022（コーチごとの保存の直列。定型文の前例）、ADR 0026（遅れの知らせ。真偽を返さない・取り消しの冪等・コーチ向けは admin-web に足す、の前例）、`specs/contracts/api/admin-web/openapi.yaml` の `listMyCoachTimeOffNotices`・`createMyCoachTimeOffNotice`・`updateMyCoachTimeOffNotice`・`withdrawMyCoachTimeOffNotice`・`SaveCoachTimeOffNoticeRequest`・`CoachTimeOffNotice`・`CoachTimeOffNoticeList`・`ErrorCode` の `time_off_notice_overlaps`・`time_off_notice_started`・`time_off_notice_ended`、`specs/contracts/api/student-app/openapi.yaml` の `listCoachTimeOffNotices`・`CoachTimeOffNotice`・`CoachTimeOffNoticeList`、`specs/glossary.yaml` の `coach_time_off_notice`（と `coach_leave` の note）、`specs/design/content.yaml` の `glossary_mapping`、`specs/design/components.yaml` の `date_field`、`specs/stories/coach-announces-time-off.yaml`・`specs/stories/student-sees-coach-time-off.yaml`、カンプ `0028-coach-time-off-notice-comps.html`（デザイン t-837 の写し）
 
 ## 背景
 
@@ -30,7 +30,7 @@
 
    - どの案でも、お休み中の予告の「取り消す」はそのまま出し、これからの予告の直し方（全部直せる）・生徒の欄・コーチの一覧の「お休み中」の出し方は変わらない。
    - 画面を開いたままお休みが始まり、直せる範囲の外を送って 409 `time_off_notice_started` が返ったとき（どの案でも同じ扱い）: フォームの `admin_notice` に、案 A・B は「お休みが始まったので、始まりの日は変えられません。」（案 B で送ったのがひとことなら「お休みが始まったので、ひとことは変えられません。」）、案 C は「お休みが始まったので、この予告はもう直せません。取り消すことはできます。」を出し、一覧を読み直す。入れた値は消さない。`errorMessage.ts` に入れる `time_off_notice_started` の文は案 A のもの。
-   - カンプ（デザイン t-837）01-06 の説明の文は、デザインの元では「…直せるのは終わりの日だけです。」（案 B の文）だった。写し（`0027-coach-time-off-notice-comps.html`）では、承認された案 A の文「…直せるのは終わりの日とひとことだけです。」に直してある。
+   - カンプ（デザイン t-837）01-06 の説明の文は、デザインの元では「…直せるのは終わりの日だけです。」（案 B の文）だった。写し（`0028-coach-time-off-notice-comps.html`）では、承認された案 A の文「…直せるのは終わりの日とひとことだけです。」に直してある。
 11. **デザインの検査の指摘への答え**（作るときの振る舞い。カンプを正にする）: 予告が 1 件以上あるとき、一覧の下に「休みを予告する」（2 件目以降の入口）を出す。取り消しの失敗はその行の下に「予告を取り消せませんでした。もう一度「取り消す」を押してください。」。お休み中の印は、カードの頭の太字の 1 行「お休み中」。空の表示も予告の行・フォームと同じ最大の幅（768px）に収める。「休みの予告」の見出しは「予約枠」の 1 段下（h3 の段・1 段小さい字）で、上の「毎週まとめて公開する」との間を xl（40px）空ける。`date_field` は「絞り込み」用の部品として書かれていたので、`components.yaml` の説明に「入力フォームにも使う」の 1 文を足した（部品は増やさない。デザインシステムの版 0.17.0）。
 12. **coach-app へ移すときに同じ形で写す**（下の申し送り）。
 
