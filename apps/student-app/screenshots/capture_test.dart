@@ -180,6 +180,38 @@ final screens = <Screen>[
     await tapText(t, 'コーチを探す');
     await tapText(t, Fixtures.coachListings.first.displayName);
   }),
+  // コーチに休みの予告がある（お休み中とこれからを 1 件ずつ。今は Fixtures.now = 日本時間 10/26 12:00）
+  Screen(
+    'coach-profile-time-off',
+    'コーチの紹介: お休みの予定',
+    (t) async {
+      await _register(t);
+      await tapText(t, 'コーチを探す');
+      await tapText(t, Fixtures.coachListings.first.displayName);
+    },
+    api: () => _api(
+      timeOffNotices: [
+        Fixtures.timeOffNotice(
+          noticeId: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1',
+          startsOn: '2026-10-24',
+          endsOn: '2026-10-28',
+          returnsOn: '2026-10-29',
+          startsAt: '2026-10-23T15:00:00Z',
+          endsAt: '2026-10-28T15:00:00Z',
+          message: '体調を整えて戻ります',
+        ),
+        Fixtures.timeOffNotice(
+          noticeId: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd2',
+          startsOn: '2026-11-10',
+          endsOn: '2026-11-16',
+          returnsOn: '2026-11-17',
+          startsAt: '2026-11-09T15:00:00Z',
+          endsAt: '2026-11-16T15:00:00Z',
+          message: null,
+        ),
+      ],
+    ),
+  ),
   Screen('slot-search', 'スロットを探す', (t) async {
     await _register(t);
     await tapText(t, 'スロットを探して予約する');
@@ -674,8 +706,10 @@ FakeStudentApi _api({
   bool subscribed = true,
   List<NextAction>? nextActions,
   List<MyVideo>? myVideos,
+  List<CoachTimeOffNotice>? timeOffNotices,
 }) => FakeStudentApi(
   failures: failures,
+  coachTimeOffNotices: timeOffNotices,
   myVideos: myVideos,
   nextActions: nextActions,
   myBookings: myBookings,

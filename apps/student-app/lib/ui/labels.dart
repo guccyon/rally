@@ -141,6 +141,9 @@ String _dayLabel(DateTime d) =>
 /// 端末のタイムゾーンで `M/D（曜）`。例: `10/30（金）`
 String dayLabel(DateTime value) => _dayLabel(value.toLocal());
 
+/// 暦の日付（タイムゾーンを持たない日付）を `M/D（曜）` にする。[dayLabel] と違い `toLocal` しない。例: `5/12（火）`
+String calendarDayLabel(DateTime date) => _dayLabel(date);
+
 String _clockLabel(DateTime d) =>
     '${d.hour}:${d.minute.toString().padLeft(2, '0')}';
 
