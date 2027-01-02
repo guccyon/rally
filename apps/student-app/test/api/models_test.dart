@@ -329,6 +329,91 @@ void main() {
     });
   });
 
+  group('CoachTimeOffNotice.fromJson', () {
+    final notice = {
+      'notice_id': 'n1',
+      'starts_on': '2026-05-12',
+      'ends_on': '2026-05-18',
+      'returns_on': '2026-05-19',
+      'starts_at': '2026-05-11T15:00:00Z',
+      'ends_at': '2026-05-18T15:00:00Z',
+      'message': '体調を整えて戻ります',
+    };
+
+    test('ひとこと・期間・戻る日・始まりと終わりの時刻を読む', () {
+      final parsed = CoachTimeOffNotice.fromJson(notice);
+      expect(parsed.noticeId, 'n1');
+      expect(parsed.message, '体調を整えて戻ります');
+      expect(parsed.startsAt, DateTime.utc(2026, 5, 11, 15));
+      expect(parsed.endsAt, DateTime.utc(2026, 5, 18, 15));
+    });
+
+    test('日付（starts_on・ends_on・returns_on）は暦の日付のまま読み、時刻や端末のタイムゾーンで 1 日ずれない', () {
+      final parsed = CoachTimeOffNotice.fromJson(notice);
+      for (final (date, y, m, d) in [
+        (parsed.startsOn, 2026, 5, 12),
+        (parsed.endsOn, 2026, 5, 18),
+        (parsed.returnsOn, 2026, 5, 19),
+      ]) {
+        expect((date.year, date.month, date.day), (y, m, d));
+      }
+    });
+
+    test('戻る日は returns_on をそのまま読む（ends_on + 1 日を数え直さない）', () {
+      // 月をまたぐ・うるう日の前後でも、サーバーの値のまま
+      final parsed = CoachTimeOffNotice.fromJson({
+        ...notice,
+        'starts_on': '2027-02-27',
+        'ends_on': '2027-02-28',
+        'returns_on': '2027-03-01',
+      });
+      expect(
+        (parsed.returnsOn.year, parsed.returnsOn.month, parsed.returnsOn.day),
+        (2027, 3, 1),
+      );
+      // 値がずれていても数え直さない
+      final odd = CoachTimeOffNotice.fromJson({
+        ...notice,
+        'returns_on': '2026-05-25',
+      });
+      expect(odd.returnsOn.day, 25);
+    });
+
+    test('message が null・項目が無いときは null（ひとことなし）', () {
+      expect(
+        CoachTimeOffNotice.fromJson({...notice, 'message': null}).message,
+        isNull,
+      );
+      final without = {...notice}..remove('message');
+      expect(CoachTimeOffNotice.fromJson(without).message, isNull);
+    });
+  });
+
+  group('CoachTimeOffNoticeList.fromJson', () {
+    Map<String, Object?> notice(String id, String startsOn) => {
+      'notice_id': id,
+      'starts_on': startsOn,
+      'ends_on': startsOn,
+      'returns_on': '2026-06-01',
+      'starts_at': '2026-05-31T15:00:00Z',
+      'ends_at': '2026-06-01T15:00:00Z',
+    };
+
+    test('notices を返った順のまま読む', () {
+      final list = CoachTimeOffNoticeList.fromJson({
+        'notices': [notice('a', '2026-06-01'), notice('b', '2026-05-12')],
+      });
+      expect(list.notices.map((n) => n.noticeId), ['a', 'b']);
+    });
+
+    test('0 件は空の一覧（エラーにしない）', () {
+      expect(
+        CoachTimeOffNoticeList.fromJson({'notices': <Object>[]}).notices,
+        isEmpty,
+      );
+    });
+  });
+
   group('Slot.fromJson', () {
     final slot = {
       'slot_id': 's1',
