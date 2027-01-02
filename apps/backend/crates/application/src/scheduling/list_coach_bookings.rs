@@ -288,9 +288,9 @@ mod tests {
         live_lesson::{SessionBooking, SessionId},
         profile::DisplayName,
         scheduling::{
-            BookingLessonGoal, BookingLessonGoalBody, BookingLessonGoalError, BookingPractice,
-            BookingPracticeBody, BookingPracticeError, SchedulingError, SlotCapacity, SlotId,
-            SlotSeats, SlotStatus,
+            BookingLateness, BookingLatenessError, BookingLessonGoal, BookingLessonGoalBody,
+            BookingLessonGoalError, BookingPractice, BookingPracticeBody, BookingPracticeError,
+            LatenessMinutes, SchedulingError, SlotCapacity, SlotId, SlotSeats, SlotStatus,
         },
     };
     use time::Month;
@@ -303,8 +303,9 @@ mod tests {
             InMemorySlotRepository,
         },
         scheduling::{
-            BookingLessonGoalRepository, BookingPracticeRepository, BookingRepository,
-            MarkBookingPracticeError, SaveBookingLessonGoalError, SaveBookingPracticeError,
+            BookingLatenessRepository, BookingLessonGoalRepository, BookingPracticeRepository,
+            BookingRepository, ChangeBookingLatenessError, MarkBookingPracticeError,
+            SaveBookingLessonGoalError, SaveBookingPracticeError,
         },
     };
 
@@ -1215,5 +1216,170 @@ mod tests {
         assert!(list.practices.is_empty());
         assert!(list.previous_practices.is_empty());
         assert!(list.practice_editable_from.is_empty());
+    }
+
+    /// 「遅れの知らせ」の保存先の代わり。持っている分から、渡された ID の分だけ返し、`find_many` の呼び出しを記録する。
+    #[derive(Clone, Default)]
+    struct RecordingLatenesses {
+        latenesses: BTreeMap<BookingId, BookingLateness>,
+        asked: Arc<Mutex<Vec<BTreeSet<BookingId>>>>,
+    }
+
+    impl BookingLatenessRepository for RecordingLatenesses {
+        async fn find_many(
+            &self,
+            booking_ids: &BTreeSet<BookingId>,
+        ) -> Result<BTreeMap<BookingId, BookingLateness>, Unavailable> {
+            self.asked.lock().unwrap().push(booking_ids.clone());
+            Ok(self
+                .latenesses
+                .iter()
+                .filter(|(id, _)| booking_ids.contains(id))
+                .map(|(id, lateness)| (*id, lateness.clone()))
+                .collect())
+        }
+
+        async fn save<F>(
+            &self,
+            _booking_id: BookingId,
+            _notify: F,
+        ) -> Result<BookingLateness, ChangeBookingLatenessError>
+        where
+            F: FnOnce(&Booking) -> Result<BookingLateness, BookingLatenessError> + Send,
+        {
+            unreachable!("一覧は保存しない")
+        }
+
+        async fn withdraw<F>(
+            &self,
+            _booking_id: BookingId,
+            _check: F,
+        ) -> Result<(), ChangeBookingLatenessError>
+        where
+            F: FnOnce(&Booking) -> Result<(), BookingLatenessError> + Send,
+        {
+            unreachable!("一覧は保存しない")
+        }
+    }
+
+    fn latenesses_of(items: &[(&Booking, u32)]) -> RecordingLatenesses {
+        RecordingLatenesses {
+            latenesses: items
+                .iter()
+                .map(|(b, minutes)| {
+                    (
+                        b.id(),
+                        BookingLateness::restore(
+                            b.id(),
+                            LatenessMinutes::new(*minutes).unwrap(),
+                            at(1),
+                        ),
+                    )
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// 予約を確定する（確定済みにするための試験の準備）。
+    async fn confirm(bookings: &InMemoryBookingRepository, booking: &Booking, hour: u64) {
+        bookings
+            .update(booking.id(), |booking, slot| {
+                booking.confirm(booking.student_id(), slot, at(hour))
+            })
+            .await
+            .unwrap();
+    }
+
+    /// `now`（`hour_of(2, 12)`）に、`bookings` を `latenesses` つきでコーチ `COACH` が読む。
+    async fn list_with_latenesses(
+        bookings: InMemoryBookingRepository,
+        latenesses: RecordingLatenesses,
+    ) -> CoachBookingList {
+        ListCoachBookings::new(
+            bookings,
+            InMemoryLiveLessonSessionRepository::default(),
+            RecordingLookup::default(),
+            clock(),
+        )
+        .with_latenesses(latenesses)
+        .execute(COACH, ListCoachBookingsQuery::default())
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn latenesses_are_listed_including_after_the_start_and_skip_cancelled_and_other_coaches_bookings()
+     {
+        let now = hour_of(2, 12);
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([
+            slot(1, COACH, now - 1),
+            slot(2, COACH, now + 20),
+            slot(3, COACH, now + 30),
+            slot(4, COACH, now + 40),
+            slot(5, OTHER_COACH, now + 20),
+        ]));
+        // 1: もう始まっている・知らせあり、2: これから・知らせあり、3: 知らせなし、4: キャンセル済み（行が残っている）、5: 別のコーチ
+        let started = book(&bookings, STUDENT, 1, 0).await;
+        let upcoming = book(&bookings, STUDENT, 2, 0).await;
+        let quiet = book(&bookings, STUDENT, 3, 0).await;
+        let cancelled = book(&bookings, STUDENT, 4, 0).await;
+        let of_other_coach = book(&bookings, STUDENT, 5, 0).await;
+        for booking in [&started, &upcoming, &quiet, &cancelled] {
+            confirm(&bookings, booking, 1).await;
+        }
+        cancel(&bookings, &cancelled, now).await;
+        let latenesses = latenesses_of(&[
+            (&started, 10),
+            (&upcoming, 20),
+            (&cancelled, 30),
+            (&of_other_coach, 5),
+        ]);
+        let asked = latenesses.asked.clone();
+
+        let list = list_with_latenesses(bookings, latenesses).await;
+
+        assert_eq!(
+            list.latenesses.keys().copied().collect::<BTreeSet<_>>(),
+            BTreeSet::from([started.id(), upcoming.id()]),
+            "開始後の予約も載る。知らせの無い予約・キャンセル済み（行が残っていても）・別のコーチの予約は載せない（I-9）"
+        );
+        assert_eq!(list.latenesses[&upcoming.id()].minutes().get(), 20);
+        assert!(!list.latenesses.contains_key(&quiet.id()));
+        assert_eq!(asked.lock().unwrap().len(), 1, "find_many は 1 回だけ");
+    }
+
+    #[tokio::test]
+    async fn coach_without_bookings_gets_no_latenesses() {
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([slot(
+            1, COACH, 10,
+        )]));
+        let list = list_with_latenesses(bookings, RecordingLatenesses::default()).await;
+        assert!(list.latenesses.is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_default_repository_yields_no_latenesses() {
+        let now = hour_of(2, 12);
+        let bookings = InMemoryBookingRepository::new(InMemorySlotRepository::with_slots([slot(
+            1,
+            COACH,
+            now + 5,
+        )]));
+        let booking = book(&bookings, STUDENT, 1, 0).await;
+        confirm(&bookings, &booking, 1).await;
+
+        let list = ListCoachBookings::new(
+            bookings,
+            InMemoryLiveLessonSessionRepository::default(),
+            RecordingLookup::default(),
+            clock(),
+        )
+        .execute(COACH, ListCoachBookingsQuery::default())
+        .await
+        .unwrap();
+
+        assert_eq!(ids(&list), [(1, BookingStatus::Confirmed)]);
+        assert!(list.latenesses.is_empty());
     }
 }
