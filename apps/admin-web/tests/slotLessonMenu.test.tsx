@@ -342,6 +342,10 @@ describe("コーチの画面の「予約枠」", () => {
       ...api,
       // 開いたときに出す「対応待ち」と、その上の実績が呼ぶ。
       listMyNotifications: noNotifications(),
+      listMyCoachTimeOffNotices: vi.fn<CoachApi["listMyCoachTimeOffNotices"]>(async () => ({
+        ok: true,
+        data: { notices: [], earliest_starts_on: "2026-11-01", latest_starts_on: "2027-11-01", max_days: 31, max_message_length: 100 },
+      })),
       getMyLessonStats: vi.fn<CoachApi["getMyLessonStats"]>(async () => ({
         ok: true,
         data: EMPTY_LESSON_STATS,

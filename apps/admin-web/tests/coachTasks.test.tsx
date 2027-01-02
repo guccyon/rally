@@ -301,6 +301,7 @@ describe("開いている画面を URL に残す（再読み込みで同じ画�
   test("initialView の画面（予約枠）を選んだ状態で開く", async () => {
     mockApi({
       listMyCoachSlots: vi.fn<CoachApi["listMyCoachSlots"]>(async () => ({ ok: true, data: { slots: [] } })),
+      listMyCoachTimeOffNotices: vi.fn<CoachApi["listMyCoachTimeOffNotices"]>(async () => ({ ok: true, data: { notices: [], earliest_starts_on: "2026-11-01", latest_starts_on: "2027-11-01", max_days: 31, max_message_length: 100 } })),
       listMyLessonMenus: vi.fn<CoachApi["listMyLessonMenus"]>(async () => ({
         ok: true,
         data: { coach_id: COACH_ID, lesson_menus: [] },
@@ -320,6 +321,7 @@ describe("開いている画面を URL に残す（再読み込みで同じ画�
   test("タブ・お知らせ・対応待ちからの移動のたびに、開いた画面を onViewChange で知らせる", async () => {
     mockApi({
       listMyCoachSlots: vi.fn<CoachApi["listMyCoachSlots"]>(async () => ({ ok: true, data: { slots: [] } })),
+      listMyCoachTimeOffNotices: vi.fn<CoachApi["listMyCoachTimeOffNotices"]>(async () => ({ ok: true, data: { notices: [], earliest_starts_on: "2026-11-01", latest_starts_on: "2027-11-01", max_days: 31, max_message_length: 100 } })),
       listMyLessonMenus: vi.fn<CoachApi["listMyLessonMenus"]>(async () => ({
         ok: true,
         data: { coach_id: COACH_ID, lesson_menus: [] },
