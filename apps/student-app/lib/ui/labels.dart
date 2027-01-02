@@ -119,6 +119,13 @@ String formatDayClock(DateTime value) {
 /// 端末のタイムゾーンで時刻だけ。例: `12:00`（入室の帯の開始時刻）
 String formatClock(DateTime value) => _clockLabel(value.toLocal());
 
+/// 端末のタイムゾーンで 24 時間・時も分も 2 桁の `HH:mm`。例: `03:08`（遅れの知らせの時刻。`formatClock` は時を 0 詰めしない）
+String formatClockHHmm(DateTime value) {
+  final local = value.toLocal();
+  return '${local.hour.toString().padLeft(2, '0')}:'
+      '${local.minute.toString().padLeft(2, '0')}';
+}
+
 /// 入室前チェックを開けるようになる時刻（端末のタイムゾーンで）。[now] と同じ日なら `11:55`、別の日なら `11/9（月）11:55`
 String prejoinOpensAtLabel(DateTime opensAt, DateTime now) {
   final at = opensAt.toLocal();

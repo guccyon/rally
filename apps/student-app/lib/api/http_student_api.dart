@@ -103,6 +103,27 @@ class HttpStudentApi implements StudentApi {
       );
 
   @override
+  Future<BookingLateness> notifyMyBookingLateness(
+    String bookingId,
+    int minutes,
+  ) async => BookingLateness.fromJson(
+    await _send(
+      'PUT',
+      '/bookings/${Uri.encodeComponent(bookingId)}/lateness',
+      body: {'minutes': minutes},
+    ),
+  );
+
+  @override
+  Future<void> withdrawMyBookingLateness(String bookingId) async {
+    await _sendTimed(
+      'DELETE',
+      '/bookings/${Uri.encodeComponent(bookingId)}/lateness',
+      noContent: true,
+    );
+  }
+
+  @override
   Future<LiveLessonSession> startLiveLessonSession(
     StartLiveLessonSessionRequest body,
   ) async => LiveLessonSession.fromJson(
@@ -344,6 +365,7 @@ class HttpStudentApi implements StudentApi {
     Map<String, String>? query,
     Map<String, dynamic>? body,
     bool authorized = true,
+    bool noContent = false,
   }) async {
     final request = http.Request(
       method,
@@ -384,6 +406,10 @@ class HttpStudentApi implements StudentApi {
 
     final decoded = _decode(response);
     if (response.statusCode >= 200 && response.statusCode < 300) {
+      // 本体の無い成功（204。DELETE）は、noContent の操作だけ成功にする
+      if (noContent && decoded == null) {
+        return (json: const <String, dynamic>{}, clockOffset: clockOffset);
+      }
       if (decoded is Map<String, dynamic>) {
         return (json: decoded, clockOffset: clockOffset);
       }
