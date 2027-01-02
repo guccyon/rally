@@ -1529,15 +1529,10 @@ void main() {
   });
 
   group('notifyMyBookingLateness・withdrawMyBookingLateness（PUT・DELETE /bookings/{booking_id}/lateness。tk-155）', () {
-    // 接合点（設計書 t-781 第 3 版 §4）: `Future<BookingLateness> notifyMyBookingLateness(String bookingId, int minutes)`・
-    // `Future<void> withdrawMyBookingLateness(String bookingId)`。StudentApi に足されるまで analyze を通すため dynamic で呼ぶ
-    // （足したら、ふつうの呼び出しに直してよい）
     Future<Object?> notify(HttpStudentApi api, String id, int minutes) =>
-        ((api as dynamic).notifyMyBookingLateness(id, minutes) as Future)
-            .then<Object?>((v) => v);
+        api.notifyMyBookingLateness(id, minutes).then<Object?>((v) => v);
     Future<Object?> withdraw(HttpStudentApi api, String id) =>
-        ((api as dynamic).withdrawMyBookingLateness(id) as Future)
-            .then<Object?>((v) => v);
+        api.withdrawMyBookingLateness(id).then<Object?>((v) => v);
     Future<Object?> failureOf(Future<Object?> call) =>
         call.then<Object?>((_) => null, onError: (Object e) => e);
 

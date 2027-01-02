@@ -588,7 +588,8 @@ class MyBooking {
   /// この時刻より前なら遅れを知らせられる・取り消せる境目。確定済みでない予約と、載っていない応答は null
   final DateTime? latenessNotifiableUntil;
 
-  /// 一部だけ差し替えた写し。[lessonGoal] の null は「差し替えない」（書いた文を消す操作は無い）
+  /// 一部だけ差し替えた写し。[lessonGoal] の null は「差し替えない」（書いた文を消す操作は無い）。
+  /// [lateness] の null も「差し替えない」で、取り消したときは [clearLateness] で外す
   MyBooking copyWith({
     Booking? booking,
     Slot? slot,
@@ -601,6 +602,7 @@ class MyBooking {
     BookingLateness? lateness,
     DateTime? latenessNotifiableFrom,
     DateTime? latenessNotifiableUntil,
+    bool clearLateness = false,
   }) => MyBooking(
     booking: booking ?? this.booking,
     slot: slot ?? this.slot,
@@ -611,7 +613,7 @@ class MyBooking {
         lessonGoalEditableUntil ?? this.lessonGoalEditableUntil,
     practice: practice ?? this.practice,
     previousPractice: previousPractice ?? this.previousPractice,
-    lateness: lateness ?? this.lateness,
+    lateness: clearLateness ? null : lateness ?? this.lateness,
     latenessNotifiableFrom:
         latenessNotifiableFrom ?? this.latenessNotifiableFrom,
     latenessNotifiableUntil:
@@ -643,9 +645,7 @@ class MyBooking {
         ? null
         : BookingLateness.fromJson(json['lateness'] as Map<String, dynamic>),
     latenessNotifiableFrom: _dateTimeOrNull(json['lateness_notifiable_from']),
-    latenessNotifiableUntil: _dateTimeOrNull(
-      json['lateness_notifiable_until'],
-    ),
+    latenessNotifiableUntil: _dateTimeOrNull(json['lateness_notifiable_until']),
   );
 }
 

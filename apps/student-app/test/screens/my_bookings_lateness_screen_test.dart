@@ -957,7 +957,7 @@ void main() {
           lateBooking(),
           Fixtures.myBooking(
             bookingId: 'late-2',
-            startsIn: const Duration(minutes: 50),
+            startsIn: const Duration(minutes: 90),
             latenessWindow: true,
           ),
         ],

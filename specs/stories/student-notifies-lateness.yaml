@@ -50,5 +50,5 @@ origin:
   note: "生徒が、レッスンに遅れそうなときに、コーチに知らせられるようにする（tk-152 / t-781 の設計書 §10。決定は docs/adr/0026-booking-lateness.md）"
 known_gaps:
   - step: 1
-    note: "契約・用語集・ADR だけが入っている。backend と生徒アプリの画面は続きの子のチケットで実装する。実装が入ったら消す"
+    note: "契約・用語集・ADR と生徒アプリの画面（tk-155）が入っている。backend（tk-154）はまだ入っていない。入ったら消す"
 status: active

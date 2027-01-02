@@ -380,6 +380,7 @@ class FakeStudentApi implements StudentApi {
   /// 予約が無い → 404、キャンセル済み・確定待ち → 409 `invalid_booking_state`、[latenessNow] が `until` ちょうど以降 → 409
   /// `booking_already_started`、`from` より前 → 409 `lateness_not_yet_notifiable`。通れば知らせを置き換え（後勝ち）、
   /// `notified_at` を [latenessNow] にして返す（次の `listMyBookings` にも出る）。[latenessFailures] があればそれを先に投げる
+  @override
   Future<BookingLateness> notifyMyBookingLateness(
     String bookingId,
     int minutes,
@@ -417,6 +418,7 @@ class FakeStudentApi implements StudentApi {
   /// `DELETE /bookings/{booking_id}/lateness`（`withdrawMyBookingLateness`）。204（知らせが無くても・確定待ちでも 204。冪等）。
   /// 予約が無い → 404、キャンセル済み → 409 `invalid_booking_state`、[latenessNow] が `until` ちょうど以降 → 409 `booking_already_started`。
   /// 通れば知らせを消す（次の `listMyBookings` にも出ない）。[latenessFailures] があればそれを先に投げる
+  @override
   Future<void> withdrawMyBookingLateness(String bookingId) {
     latenessWithdrawnBookingIds.add(bookingId);
     final byBooking = latenessFailures[bookingId];

@@ -5,12 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/models.dart';
 import '../api/student_cancel_answer.dart';
+import '../state/lateness_outcome.dart';
 import '../state/student_flow.dart';
+import '../ui/booking_lateness_section.dart';
 import '../ui/booking_practice_section.dart';
 import '../ui/cancel_booking_dialog.dart';
 import '../ui/components/empty_state.dart';
 import '../ui/components/notice.dart';
 import '../ui/components/rally_button.dart';
+import '../ui/components/rally_choice_chips.dart';
 import '../ui/components/section_loading.dart';
 import '../ui/flow_scaffold.dart';
 import '../ui/labels.dart';
@@ -41,8 +44,30 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   String? _practiceBlock;
   ({bool success, String message})? _practiceNotice;
 
+  /// 「遅れの知らせ」の入力を開いている予約の ID と、選んだ時間・選ばずに送った誤り（画面の見た目だけの値。「やめる」・成功・閉じる失敗で捨てる）
+  final Set<String> _latenessOpen = {};
+  final Map<String, int> _latenessSelected = {};
+  final Set<String> _latenessChipError = {};
+
+  /// 「遅れの知らせ」のボタンを押した予約（`my-booking-<ID>` の ID）と、その結果の知らせ（次の操作で消す）
+  String? _latenessBlock;
+  _LatenessNotice? _latenessNotice;
+
+  /// 画面の上に出す知らせ（予約の状態が変わって知らせられなかった・取り消せなかったとき。次の操作で消す）
+  String? _latenessTopNotice;
+
+  /// 次の境目（入口を出す・消す時刻）に置く Timer 1 つ。まだ知らせていない予約の入口だけに効かせる
+  Timer? _boundaryTimer;
+  DateTime? _boundaryAt;
+
   /// 送信に失敗したキャンセルの理由の答え（予約の ID ごと。開き直したときの初期値。「やめる」・成功で捨てる）
   final Map<String, StudentCancelAnswer> _answers = {};
+
+  @override
+  void dispose() {
+    _boundaryTimer?.cancel();
+    super.dispose();
+  }
 
   static const _loadFailedMessage = '予約を読み込めませんでした。「一覧を更新する」でもう一度読み込めます。';
 
@@ -50,8 +75,10 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(studentFlowProvider);
     final notifier = ref.read(studentFlowProvider.notifier);
+    final now = ref.watch(clockProvider)();
     final bookings = state.myBookings;
     final sections = notifier.myBookingSections();
+    _armBoundaryTimer(state, notifier, sections.upcoming, now);
     final pending = state.busy ? _pending : null;
     final loadingFirst =
         bookings == null && state.busy && !state.myBookingsLoadFailed;
@@ -70,6 +97,11 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
               status: RallyStatus.danger,
               message: _loadFailedMessage,
             ),
+          ),
+        if (_latenessTopNotice case final message?)
+          Padding(
+            padding: const EdgeInsets.only(bottom: RallySpacing.md),
+            child: Notice(status: RallyStatus.warning, message: message),
           ),
         if (state.lessonGoalSaved)
           const Padding(
@@ -109,7 +141,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
               ),
             ),
           for (final (index, item) in sections.upcoming.indexed)
-            _upcoming(context, state, notifier, pending, item, index == 0),
+            _upcoming(context, state, notifier, pending, item, index == 0, now),
           if (sections.past.isNotEmpty) ...[
             const _SectionTitle('これまでの予約'),
             for (final item in sections.past)
@@ -121,6 +153,14 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
                   children: [
                     MyBookingCard(item),
                     ..._practice(state, pending, item),
+                    ..._lateness(
+                      state,
+                      notifier,
+                      pending,
+                      item,
+                      now: now,
+                      past: true,
+                    ),
                   ],
                 ),
               ),
@@ -145,6 +185,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     String? pending,
     MyBooking item,
     bool next,
+    DateTime now,
   ) {
     final id = item.booking.bookingId;
     return Padding(
@@ -156,6 +197,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
           MyBookingCard(item, next: next),
           ..._lessonGoal(state, notifier, item),
           ..._practice(state, pending, item),
+          ..._lateness(state, notifier, pending, item, now: now),
           if (notifier.canConfirm(item.booking)) ...[
             const SizedBox(height: RallySpacing.sm),
             RallyButton(
@@ -250,7 +292,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     setState(() {
       _pending = _practiceKey;
       _practiceBlock = blockId;
-      _practiceNotice = null;
+      _clearNotices();
     });
     final ok = await ref
         .read(studentFlowProvider.notifier)
@@ -269,10 +311,241 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     });
   }
 
+  static const _notifyKey = '__lateness_notify__';
+  static const _withdrawKey = '__lateness_withdraw__';
+
+  /// 「遅れの知らせ」の段。知らせた予約は、タグ・時刻と（[StudentFlowNotifier.canWithdrawLateness] が真なら）「取り消す」。
+  /// まだ知らせていない予約は、入口が出せる（[StudentFlowNotifier.canNotifyLateness]）間と、断られた・送信中の間だけ出す。
+  /// 開始を過ぎて「これまで」に移った予約は、一覧を読み直すまで知らせた形と押した結果だけを残す（[past]）。キャンセル済みには出さない
+  List<Widget> _lateness(
+    StudentFlowState state,
+    StudentFlowNotifier notifier,
+    String? pending,
+    MyBooking item, {
+    required DateTime now,
+    bool past = false,
+  }) {
+    if (item.booking.status == BookingStatus.cancelled) return const [];
+    final id = item.booking.bookingId;
+    final lateness = item.lateness;
+    final rejected = state.latenessStartedRejected.contains(id);
+    final canWithdraw = notifier.canWithdrawLateness(item);
+    final entry = notifier.canNotifyLateness(item, now);
+    final sending = state.busy && pending == '$_notifyKey$id';
+    final withdrawing = state.busy && pending == '$_withdrawKey$id';
+    final hasWindow =
+        item.latenessNotifiableFrom != null &&
+        item.latenessNotifiableUntil != null;
+    final notice = _latenessNotice != null && _latenessBlock == id
+        ? _latenessNotice
+        : null;
+    // 「まだ知らせられません」は、from を迎えるまでだけ
+    final from = item.latenessNotifiableFrom;
+    final notYet = notice?.notYet == true && from != null && now.isBefore(from);
+    final visibleNotice = notice != null && (!notice.notYet || notYet)
+        ? notice
+        : null;
+    final bool show;
+    if (!hasWindow) {
+      show = false;
+    } else if (lateness != null) {
+      show = !past || canWithdraw || rejected || visibleNotice != null;
+    } else if (past) {
+      show = false;
+    } else {
+      show = entry || sending || rejected || notYet;
+    }
+    if (!show) return const [];
+    final open = entry && _latenessOpen.contains(id);
+    return [
+      BookingLatenessSection(
+        lateness: lateness,
+        showEntry: entry,
+        canWithdraw: canWithdraw,
+        open: open || sending,
+        selected: _latenessSelected[id],
+        chipError: _latenessChipError.contains(id) ? _notSelected : null,
+        busy: state.busy,
+        sending: sending,
+        withdrawing: withdrawing,
+        notice: visibleNotice == null
+            ? null
+            : (status: visibleNotice.status, message: visibleNotice.message),
+        onOpen: () => setState(() {
+          _clearNotices();
+          _latenessOpen.add(id);
+        }),
+        onSelected: (minutes) => setState(() {
+          _latenessSelected[id] = minutes;
+          _latenessChipError.remove(id);
+        }),
+        onSend: () => _notifyLateness(id),
+        onClose: () => setState(() {
+          _clearNotices();
+          _closeLatenessInput(id);
+        }),
+        onWithdraw: () => _withdrawLateness(id),
+      ),
+    ];
+  }
+
+  static final _notSelected = RallyChoiceChips.notSelectedMessage('遅れそうな時間');
+
+  void _closeLatenessInput(String id) {
+    _latenessOpen.remove(id);
+    _latenessSelected.remove(id);
+    _latenessChipError.remove(id);
+  }
+
+  /// 押した結果の知らせ（練習・遅れの知らせ）を全部消す。次の操作の頭で呼ぶ
+  void _clearNotices() {
+    _practiceNotice = null;
+    _latenessNotice = null;
+    _latenessTopNotice = null;
+  }
+
+  Future<void> _notifyLateness(String id) async {
+    final minutes = _latenessSelected[id];
+    if (minutes == null) {
+      setState(() {
+        _clearNotices();
+        _latenessChipError.add(id);
+      });
+      return;
+    }
+    setState(() {
+      _clearNotices();
+      _pending = '$_notifyKey$id';
+      _latenessBlock = id;
+    });
+    final notifier = ref.read(studentFlowProvider.notifier);
+    final outcome = await notifier.notifyLateness(id, minutes);
+    if (!mounted) return;
+    final from = ref
+        .read(studentFlowProvider)
+        .myBookings
+        ?.where((b) => b.booking.bookingId == id)
+        .firstOrNull
+        ?.latenessNotifiableFrom;
+    setState(() {
+      _pending = null;
+      switch (outcome) {
+        case LatenessOutcome.done:
+          _closeLatenessInput(id);
+          _latenessNotice = const _LatenessNotice(
+            RallyStatus.success,
+            'コーチに知らせました',
+          );
+        case LatenessOutcome.alreadyStarted:
+          _closeLatenessInput(id);
+          _latenessNotice = const _LatenessNotice(
+            RallyStatus.danger,
+            '開始時刻を過ぎたため、知らせられません。',
+          );
+        case LatenessOutcome.notYetNotifiable:
+          _closeLatenessInput(id);
+          if (from != null) {
+            _latenessNotice = _LatenessNotice(
+              RallyStatus.warning,
+              'まだ知らせられません。${formatClockHHmm(from)} から知らせられます。',
+              notYet: true,
+            );
+          }
+        case LatenessOutcome.stateChanged:
+          _closeLatenessInput(id);
+          _latenessTopNotice = '予約の状態が変わったため、遅れを知らせられませんでした。';
+        case LatenessOutcome.failed:
+          _latenessNotice = const _LatenessNotice(
+            RallyStatus.danger,
+            '知らせられませんでした。「知らせる」をもう一度押してください。',
+          );
+        case LatenessOutcome.ignored:
+          break;
+      }
+    });
+  }
+
+  Future<void> _withdrawLateness(String id) async {
+    setState(() {
+      _clearNotices();
+      _pending = '$_withdrawKey$id';
+      _latenessBlock = id;
+    });
+    final outcome = await ref
+        .read(studentFlowProvider.notifier)
+        .withdrawLateness(id);
+    if (!mounted) return;
+    setState(() {
+      _pending = null;
+      switch (outcome) {
+        case LatenessOutcome.done:
+          _latenessNotice = const _LatenessNotice(
+            RallyStatus.success,
+            '遅れの知らせを取り消しました',
+          );
+        case LatenessOutcome.alreadyStarted:
+          _latenessNotice = const _LatenessNotice(
+            RallyStatus.danger,
+            '開始時刻を過ぎたため、取り消せません。',
+          );
+        case LatenessOutcome.stateChanged:
+          _latenessTopNotice = '予約の状態が変わったため、遅れの知らせを取り消せませんでした。';
+        case LatenessOutcome.failed || LatenessOutcome.notYetNotifiable:
+          _latenessNotice = const _LatenessNotice(
+            RallyStatus.danger,
+            '取り消せませんでした。「遅れの知らせを取り消す」をもう一度押してください。',
+          );
+        case LatenessOutcome.ignored:
+          break;
+      }
+    });
+  }
+
+  /// まだ知らせていない予約の次の境目（入口を出す `from`・消す `until`）に Timer を 1 つだけ置く。鳴ったら描き直すだけで、
+  /// 入口を出すかは描き直しのたびに [StudentFlowNotifier.canNotifyLateness] が今の時刻と返った境目を比べて決める
+  /// （端末の時計が進まないまま鳴っても、断られた予約の入口は戻らない）。知らせた予約の「取り消す」には効かせない
+  void _armBoundaryTimer(
+    StudentFlowState state,
+    StudentFlowNotifier notifier,
+    List<MyBooking> upcoming,
+    DateTime now,
+  ) {
+    DateTime? next;
+    for (final item in upcoming) {
+      if (item.lateness != null ||
+          item.booking.status == BookingStatus.cancelled ||
+          state.latenessStartedRejected.contains(item.booking.bookingId)) {
+        continue;
+      }
+      final from = item.latenessNotifiableFrom;
+      final until = item.latenessNotifiableUntil;
+      if (from == null || until == null) continue;
+      final boundary = now.isBefore(from)
+          ? from
+          : now.isBefore(until)
+          ? until
+          : null;
+      if (boundary != null && (next == null || boundary.isBefore(next))) {
+        next = boundary;
+      }
+    }
+    if (next == _boundaryAt && (next == null || _boundaryTimer != null)) return;
+    _boundaryTimer?.cancel();
+    _boundaryTimer = null;
+    _boundaryAt = next;
+    if (next == null) return;
+    _boundaryTimer = Timer(next.difference(now), () {
+      _boundaryTimer = null;
+      _boundaryAt = null;
+      if (mounted) setState(() {});
+    });
+  }
+
   Future<void> _refresh() async {
     setState(() {
       _pending = _refreshing;
-      _practiceNotice = null;
+      _clearNotices();
+      _latenessOpen.clear();
     });
     await ref.read(studentFlowProvider.notifier).refreshMyBookings();
     if (mounted) setState(() => _pending = null);
@@ -311,7 +584,7 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     }
     setState(() {
       _pending = bookingId;
-      _practiceNotice = null;
+      _clearNotices();
     });
     await notifier.cancelBooking(item.booking, answer: answer);
     final cancelled =
@@ -327,6 +600,15 @@ class _MyBookingsScreenState extends ConsumerState<MyBookingsScreen> {
     if (cancelled) _answers.remove(bookingId);
     if (mounted) setState(() => _pending = null);
   }
+}
+
+/// 「遅れの知らせ」のボタンの下に出す結果。[notYet] は「まだ知らせられません」で、`from` を迎えたら消す
+class _LatenessNotice {
+  const _LatenessNotice(this.status, this.message, {this.notYet = false});
+
+  final RallyStatus status;
+  final String message;
+  final bool notYet;
 }
 
 /// 欄の見出し（ホームの欄の見出しと同じ title の段）

@@ -44,6 +44,16 @@ abstract interface class StudentApi {
   /// `unmarkMyBookingPracticeDone`（DELETE /bookings/{booking_id}/practice/done）。冪等
   Future<BookingPractice> unmarkMyBookingPracticeDone(String bookingId);
 
+  /// `notifyMyBookingLateness`（PUT /bookings/{booking_id}/lateness）。[minutes] は 5・10・15・20・30 のどれか。
+  /// 置き換え（後勝ち・冪等）。409 `booking_already_started`・`lateness_not_yet_notifiable` の失敗には応答の Date から出した時計のずれが添う
+  Future<BookingLateness> notifyMyBookingLateness(
+    String bookingId,
+    int minutes,
+  );
+
+  /// `withdrawMyBookingLateness`（DELETE /bookings/{booking_id}/lateness）。204。知らせが無くても成功（冪等）
+  Future<void> withdrawMyBookingLateness(String bookingId);
+
   /// `startLiveLessonSession`（POST /live-lesson-sessions）
   Future<LiveLessonSession> startLiveLessonSession(
     StartLiveLessonSessionRequest body,
