@@ -143,6 +143,7 @@ async fn migrations_create_core_tables(pool: PgPool) {
             "scheduling.coach_acceptances",
             "scheduling.coach_leave_bookings",
             "scheduling.coach_leaves",
+            "scheduling.coach_time_off_notices",
             "scheduling.slots",
         ]
     );
