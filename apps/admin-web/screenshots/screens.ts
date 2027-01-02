@@ -300,6 +300,33 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    id: "coach-live-late-notice",
+    title: "コーチ: 通話への参加（生徒が遅れを知らせた予約。予約の行の直下に「遅れの知らせ」の 1 行）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("通話への参加")(page);
+      await page.getByRole("row", { name: "遅れの知らせ" }).waitFor({ state: "visible" });
+    },
+  },
+  {
+    id: "coach-live-late-notice-phone",
+    title: "コーチ: 通話への参加（phone 幅 390px。表を横に動かしても「遅れの知らせ」の行は左に留まり、折り返す）",
+    role: "coach",
+    path: "/coach",
+    prepare: async (page) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+    },
+    open: async (page) => {
+      await coachTab("通話への参加")(page);
+      const row = page.getByRole("row", { name: "遅れの知らせ" });
+      await row.waitFor({ state: "visible" });
+      await page.getByRole("table", { name: "これからの予約" }).evaluate((el) => {
+        el.parentElement!.scrollLeft = el.parentElement!.scrollWidth;
+      });
+    },
+  },
+  {
     id: "coach-prejoin-check",
     title: "コーチ: 入室前チェック（チェック中・開始前。機器が 2 つずつ）",
     role: "coach",

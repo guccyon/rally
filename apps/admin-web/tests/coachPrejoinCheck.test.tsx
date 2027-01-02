@@ -132,7 +132,8 @@ describe("開ける時刻と 5 分の定数", () => {
 
 describe("通話への参加の一覧", () => {
   test("開始 5 分前より前は開ける時刻を出してチェックを開かず、開いたまま 5 分前になると読み込み直さずに開ける", async () => {
-    vi.setSystemTime(startsIn(6));
+    // 1 分ごとの取り直し（tk-156）が動く前に 5 分前になるよう、5 分 30 秒前から始めて 30 秒進める
+    vi.setSystemTime(startsIn(5.5));
     const coachApi = api();
     render(<LiveSessionPanel api={coachApi} media={fakeLocalMedia().media} />);
 
@@ -140,7 +141,7 @@ describe("通話への参加の一覧", () => {
     expect(row).toHaveTextContent("開始 5 分前から入室前チェックができます（11:55 から）");
     expect(within(row).queryByRole("button", { name: /^(?!メモを見る$)/ })).not.toBeInTheDocument();
 
-    advance(MINUTE);
+    advance(MINUTE / 2);
 
     expect(within(row).getByRole("button", { name: "入室前チェック" })).toBeEnabled();
     expect(coachApi.listMyCoachBookings).toHaveBeenCalledTimes(1);
