@@ -1,4 +1,29 @@
-// 受け入れの試験（先に置いた）。本体（`CoachTimeOffMessage`・`parse`・`as_str`・`MAX_CHARS`）はこの上に実装で足す。
+use super::CoachTimeOffNoticeError;
+
+/// 休みの予告の、生徒へのひとこと（任意）。前後の空白を除いて空なら「なし」（`None`）。そうでなければ書いたとおりに持ち、
+/// 字数（文字の数。バイト数でない）は [`Self::MAX_CHARS`] まで。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoachTimeOffMessage(Option<String>);
+
+impl CoachTimeOffMessage {
+    /// ひとことの字数の上限
+    pub const MAX_CHARS: usize = 100;
+
+    /// 長すぎれば [`CoachTimeOffNoticeError::MessageTooLong`]。保存先から読み戻すときも同じ規則を通す。
+    pub fn parse(raw: Option<String>) -> Result<Self, CoachTimeOffNoticeError> {
+        let Some(text) = raw.filter(|text| !text.trim().is_empty()) else {
+            return Ok(Self(None));
+        };
+        if text.chars().count() > Self::MAX_CHARS {
+            return Err(CoachTimeOffNoticeError::MessageTooLong);
+        }
+        Ok(Self(Some(text)))
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        self.0.as_deref()
+    }
+}
 
 #[cfg(test)]
 mod tests {

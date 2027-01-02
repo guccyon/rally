@@ -13,7 +13,7 @@
 //! - 作る予告の ID はユースケースが決める（UUID v4。試験は決まった値を当てにしない）
 //! - 日付 ⇔ 時刻は `calendar_day`（日本時間）。試験は `calendar_day::start`・`calendar_day::end` と突き合わせる
 
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use domain::{
     identity::AccountId,
@@ -88,8 +88,4 @@ pub(super) async fn seed(
         .await
         .unwrap();
     notice
-}
-
-pub(super) fn instant(secs: u64) -> SystemTime {
-    SystemTime::UNIX_EPOCH + Duration::from_secs(secs)
 }

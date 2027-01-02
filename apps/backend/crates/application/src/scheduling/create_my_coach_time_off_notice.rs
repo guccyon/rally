@@ -1,4 +1,52 @@
-// 受け入れの試験（先に置いた）。本体（`CreateMyCoachTimeOffNotice`）はこの上に実装で足す。準備は `coach_time_off_test_support`。
+use domain::{identity::AccountId, scheduling::CoachTimeOffNotice};
+
+use super::{
+    CoachTimeOffNoticeRepository, SaveCoachTimeOffNoticeCommand, SaveCoachTimeOffNoticeError,
+    TimeOffChange, calendar_day, coach_time_off_notice_id_uuid,
+};
+use crate::clock::Clock;
+
+/// コーチが自分の休みの予告を残すユースケース（admin-web の `createMyCoachTimeOffNotice`）。日付（日本時間）から期間への
+/// 変換と今日の境目は [`calendar_day`]、規則（今日〜1 年先・1〜31 日・重ならない・ひとこと 100 字）は domain の
+/// [`CoachTimeOffNotice::create`]。重なりは保存先の中（コーチごとに直列）で、保存済みの予告と比べて確かめる。
+pub struct CreateMyCoachTimeOffNotice<R, C> {
+    notices: R,
+    clock: C,
+}
+
+impl<R, C> CreateMyCoachTimeOffNotice<R, C>
+where
+    R: CoachTimeOffNoticeRepository,
+    C: Clock,
+{
+    pub fn new(notices: R, clock: C) -> Self {
+        Self { notices, clock }
+    }
+
+    pub async fn execute(
+        &self,
+        coach: AccountId,
+        command: SaveCoachTimeOffNoticeCommand,
+    ) -> Result<CoachTimeOffNotice, SaveCoachTimeOffNoticeError> {
+        let period = command.period()?;
+        let message = command.message()?;
+        let window = calendar_day::time_off_window(self.clock.now());
+        let id = coach_time_off_notice_id_uuid::new_v4();
+        let change = self
+            .notices
+            .change(coach, move |all| {
+                CoachTimeOffNotice::create(id, coach, period, message, &window, all)
+                    .map(TimeOffChange::Save)
+            })
+            .await?;
+        match change {
+            TimeOffChange::Save(saved) => Ok(saved),
+            TimeOffChange::Delete(_) | TimeOffChange::Nothing => {
+                unreachable!("create の decide は Save だけを返す")
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

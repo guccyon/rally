@@ -1,5 +1,73 @@
-// 受け入れの試験（先に置いた）。本体（`ListCoachTimeOffNoticesForStudent`）と `StudentCoachTimeOffError`（NotFound | Unavailable）は実装で足す。
-// 「コーチとして紹介を読めるか」は `getCoachProfile`（`GetCoachProfile`）と同じ判定を使う（同じ判定を書き直さない）。
+use domain::{catalog::Sport, identity::AccountId, scheduling::CoachTimeOffNotice};
+
+use super::{CoachTimeOffNoticeRepository, StudentCoachTimeOffError};
+use crate::{
+    Unavailable,
+    clock::Clock,
+    identity::AccountRepository,
+    profile::{
+        CoachFavoriteLookup, CoachProfileRepository, GetCoachProfile, GetCoachProfileCommand,
+    },
+};
+
+/// 生徒がコーチの紹介で、そのコーチの終わっていない休みの予告を読むユースケース（student-app の `listCoachTimeOffNotices`）。
+/// 始まりの早い順。
+///
+/// 紹介として読めないコーチ（コーチでない・無い・自己紹介が無い）の判定は、`getCoachProfile` のユースケース
+/// （[`GetCoachProfile`]）をそのまま通す。ゴルフだけを提供するコーチも `getCoachProfile` と同じく
+/// [`StudentCoachTimeOffError::NotFound`]（ゴルフは golf-app の範囲）。
+pub struct ListCoachTimeOffNoticesForStudent<R, A, C> {
+    notices: R,
+    profiles: GetCoachProfile<A, NoFavorites>,
+    clock: C,
+}
+
+impl<R, A, C> ListCoachTimeOffNoticesForStudent<R, A, C>
+where
+    R: CoachTimeOffNoticeRepository,
+    A: AccountRepository + CoachProfileRepository,
+    C: Clock,
+{
+    pub fn new(notices: R, accounts: A, clock: C) -> Self {
+        Self {
+            notices,
+            profiles: GetCoachProfile::new(accounts, NoFavorites),
+            clock,
+        }
+    }
+
+    pub async fn execute(
+        &self,
+        coach_id: AccountId,
+    ) -> Result<Vec<CoachTimeOffNotice>, StudentCoachTimeOffError> {
+        let profile = self
+            .profiles
+            .execute(GetCoachProfileCommand {
+                // お気に入りは読まない（NoFavorites）ので、見る生徒はどのアカウントでも答えが変わらない
+                student_id: coach_id,
+                coach_id,
+            })
+            .await?
+            .ok_or(StudentCoachTimeOffError::NotFound)?;
+        if profile.sports.iter().all(|sport| *sport == Sport::Golf) {
+            return Err(StudentCoachTimeOffError::NotFound);
+        }
+        Ok(self.notices.list_active(coach_id, self.clock.now()).await?)
+    }
+}
+
+/// 紹介として読めるかだけを見るので、お気に入りは問い合わせない。
+struct NoFavorites;
+
+impl CoachFavoriteLookup for NoFavorites {
+    async fn is_favorite_coach(
+        &self,
+        _student_id: AccountId,
+        _coach_id: AccountId,
+    ) -> Result<bool, Unavailable> {
+        Ok(false)
+    }
+}
 
 #[cfg(test)]
 mod tests {

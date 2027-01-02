@@ -1,7 +1,186 @@
-// 受け入れの試験（先に置いた）。本体（`CoachTimeOffNotice`）と `TimeOffWindow`（別ファイル `time_off_window.rs`）は実装で足す。
-// 試験は `create` で作った予告に対して、`TimeOffWindow` の `now` を進めて「これから・お休み中・終わった」を作る。
-// 判定の順は Ended → StartLockedInProgress → 日付（EndsBeforeToday・StartsInPast・TooFarAhead）→ Overlaps。
-// 案 A（事業主が選んだ。ADR 0028 決定 10）: お休み中に変えられないのは期間の始まりだけ。
+use std::time::SystemTime;
+
+use super::{
+    BookingPeriod, CoachTimeOffMessage, CoachTimeOffNoticeError, CoachTimeOffNoticeId,
+    CoachTimeOffStatus, TimeOffWindow,
+};
+use crate::identity::AccountId;
+
+/// 休みの予告（glossary の coach_time_off_notice）。コーチが前もって生徒に知らせる、しばらくレッスンを休む期間と任意の
+/// ひとこと。本部の「コーチのお休み」（[`super::CoachLeave`]）とは別の集約で、予約・枠には何も効かせない（ADR 0028）。
+///
+/// 期間は日付（日本時間）の始まりの日の 0 時から終わりの日の翌日の 0 時まで（[`BookingPeriod`]。1〜31 日）。状態は保存せず
+/// 今から導く（[`Self::status`]）。規則:
+/// - 始まりの日は今日から 365 日先まで（お休み中に直すときは、始まりの日を変えないので見ない）
+/// - 同じコーチの終わっていないほかの予告と重ならない（開始を含み終了を含まない比べ方。隣り合うのはよい）
+/// - お休み中に直せるのは終わりの日（今日以降）とひとことだけ（ADR 0028 の案 A）。この範囲の判定は [`Self::revise`] の 1 か所
+/// - 終わった予告は直せず、取り消せない
+///
+/// 判定の順は [`CoachTimeOffNoticeError::Ended`] → [`CoachTimeOffNoticeError::StartLockedInProgress`] → 日付 →
+/// [`CoachTimeOffNoticeError::Overlaps`]。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoachTimeOffNotice {
+    id: CoachTimeOffNoticeId,
+    coach_id: AccountId,
+    period: BookingPeriod,
+    message: CoachTimeOffMessage,
+    created_at: SystemTime,
+    updated_at: SystemTime,
+}
+
+impl CoachTimeOffNotice {
+    /// 新しい予告。`others` はそのコーチの保存済みの予告（終わったものは重なりに数えない）。作った・直した時刻は `window.now`。
+    pub fn create(
+        id: CoachTimeOffNoticeId,
+        coach_id: AccountId,
+        period: BookingPeriod,
+        message: CoachTimeOffMessage,
+        window: &TimeOffWindow,
+        others: &[CoachTimeOffNotice],
+    ) -> Result<Self, CoachTimeOffNoticeError> {
+        ensure_start_in_range(period, window)?;
+        ensure_no_overlap(id, period, window, others)?;
+        Ok(Self {
+            id,
+            coach_id,
+            period,
+            message,
+            created_at: window.now,
+            updated_at: window.now,
+        })
+    }
+
+    /// 保存先から読み戻す（規則は確かめない）。
+    pub fn restore(
+        id: CoachTimeOffNoticeId,
+        coach_id: AccountId,
+        period: BookingPeriod,
+        message: CoachTimeOffMessage,
+        created_at: SystemTime,
+        updated_at: SystemTime,
+    ) -> Self {
+        Self {
+            id,
+            coach_id,
+            period,
+            message,
+            created_at,
+            updated_at,
+        }
+    }
+
+    /// 期間とひとことを置き換えた予告（ID・コーチ・作った時刻は同じ、直した時刻は `window.now`）。`others` に自分が
+    /// 入っていても重なりには数えない。
+    pub fn revise(
+        &self,
+        period: BookingPeriod,
+        message: CoachTimeOffMessage,
+        window: &TimeOffWindow,
+        others: &[CoachTimeOffNotice],
+    ) -> Result<Self, CoachTimeOffNoticeError> {
+        match self.status(window.now) {
+            CoachTimeOffStatus::Ended => return Err(CoachTimeOffNoticeError::Ended),
+            CoachTimeOffStatus::InProgress => {
+                // お休み中に直せる範囲（ADR 0028 の案 A: 終わりの日とひとこと）。範囲の判定はここの 1 か所だけ
+                if period.starts_at() != self.period.starts_at() {
+                    return Err(CoachTimeOffNoticeError::StartLockedInProgress);
+                }
+                if period.ends_at() <= window.today_start {
+                    return Err(CoachTimeOffNoticeError::EndsBeforeToday);
+                }
+            }
+            CoachTimeOffStatus::Upcoming => ensure_start_in_range(period, window)?,
+        }
+        ensure_no_overlap(self.id, period, window, others)?;
+        Ok(Self {
+            period,
+            message,
+            updated_at: window.now,
+            ..self.clone()
+        })
+    }
+
+    /// 終わる前なら取り消せる（これから・お休み中）。終わっていれば [`CoachTimeOffNoticeError::Ended`]。
+    pub fn ensure_withdrawable(&self, now: SystemTime) -> Result<(), CoachTimeOffNoticeError> {
+        match self.status(now) {
+            CoachTimeOffStatus::Ended => Err(CoachTimeOffNoticeError::Ended),
+            CoachTimeOffStatus::Upcoming | CoachTimeOffStatus::InProgress => Ok(()),
+        }
+    }
+
+    /// `now` の状態（始まりちょうどからお休み中、終わりちょうどから終わった）。
+    pub fn status(&self, now: SystemTime) -> CoachTimeOffStatus {
+        if now < self.period.starts_at() {
+            CoachTimeOffStatus::Upcoming
+        } else if now < self.period.ends_at() {
+            CoachTimeOffStatus::InProgress
+        } else {
+            CoachTimeOffStatus::Ended
+        }
+    }
+
+    /// 生徒・コーチの一覧に出るか（終わっていない）。
+    pub fn is_visible(&self, now: SystemTime) -> bool {
+        self.status(now) != CoachTimeOffStatus::Ended
+    }
+
+    pub fn id(&self) -> CoachTimeOffNoticeId {
+        self.id
+    }
+
+    pub fn coach_id(&self) -> AccountId {
+        self.coach_id
+    }
+
+    pub fn period(&self) -> BookingPeriod {
+        self.period
+    }
+
+    pub fn message(&self) -> &CoachTimeOffMessage {
+        &self.message
+    }
+
+    pub fn created_at(&self) -> SystemTime {
+        self.created_at
+    }
+
+    pub fn updated_at(&self) -> SystemTime {
+        self.updated_at
+    }
+}
+
+/// 始まりが今日の 0 時から今日 + 365 日の 0 時まで（両端を含む）。
+fn ensure_start_in_range(
+    period: BookingPeriod,
+    window: &TimeOffWindow,
+) -> Result<(), CoachTimeOffNoticeError> {
+    if period.starts_at() < window.today_start {
+        return Err(CoachTimeOffNoticeError::StartsInPast);
+    }
+    if period.starts_at() > window.latest_start {
+        return Err(CoachTimeOffNoticeError::TooFarAhead);
+    }
+    Ok(())
+}
+
+/// `id` 以外の、終わっていない予告と重ならない。
+fn ensure_no_overlap(
+    id: CoachTimeOffNoticeId,
+    period: BookingPeriod,
+    window: &TimeOffWindow,
+    others: &[CoachTimeOffNotice],
+) -> Result<(), CoachTimeOffNoticeError> {
+    let overlaps = others.iter().any(|other| {
+        other.id != id
+            && other.is_visible(window.now)
+            && period.starts_at() < other.period.ends_at()
+            && other.period.starts_at() < period.ends_at()
+    });
+    if overlaps {
+        return Err(CoachTimeOffNoticeError::Overlaps);
+    }
+    Ok(())
+}
 
 #[cfg(test)]
 mod tests {
@@ -19,7 +198,6 @@ mod tests {
     use CoachTimeOffNoticeError as E;
 
     const COACH: AccountId = AccountId::from_u128(7);
-    const OTHER_COACH: AccountId = AccountId::from_u128(8);
     const ID: CoachTimeOffNoticeId = CoachTimeOffNoticeId::from_u128(1);
     const OTHER_ID: CoachTimeOffNoticeId = CoachTimeOffNoticeId::from_u128(2);
 
@@ -70,7 +248,8 @@ mod tests {
             COACH,
             period(start, end),
             no_message(),
-            &window(0),
+            // 始まりの日を「今日」にした窓で作る（470 日目からの相手も 1 年先の上限に掛からない）
+            &window(start),
             &[],
         )
         .unwrap()

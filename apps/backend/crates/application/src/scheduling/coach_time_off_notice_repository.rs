@@ -1,5 +1,35 @@
-// 受け入れの試験（先に置いた）。ポート `CoachTimeOffNoticeRepository` の定義はこの上に実装で足す。
-// ここの試験は in_memory の実装に対して、Pg（`infra/tests/it/pg_coach_time_off_notice_repository.rs`）と同じ規則を確かめる。
+use std::{future::Future, time::SystemTime};
+
+use domain::{
+    identity::AccountId,
+    scheduling::{CoachTimeOffNotice, CoachTimeOffNoticeError},
+};
+
+use super::{SaveCoachTimeOffNoticeError, TimeOffChange};
+use crate::Unavailable;
+
+/// 休みの予告（[`CoachTimeOffNotice`]）の保存先のポート。
+///
+/// 残せるか・直せるか・重ならないかの判定はクロージャ（domain の [`CoachTimeOffNotice`] の操作）だけが行い、保存先は判定しない。
+/// 同じコーチへの書き込みは、今の予告を読むところから書き込みまでを直列にする（重なりの不変条件を並行の保存でも破らない）。
+pub trait CoachTimeOffNoticeRepository: Send + Sync {
+    /// コーチ `coach` の、`ends_at > now`（終わっていない）予告を、始まりの早い順に。読むだけで何も変えない。
+    fn list_active(
+        &self,
+        coach: AccountId,
+        now: SystemTime,
+    ) -> impl Future<Output = Result<Vec<CoachTimeOffNotice>, Unavailable>> + Send;
+
+    /// コーチ `coach` の保存済みの予告を全部（終わったものも）`decide` に渡し、その答えを書く。`decide` が断れば何も変えず
+    /// [`SaveCoachTimeOffNoticeError::Rejected`]。読むところから書くまでをコーチごとに直列にする。
+    fn change<F>(
+        &self,
+        coach: AccountId,
+        decide: F,
+    ) -> impl Future<Output = Result<TimeOffChange, SaveCoachTimeOffNoticeError>> + Send
+    where
+        F: FnOnce(&[CoachTimeOffNotice]) -> Result<TimeOffChange, CoachTimeOffNoticeError> + Send;
+}
 
 #[cfg(test)]
 mod tests {

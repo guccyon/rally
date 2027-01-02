@@ -1,5 +1,66 @@
-// 受け入れの試験（先に置いた）。本体（`UpdateMyCoachTimeOffNotice`）はこの上に実装で足す。準備は `coach_time_off_test_support`。
-// 案 A（ADR 0028 決定 10）: お休み中に変えられないのは始まりの日だけ。終わりの日（今日以降）とひとことは直せる。
+use domain::{
+    identity::AccountId,
+    scheduling::{
+        CoachTimeOffNotice, CoachTimeOffNoticeError, CoachTimeOffNoticeId, CoachTimeOffStatus,
+    },
+};
+
+use super::{
+    CoachTimeOffNoticeRepository, SaveCoachTimeOffNoticeCommand, SaveCoachTimeOffNoticeError,
+    TimeOffChange, calendar_day,
+};
+use crate::clock::Clock;
+
+/// コーチが自分の休みの予告を直すユースケース（admin-web の `updateMyCoachTimeOffNotice`。期間とひとことを全部置き換える）。
+/// 無い・ほかのコーチの予告は [`SaveCoachTimeOffNoticeError::NotFound`]。規則は domain の [`CoachTimeOffNotice::revise`]
+/// （お休み中に直せる範囲もそこの 1 か所）。
+///
+/// 判定の順は 終わった → お休み中に直せる範囲の外 → 日付 → 重なり。終わった予告は、入力の日付やひとことに誤りがあっても
+/// [`CoachTimeOffNoticeError::Ended`] にするため、入力から期間とひとことを作るのは保存先の中で予告を見つけた後にする。
+pub struct UpdateMyCoachTimeOffNotice<R, C> {
+    notices: R,
+    clock: C,
+}
+
+impl<R, C> UpdateMyCoachTimeOffNotice<R, C>
+where
+    R: CoachTimeOffNoticeRepository,
+    C: Clock,
+{
+    pub fn new(notices: R, clock: C) -> Self {
+        Self { notices, clock }
+    }
+
+    pub async fn execute(
+        &self,
+        coach: AccountId,
+        notice_id: CoachTimeOffNoticeId,
+        command: SaveCoachTimeOffNoticeCommand,
+    ) -> Result<CoachTimeOffNotice, SaveCoachTimeOffNoticeError> {
+        let window = calendar_day::time_off_window(self.clock.now());
+        let change = self
+            .notices
+            .change(coach, move |all| {
+                let Some(current) = all.iter().find(|notice| notice.id() == notice_id) else {
+                    return Ok(TimeOffChange::Nothing);
+                };
+                if current.status(window.now) == CoachTimeOffStatus::Ended {
+                    return Err(CoachTimeOffNoticeError::Ended);
+                }
+                let revised =
+                    current.revise(command.period()?, command.message()?, &window, all)?;
+                Ok(TimeOffChange::Save(revised))
+            })
+            .await?;
+        match change {
+            TimeOffChange::Save(revised) => Ok(revised),
+            // 保存先がこのコーチの予告として見つけられなかった
+            TimeOffChange::Delete(_) | TimeOffChange::Nothing => {
+                Err(SaveCoachTimeOffNoticeError::NotFound)
+            }
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {

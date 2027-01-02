@@ -1,4 +1,43 @@
-// 受け入れの試験（先に置いた）。本体（`WithdrawMyCoachTimeOffNotice`）はこの上に実装で足す。
+use domain::{identity::AccountId, scheduling::CoachTimeOffNoticeId};
+
+use super::{CoachTimeOffNoticeRepository, SaveCoachTimeOffNoticeError, TimeOffChange};
+use crate::clock::Clock;
+
+/// コーチが自分の休みの予告を取り消すユースケース（admin-web の `withdrawMyCoachTimeOffNotice`。行を消す）。これから・お休み中
+/// なら消し、終わった予告は消さずに断る（domain の [`domain::scheduling::CoachTimeOffNotice::ensure_withdrawable`]）。
+/// 無い・ほかのコーチの予告は何もせず `Ok`（何度取り消しても同じ）。
+pub struct WithdrawMyCoachTimeOffNotice<R, C> {
+    notices: R,
+    clock: C,
+}
+
+impl<R, C> WithdrawMyCoachTimeOffNotice<R, C>
+where
+    R: CoachTimeOffNoticeRepository,
+    C: Clock,
+{
+    pub fn new(notices: R, clock: C) -> Self {
+        Self { notices, clock }
+    }
+
+    pub async fn execute(
+        &self,
+        coach: AccountId,
+        notice_id: CoachTimeOffNoticeId,
+    ) -> Result<(), SaveCoachTimeOffNoticeError> {
+        let now = self.clock.now();
+        self.notices
+            .change(coach, move |all| {
+                let Some(current) = all.iter().find(|notice| notice.id() == notice_id) else {
+                    return Ok(TimeOffChange::Nothing);
+                };
+                current.ensure_withdrawable(now)?;
+                Ok(TimeOffChange::Delete(notice_id))
+            })
+            .await?;
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tests {

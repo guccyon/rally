@@ -16,7 +16,10 @@
 //! [`CoachAcceptanceChange`]（止めた記録は理由 [`CoachSuspensionReason`] を持つ）。コーチのお休み（本部が期間の予約を
 //! まとめてキャンセルし、枠を取り下げた記録）は [`CoachLeave`]（依頼は [`CoachLeaveRequest`]、生徒への一言は
 //! [`CoachLeaveNote`]、キャンセルした予約の写しは [`CoachLeaveBooking`]）。期間の何を片づけるかは [`CoachLeaveTargets`] の
-//! 1 か所（本部が確かめる一覧とお休みにする操作が共に使う）。生徒の次の操作（確定待ち → 入室できる同期レッスン → 完了の
+//! 1 か所（本部が確かめる一覧とお休みにする操作が共に使う）。コーチが前もって生徒に知らせる「休みの予告」（本部のお休みとは別の集約）は
+//! [`CoachTimeOffNotice`]（ID [`CoachTimeOffNoticeId`]、ひとこと [`CoachTimeOffMessage`]、状態 [`CoachTimeOffStatus`]、日付の境目
+//! [`TimeOffWindow`]、断る理由 [`CoachTimeOffNoticeError`]）。お休み中に直せる範囲（ADR 0028 の案 A）の判定は
+//! [`CoachTimeOffNotice::revise`] の 1 か所。生徒の次の操作（確定待ち → 入室できる同期レッスン → 完了の
 //! 記録なし → 次の同期レッスン → 添削待ち → 月額契約なし）の決め方は [`NextAction::decide`] の 1 か所（ADR 0010）。不変条件の違反は
 //! [`SchedulingError`]。
 
@@ -58,6 +61,9 @@ mod coach_recent_cancelled_booking_count;
 mod coach_suspension_reason;
 mod coach_time_off_message;
 mod coach_time_off_notice;
+mod coach_time_off_notice_error;
+mod coach_time_off_notice_id;
+mod coach_time_off_status;
 mod lateness_minutes;
 mod lateness_minutes_error;
 mod next_action;
@@ -77,6 +83,7 @@ mod slot_supply;
 mod slot_supply_status;
 mod student_cancel_answer;
 mod student_cancel_answer_error;
+mod time_off_window;
 mod unbooked_lesson_menu_filter;
 mod weekly_slot_series;
 
@@ -116,6 +123,11 @@ pub use coach_leave_request::CoachLeaveRequest;
 pub use coach_leave_targets::CoachLeaveTargets;
 pub use coach_recent_cancelled_booking_count::CoachRecentCancelledBookingCount;
 pub use coach_suspension_reason::CoachSuspensionReason;
+pub use coach_time_off_message::CoachTimeOffMessage;
+pub use coach_time_off_notice::CoachTimeOffNotice;
+pub use coach_time_off_notice_error::CoachTimeOffNoticeError;
+pub use coach_time_off_notice_id::CoachTimeOffNoticeId;
+pub use coach_time_off_status::CoachTimeOffStatus;
 pub use lateness_minutes::LatenessMinutes;
 pub use lateness_minutes_error::LatenessMinutesError;
 pub use next_action::NextAction;
@@ -135,5 +147,6 @@ pub use slot_supply::SlotSupply;
 pub use slot_supply_status::SlotSupplyStatus;
 pub use student_cancel_answer::StudentCancelAnswer;
 pub use student_cancel_answer_error::StudentCancelAnswerError;
+pub use time_off_window::TimeOffWindow;
 pub use unbooked_lesson_menu_filter::UnbookedLessonMenuFilter;
 pub use weekly_slot_series::WeeklySlotSeries;

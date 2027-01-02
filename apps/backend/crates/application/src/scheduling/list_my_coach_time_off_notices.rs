@@ -1,4 +1,43 @@
-// 受け入れの試験（先に置いた）。本体（`ListMyCoachTimeOffNotices`）と `CoachTimeOffNoticeOverview` はこの上に実装で足す。
+use domain::{
+    identity::AccountId,
+    scheduling::{BookingPeriod, CoachTimeOffMessage},
+};
+
+use super::{CoachTimeOffNoticeOverview, CoachTimeOffNoticeRepository, calendar_day};
+use crate::{Unavailable, clock::Clock};
+
+/// コーチが自分の終わっていない休みの予告を見るユースケース（admin-web の `listMyCoachTimeOffNotices`）。始まりの早い順に、
+/// 画面が送る前に確かめるための入力の境目（今日・今日 + 365 日の日付（日本時間。[`calendar_day`]）・31 日・100 字）を添える。
+pub struct ListMyCoachTimeOffNotices<R, C> {
+    notices: R,
+    clock: C,
+}
+
+impl<R, C> ListMyCoachTimeOffNotices<R, C>
+where
+    R: CoachTimeOffNoticeRepository,
+    C: Clock,
+{
+    pub fn new(notices: R, clock: C) -> Self {
+        Self { notices, clock }
+    }
+
+    pub async fn execute(
+        &self,
+        coach: AccountId,
+    ) -> Result<CoachTimeOffNoticeOverview, Unavailable> {
+        let now = self.clock.now();
+        let notices = self.notices.list_active(coach, now).await?;
+        let (earliest_starts_on, latest_starts_on) = calendar_day::time_off_start_range(now);
+        Ok(CoachTimeOffNoticeOverview {
+            notices,
+            earliest_starts_on,
+            latest_starts_on,
+            max_days: BookingPeriod::MAX_DAYS,
+            max_message_length: CoachTimeOffMessage::MAX_CHARS,
+        })
+    }
+}
 
 #[cfg(test)]
 mod tests {
