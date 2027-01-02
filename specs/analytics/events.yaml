@@ -1,7 +1,7 @@
 # 行動イベントの定義（初版）。Gen1 の一周シナリオ「体験予約 → 初回レッスン（通話 or 動画送付）→ 完了記録」を覆う最小セット。
 # 前提は product-context.md、context は context-map.yaml の id、用語は glossary.yaml に合わせる。
 # モックの行動トラッキングはこの定義どおりに発火する。KPI の式（セマンティック層）はここでは定義せず、kpi.yaml の 1 か所に置く（kpi は kpi.yaml の ja を指す）。
-# 各項目: name（<対象>.<出来事>）・ja・context（context-map.yaml の id。複数のコンテキストが発行するイベントだけ contexts: で id を列挙する。glossary と同じ規約）・actor（student | coach | system）・required（必須属性。occurred_at と student_id / coach_id のどちらかを必ず含む）・kpi（product-context の KPI 名 or null）
+# 各項目: name（<対象>.<出来事>）・ja・context（context-map.yaml の id。複数のコンテキストが発行するイベントだけ contexts: で id を列挙する。glossary と同じ規約）・actor（student | coach | system）・required（必須属性。occurred_at と student_id / coach_id のどちらかを必ず含む）・kpi（product-context の KPI 名 or null）・planned_by（任意。発火するユースケースが後続のチケットにあるイベントの印で、値はチケット <owner>/<repo>#<番号> の文字列。付いている間は backend の発火・見本の網羅の試験から外れ、発火の表に載ると落ちる。発火を作ったら外す）
 # common_optional: すべての行動イベントに付けられる共通の任意属性。各項目は name・ja・description・example。
 # 発火する側は値が分かるときだけ付け、分からなければ付けない（欠けていても発火は止めない）。どのイベントの required にも入れない。
 schema_version: "0.1"
@@ -115,3 +115,14 @@ events:
     actor: student
     required: [student_id, coach_id, thread_id, message_id, sender_role, occurred_at]
     kpi: null
+  # 初回レッスン後のフォローのお知らせ（first_lesson_followup。ADR 0025）を生徒が初めて開いた。同じお知らせの 2 回目以降と、ほかの種類のお知らせでは記録しない
+  # lesson_id・student_id で lesson.completed・booking.created と結べる（フォローから次の予約につながったかを測る）
+  # days_after は初回レッスンから何日後のフォローか（3 か 7）。destination は開く先の種類で slot_search か coach_profile（student-app の契約の NotificationDestinationKind と同じ値）
+  # 発火するのは openMyNotification の backend で、後続のチケット（#1464）。それまで planned_by の印で網羅の試験から外す
+  - name: followup_notification.opened
+    ja: "フォローのお知らせを開いた"
+    context: notification
+    actor: student
+    required: [student_id, notification_id, lesson_id, days_after, destination, occurred_at]
+    kpi: null
+    planned_by: "guccyon/rally#1464"
