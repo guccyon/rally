@@ -272,7 +272,7 @@ describe("条件 2: 予告を残す", () => {
     await fillNew(user, "2027-01-20", "2027-01-26");
     await user.click(saveNew());
     await waitFor(() => expect(api.createMyCoachTimeOffNotice).toHaveBeenCalledTimes(1));
-    const body = api.createMyCoachTimeOffNotice.mock.calls[0]![0];
+    const body = vi.mocked(api.createMyCoachTimeOffNotice).mock.calls[0]![0];
     expect(body.message ?? null).toBeNull();
     await screen.findByRole("button", { name: "期間を直す" });
     expect(text()).toContain("—");
@@ -591,7 +591,7 @@ describe("条件 7: 送る前の欄ごとの誤り（一覧の応答の値で確
       await screen.findByText(MSG.created);
       await screen.findByRole("button", { name: "休みを予告する" });
     }
-    expect(api.createMyCoachTimeOffNotice.mock.calls[3]![0].message).toBe("🎾".repeat(100));
+    expect(vi.mocked(api.createMyCoachTimeOffNotice).mock.calls[3]![0].message).toBe("🎾".repeat(100));
   });
 
   test("日付の下限・上限・日数・字数は一覧の応答の値を使う（自前の 31・100・日本時間の計算を持たない）", async () => {

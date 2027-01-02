@@ -2,7 +2,14 @@ import type { Page } from "@playwright/test";
 
 import type { Role } from "@/session/session";
 
-import { COACH_REPLY_PHRASES_EMPTY, HQ_BOOKING_DETAIL_STATES, PREJOIN_STARTED_SESSION, PREJOIN_STARTS_AT } from "./fixtures";
+import {
+  COACH_REPLY_PHRASES_EMPTY,
+  COACH_TIME_OFF_EMPTY,
+  COACH_TIME_OFF_ONGOING,
+  HQ_BOOKING_DETAIL_STATES,
+  PREJOIN_STARTED_SESSION,
+  PREJOIN_STARTS_AT,
+} from "./fixtures";
 
 // キャプチャする画面の一覧。画面を足したり、たどり方（押す文言）を変えたりしたらここを直す。
 // id はファイル名と、前後の比較の突き合わせに使うので変えない（変えると「消えた画面」と「新しい画面」になる）。
@@ -30,6 +37,16 @@ const slotSupplyPeriod = (from: string, to: string, shown: string) => async (pag
   await page.getByLabel("終了日").fill(to);
   await page.getByRole("button", { name: "この条件で見る" }).click();
   await page.getByText(shown).waitFor();
+};
+
+// 休みの予告の一覧の応答だけを差し替えて予約枠タブを開き、あとの操作をする。
+const timeOffOpen = (list: unknown, then: (page: Page) => Promise<void>) => async (page: Page) => {
+  await page.route("**/api/coaches/me/time-off-notices", async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(list) });
+  });
+  await coachTab("予約枠")(page);
+  await then(page);
 };
 
 // 毎週まとめて公開する画面（coach-slots-bulk*）。予約枠タブの入口「毎週まとめて公開する」から開き、条件を入れて進める。
@@ -151,6 +168,59 @@ export const SCREENS: Screen[] = [
   { id: "design-catalog", title: "デザインシステム: 部品のカタログ", path: "/design" },
   { id: "coach-tasks", title: "コーチ: 対応待ち", role: "coach", path: "/coach" },
   { id: "coach-slots", title: "コーチ: 予約枠", role: "coach", path: "/coach", open: coachTab("予約枠") },
+  // 休みの予告の欄（coach-slots の既定の応答は「予告あり（これから）」。ここは空・お休み中・フォーム）
+  {
+    id: "coach-slots-time-off-upcoming",
+    title: "コーチ: 予約枠（休みの予告あり・これから）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("予約枠")(page);
+      await page.getByRole("button", { name: "期間を直す" }).waitFor();
+    },
+  },
+  {
+    id: "coach-slots-time-off-empty",
+    title: "コーチ: 予約枠（休みの予告がまだ無い）",
+    role: "coach",
+    path: "/coach",
+    open: timeOffOpen(COACH_TIME_OFF_EMPTY, async (page) => {
+      await page.getByText(/^まだ休みの予告はありません/).waitFor();
+    }),
+  },
+  {
+    id: "coach-slots-time-off-ongoing",
+    title: "コーチ: 予約枠（休みの予告・お休み中と、これからの予告）",
+    role: "coach",
+    path: "/coach",
+    open: timeOffOpen(COACH_TIME_OFF_ONGOING, async (page) => {
+      await page.getByText("お休み中", { exact: true }).waitFor();
+    }),
+  },
+  {
+    id: "coach-slots-time-off-edit-ongoing",
+    title: "コーチ: 予約枠（休みの予告・お休み中の直し。始まりの日は押せない）",
+    role: "coach",
+    path: "/coach",
+    open: timeOffOpen(COACH_TIME_OFF_ONGOING, async (page) => {
+      await page.getByRole("button", { name: "期間を直す" }).first().click();
+      await page.getByRole("heading", { name: "休みの予告を直す（お休み中）" }).waitFor();
+    }),
+  },
+  {
+    id: "coach-slots-time-off-new",
+    title: "コーチ: 予約枠（休みの予告を残す・終わりが始まりより前の誤り）",
+    role: "coach",
+    path: "/coach",
+    open: async (page) => {
+      await coachTab("予約枠")(page);
+      await page.getByRole("button", { name: "休みを予告する" }).click();
+      await page.getByLabel("始まりの日").fill("2026-11-20");
+      await page.getByLabel("終わりの日").fill("2026-11-19");
+      await page.getByRole("button", { name: "予告を残す" }).click();
+      await page.getByText("終わりの日は、始まりの日と同じかそれより後にしてください。").waitFor();
+    },
+  },
   {
     id: "coach-slots-period-empty",
     title: "コーチ: 予約枠（期間を指定して 0 件）",
