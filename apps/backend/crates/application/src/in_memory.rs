@@ -29,10 +29,10 @@ use domain::{
     profile::{CoachBio, DisplayName, DisplayNameQuery},
     review::{LessonReview, LessonReviewId, LessonReviewReply, LowRatedReviewHandling},
     scheduling::{
-        Booking, BookingId, BookingLessonGoal, BookingLessonGoalError, BookingPeriod,
-        BookingPractice, BookingPracticeError, CoachAcceptance, CoachAcceptanceChange,
-        CoachAcceptanceStatus, CoachCalendar, CoachLeave, CoachLeaveId, SchedulingError,
-        SeriesOccurrence, SeriesOccurrenceOutcome, Slot, SlotId,
+        Booking, BookingId, BookingLateness, BookingLatenessError, BookingLessonGoal,
+        BookingLessonGoalError, BookingPeriod, BookingPractice, BookingPracticeError,
+        CoachAcceptance, CoachAcceptanceChange, CoachAcceptanceStatus, CoachCalendar, CoachLeave,
+        CoachLeaveId, SchedulingError, SeriesOccurrence, SeriesOccurrenceOutcome, Slot, SlotId,
     },
 };
 
@@ -76,12 +76,13 @@ use crate::{
     profile::CoachProfileRepository,
     review::{InsertReviewError, LessonReviewRepository, lesson_review_id_uuid},
     scheduling::{
-        AddToCalendarError, BookingLessonGoalRepository, BookingPracticeRepository,
-        BookingRepository, CoachAcceptanceRepository, CoachLeaveRepository,
-        MarkBookingPracticeError, ReserveSlotError, SaveBookingLessonGoalError,
-        SaveBookingPracticeError, SaveCoachLeaveError, SlotCriteria, SlotRepository,
-        UpdateBookingError, UpdateCoachAcceptanceError, UpdateSlotError, booking_id_uuid,
-        coach_leave_id_uuid, slot_id_uuid,
+        AddToCalendarError, BookingLatenessRepository, BookingLessonGoalRepository,
+        BookingPracticeRepository, BookingRepository, ChangeBookingLatenessError,
+        CoachAcceptanceRepository, CoachLeaveRepository, MarkBookingPracticeError,
+        ReserveSlotError, SaveBookingLessonGoalError, SaveBookingPracticeError,
+        SaveCoachLeaveError, SlotCriteria, SlotRepository, UpdateBookingError,
+        UpdateCoachAcceptanceError, UpdateSlotError, booking_id_uuid, coach_leave_id_uuid,
+        slot_id_uuid,
     },
 };
 
@@ -458,6 +459,76 @@ impl BookingLessonGoalRepository for InMemoryBookingLessonGoalRepository {
             .map_err(SaveBookingLessonGoalError::Rejected)?;
         goals.insert(booking_id, goal.clone());
         Ok(goal)
+    }
+}
+
+/// [`BookingLatenessRepository`] のインメモリ実装。予約は渡した [`InMemoryBookingRepository`] と共有する。複製は同じ中身を共有する。
+#[derive(Debug, Clone)]
+pub struct InMemoryBookingLatenessRepository {
+    bookings: InMemoryBookingRepository,
+    latenesses: Arc<Mutex<BTreeMap<BookingId, BookingLateness>>>,
+}
+
+impl InMemoryBookingLatenessRepository {
+    pub fn new(bookings: InMemoryBookingRepository) -> Self {
+        Self {
+            bookings,
+            latenesses: Arc::default(),
+        }
+    }
+}
+
+impl BookingLatenessRepository for InMemoryBookingLatenessRepository {
+    async fn find_many(
+        &self,
+        ids: &BTreeSet<BookingId>,
+    ) -> Result<BTreeMap<BookingId, BookingLateness>, Unavailable> {
+        let latenesses = self.latenesses.lock().unwrap();
+        Ok(ids
+            .iter()
+            .filter_map(|id| latenesses.get(id).map(|l| (*id, l.clone())))
+            .collect())
+    }
+
+    async fn save<F>(
+        &self,
+        booking_id: BookingId,
+        notify: F,
+    ) -> Result<BookingLateness, ChangeBookingLatenessError>
+    where
+        F: FnOnce(&Booking) -> Result<BookingLateness, BookingLatenessError> + Send,
+    {
+        let booking = self
+            .bookings
+            .find(booking_id)
+            .await
+            .map_err(ChangeBookingLatenessError::Unavailable)?
+            .ok_or(ChangeBookingLatenessError::BookingNotFound)?;
+        let lateness = notify(&booking).map_err(ChangeBookingLatenessError::Rejected)?;
+        self.latenesses
+            .lock()
+            .unwrap()
+            .insert(booking_id, lateness.clone());
+        Ok(lateness)
+    }
+
+    async fn withdraw<F>(
+        &self,
+        booking_id: BookingId,
+        check: F,
+    ) -> Result<(), ChangeBookingLatenessError>
+    where
+        F: FnOnce(&Booking) -> Result<(), BookingLatenessError> + Send,
+    {
+        let booking = self
+            .bookings
+            .find(booking_id)
+            .await
+            .map_err(ChangeBookingLatenessError::Unavailable)?
+            .ok_or(ChangeBookingLatenessError::BookingNotFound)?;
+        check(&booking).map_err(ChangeBookingLatenessError::Rejected)?;
+        self.latenesses.lock().unwrap().remove(&booking_id);
+        Ok(())
     }
 }
 
